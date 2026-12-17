@@ -95,7 +95,9 @@ test('시연 빈 곳의 핀과 영역, 답글, 해결, 복구, Esc', async ({ pa
   await p.mouse.up();
   await p.getByLabel('의견 입력').fill('여백 검토');
   await button(p, '의견 등록').click();
-  await expect(p.getByText('여백 검토')).toBeVisible();
+  await expect(p.locator('.thread').getByText('여백 검토', { exact: true })).toBeVisible();
+  await expect(f.getByRole('button', { name: '의견 2' })).toBeVisible();
+  await expect(f.locator('[data-region]')).toHaveCount(1);
   await p.reload();
   await expect(f.locator('[data-region]')).toHaveCount(1);
   await expect(f.getByRole('button', { name: '의견 2' })).toBeVisible();
