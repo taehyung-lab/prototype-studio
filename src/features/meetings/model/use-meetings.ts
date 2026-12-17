@@ -48,18 +48,23 @@ export function useNewMeeting() {
     progress: 'create',
     save: async (values: MeetingInput) => {
       const { file, ...fields } = values;
-      const attachment =
-        file.kind === 'selected' ? { name: file.file.name, body: await file.file.text() } : null;
-      if (
-        attachment &&
-        (!attachment.body.trim() ||
-          attachment.body.includes('\0') ||
-          attachment.body.includes('\uFFFD'))
-      )
-        throw new FormRejection([], '내용이 있는 UTF-8 텍스트 파일을 선택하세요.');
+      const attachment = file.kind === 'selected' ? await readAttachment(file.file) : null;
       return create.mutateAsync({ ...fields, file: attachment, requestId: source.id });
     },
     onSaved: (result) =>
       navigate({ to: '/meetings/$meetingId', params: { meetingId: result.id }, replace: true }),
   });
+}
+
+async function readAttachment(file: File) {
+  const invalidFile = new FormRejection([], '내용이 있는 UTF-8 텍스트 파일을 선택하세요.');
+  const bytes = await file.arrayBuffer();
+  let body: string;
+  try {
+    body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw invalidFile;
+  }
+  if (!body.trim() || body.includes('\0')) throw invalidFile;
+  return { name: file.name, body };
 }

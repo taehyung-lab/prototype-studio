@@ -137,6 +137,35 @@ test('한 팀의 실제 저장, 중복 방지, 권한과 재시작', async () =>
     await click('회의 목록');
     await page.getByRole('heading', { name: '회의 목록' }).waitFor();
     assert.equal(await page.getByLabel('회의 제목').inputValue(), '환불');
+    for (const [label, content] of [
+      ['회의 내용', '운영팀 요청 사항'],
+      ['참고 문서 본문', '기획팀 검토 사항'],
+      ['파일', '운영팀: 기호 � 표시는 제거할 것'],
+    ]) {
+      await click('회의 등록');
+      await page.getByRole('heading', { name: '회의 등록' }).waitFor();
+      const title = label + ' 단독 등록';
+      await page.getByLabel('회의 제목').fill(title);
+      if (label === '파일') {
+        const upload = (buffer) =>
+          page.locator('input[type=file]').setInputFiles({
+            name: '문서.txt',
+            mimeType: 'text/plain',
+            buffer,
+          });
+        await upload(Buffer.from([0xff, 0x61]));
+        await click('등록하고 정리 요청');
+        await page.getByText('내용이 있는 UTF-8 텍스트 파일을 선택하세요.').first().waitFor();
+        await upload(Buffer.from(content));
+      } else {
+        await page.getByLabel(label).fill(content);
+      }
+      await click('등록하고 정리 요청');
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+      await page.getByText(content, { exact: true }).waitFor();
+      await click('회의 목록');
+      await page.getByRole('heading', { name: '회의 목록' }).waitFor();
+    }
     await click('로그아웃');
     await page.getByLabel('아이디').waitFor();
   } finally {
