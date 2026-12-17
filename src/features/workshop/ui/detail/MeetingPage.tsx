@@ -1,6 +1,6 @@
 import { Textarea } from '@/shared/ui/textarea';
 import { Input } from '@/shared/ui/input';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/shared/ui/button';
 import { RecordView } from '@/shared/ui/web-kit/detail';
 import { useMeeting } from '../../model/use-workshop';
@@ -52,15 +52,30 @@ export function MeetingPage({
 }
 function Detail({ m, save, show }: Actions) {
   const draftKey = 'studio:edit:' + m.id + ':' + m.revision;
+  const savedNotes = notesOf(m);
+  const [pending, remember] = useState<Notes | null>(() => {
+    const raw = sessionStorage.getItem(draftKey);
+    return raw && raw !== JSON.stringify(savedNotes) ? JSON.parse(raw) : null;
+  });
+  const reloadKey = draftKey + ':reload';
   const [draft, setDraft] = useState<Notes | null>(() =>
-    JSON.parse(sessionStorage.getItem(draftKey) ?? 'null')
+    sessionStorage.getItem(reloadKey) ? pending : null
   );
+  useEffect(() => {
+    sessionStorage.removeItem(reloadKey);
+    if (!draft || !pending) return;
+    const keep = () => sessionStorage.setItem(reloadKey, '1');
+    window.addEventListener('pagehide', keep);
+    return () => window.removeEventListener('pagehide', keep);
+  }, [draft, pending, reloadKey]);
   function edit(value: Notes | null) {
-    if (value) sessionStorage.setItem(draftKey, JSON.stringify(value));
+    const dirty = value && JSON.stringify(value) !== JSON.stringify(savedNotes) ? value : null;
+    if (dirty) sessionStorage.setItem(draftKey, JSON.stringify(dirty));
     else sessionStorage.removeItem(draftKey);
+    remember(dirty);
     setDraft(value);
   }
-  const [generate, setGenerate] = useState(location.hash === '#generate');
+  const [generate, setGenerate] = useState(false);
   const [menu, toggle] = useState(false);
   const latest = m.versions.at(-1);
   const changed = latest && latest.revision !== m.revision;
@@ -70,7 +85,7 @@ function Detail({ m, save, show }: Actions) {
         className="stack narrow"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (await save({ ...m, ...draft, revision: m.revision + 1 })) edit(null);
+          if (!pending || (await save({ ...m, ...draft, revision: m.revision + 1 }))) edit(null);
         }}
       >
         <h1>내용 수정</h1>
@@ -172,16 +187,25 @@ function Detail({ m, save, show }: Actions) {
         <div>
           <p>
             {m.date} ·{' '}
-            {m.revision > 1
-              ? '수정본'
-              : !['refund', 'signup'].includes(m.id)
-                ? '원문 기반 초안'
-                : '예시 회의'}
+            {!m.points.length
+              ? '링크 등록'
+              : m.revision > 1
+                ? '수정본'
+                : !['refund', 'signup'].includes(m.id)
+                  ? '원문 기반 초안'
+                  : '예시 회의'}
           </p>
           <h1>{m.title}</h1>
         </div>
         <div className="tools noprint">
-          <Button variant="outline" onClick={() => edit(notesOf(m))}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              setDraft(
+                pending ?? (m.points.length ? savedNotes : { ...savedNotes, points: [point()] })
+              )
+            }
+          >
             <Pencil />
             내용 수정
           </Button>
@@ -195,13 +219,22 @@ function Detail({ m, save, show }: Actions) {
               시연 열기
             </Button>
           )}
-          {(!latest || changed) && (
+          {m.points.length > 0 && (!latest || changed) && (
             <Button onClick={() => setGenerate(true)}>
-              {latest ? '새 시연 만들기' : '시연 만들기'}
+              {latest ? '변경사항 반영' : '프로토타입 생성'}
             </Button>
           )}
         </div>
       </header>
+      {pending && (
+        <div className="notice tools noprint">
+          작성 중인 수정 내용이 있습니다.
+          <Button variant="outline" onClick={() => edit(null)}>
+            초안 삭제
+          </Button>
+          <Button onClick={() => setDraft(pending)}>이어서 수정</Button>
+        </div>
+      )}
       {menu && (
         <div className="tools end noprint">
           {(['PDF', 'Word', 'Markdown'] as const).map((f) => (
@@ -218,12 +251,32 @@ function Detail({ m, save, show }: Actions) {
           ))}
         </div>
       )}
-      {changed && (
-        <p className="notice noprint">
-          기존 시연은 수정 전 내용입니다. 새 시연을 만들어 변경 사항을 확인하세요.
+      {!m.points.length && (
+        <p className="notice">
+          참고 링크만 등록했습니다. 링크 본문은 읽지 않았습니다. 내용 수정에서 핵심 요약과
+          요구사항을 추가하면 시연을 만들 수 있습니다.
         </p>
       )}
-      {!['refund', 'signup'].includes(m.id) && m.revision === 1 && (
+      {changed && latest && (
+        <div className="notice noprint">
+          <b>기존 시연은 수정 전 내용입니다.</b>
+          {latest.notes.points
+            .filter((old) => !m.points.some((p) => p.id === old.id && p.text === old.text))
+            .map((old) => (
+              <p key={old.id}>
+                이전 · <del>{old.text}</del>
+              </p>
+            ))}
+          {m.points
+            .filter(
+              (p) => !latest.notes.points.some((old) => p.id === old.id && p.text === old.text)
+            )
+            .map((p) => (
+              <p key={p.id}>현재 · {p.text}</p>
+            ))}
+        </div>
+      )}
+      {m.points.length > 0 && !['refund', 'signup'].includes(m.id) && m.revision === 1 && (
         <p className="notice noprint">
           AI 미연결 · 첫 두 줄을 요약으로, 최대 8줄을 요구사항 후보로 옮겼습니다. 원문과 비교한 뒤
           수정하세요.
@@ -233,10 +286,11 @@ function Detail({ m, save, show }: Actions) {
         <div>
           <section>
             <h2>핵심 요약</h2>
-            <div className="lead">{m.summary}</div>
+            <div className="lead">{m.summary || '내용 필요'}</div>
           </section>
           <section>
             <h2>요구사항</h2>
+            {!m.points.length && <p>등록된 요구사항이 없습니다.</p>}
             {m.points.map((p, i) => (
               <div className="requirement" id={'point-' + p.id} key={p.id}>
                 <strong>{String(i + 1).padStart(2, '0')}</strong>
@@ -258,8 +312,9 @@ function Detail({ m, save, show }: Actions) {
           {m.sources.map((s, i) =>
             s.link ? (
               <div className="source" key={i}>
-                <a href={s.link} target="_blank" rel="noreferrer">
+                <a href={s.link} title={s.link} target="_blank" rel="noreferrer">
                   {s.name}
+                  {new URL(s.link).pathname}
                 </a>
                 <p>링크만 저장됨</p>
               </div>

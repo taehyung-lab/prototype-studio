@@ -14,7 +14,7 @@ test('등록 초안과 수정본을 보존하고 내려받은 시연에서도 �
   await page.getByLabel('회의 제목').fill('선택 금액 검토');
   await page.reload();
   await expect(page.getByLabel('회의 제목')).toHaveValue('선택 금액 검토');
-  await click('회의 정리하기');
+  await click('회의 등록하기');
   await click('내용 수정');
   await page
     .getByRole('textbox', { name: '요구사항 1', exact: true })
@@ -43,7 +43,7 @@ test('등록 초안과 수정본을 보존하고 내려받은 시연에서도 �
   expect(
     strFromU8(unzipSync(await readFile(await (await doc).path()))['word/document.xml']!)
   ).toContain('승인 전 확인');
-  await click('시연 만들기');
+  await click('프로토타입 생성');
   await click('시연 생성');
   const frame = page.frameLocator('iframe');
   await expect(frame.getByText('80,000원', { exact: true })).toBeVisible();
@@ -96,22 +96,21 @@ test('검색에서 시연 바로 열기, 위치별 의견과 버전 복원', asy
   await expect(page.getByLabel('회의 제목')).toHaveValue('환불');
 });
 
-test('주소만으로 정리하지 않고 파일 원문과 사용자 점검표를 분리한다', async ({ page }) => {
+test('링크와 파일 원문과 사용자 점검표를 분리한다', async ({ page }) => {
   await page.goto('/meetings/new');
-  await page.getByText('참고 문서 및 링크 추가').click();
+
   await page.getByLabel(/Notion/).fill('https://example.org/plan');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  await click('회의 정리하기');
-  await expect(page.getByText(/링크만으로는 정리할 수 없습니다/).first()).toBeVisible();
+
   await page.locator('input[type=file]').setInputFiles([
     { name: '참고.md', mimeType: 'text/markdown', buffer: Buffer.from('예약 변경') },
     { name: '기록.txt', mimeType: 'text/plain', buffer: Buffer.from('기존 예약은 유지') },
   ]);
   await expect(page.getByText('기록.txt', { exact: true })).toBeVisible();
-  await click('회의 정리하기');
+  await click('회의 등록하기');
   await page.getByText('기록.txt', { exact: true }).click();
   await expect(page.locator('.original:visible')).toHaveText('기존 예약은 유지');
-  await click('시연 만들기');
+  await click('프로토타입 생성');
   await click('시연 생성');
   const frame = page.frameLocator('iframe');
   await frame.getByText('기존 예약은 유지').click();
@@ -125,7 +124,9 @@ test('주소만으로 정리하지 않고 파일 원문과 사용자 점검표�
 test('모바일 목록에서 가입 시연을 만들고 이메일과 약관을 확인한다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 820 });
   await page.goto('/meetings');
-  await page.getByRole('button', { name: '시연 만들기' }).click();
+  await expect(page.getByRole('button', { name: '프로토타입 생성' })).toHaveCount(0);
+  await page.getByText('회원 가입 개선', { exact: true }).click();
+  await page.getByRole('button', { name: '프로토타입 생성' }).click();
   await page.getByRole('button', { name: '시연 생성' }).click();
   const frame = page.frameLocator('iframe');
   await frame.getByRole('button', { name: '가입하기' }).click();
@@ -144,7 +145,7 @@ test('등록 직후 뒤로가면 새로고침 없이 목록에 새 회의가 한
   await expect(page.getByRole('heading', { name: '회의 등록' })).toBeVisible();
   await page.getByLabel('회의 제목').fill('예약 일정 검토');
   await page.getByLabel('회의 내용').fill('운영팀: 회의 하루 전 알림\n개발팀 담당: 예약 일정 수정');
-  await page.getByRole('button', { name: '회의 정리하기' }).click();
+  await page.getByRole('button', { name: '회의 등록하기' }).click();
   await expect(page.getByRole('heading', { name: '예약 일정 검토' })).toBeVisible();
   await page.goBack();
   await expect(page.getByText('총 3건')).toBeVisible();

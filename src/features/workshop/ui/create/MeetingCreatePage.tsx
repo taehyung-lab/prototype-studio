@@ -12,8 +12,7 @@ export function MeetingCreatePage({
   back: () => void;
   created: (id: string) => Promise<void>;
 }) {
-  const { editor, files, changeFiles, warning, reading, attach, initial } =
-    useRegistration(created);
+  const { editor, files, changeFiles, warning, reading, attach } = useRegistration(created);
   return (
     <WorkshopLayout back={back}>
       <div className="narrow">
@@ -26,16 +25,23 @@ export function MeetingCreatePage({
             <F.TextArea
               name="notes"
               label="회의 내용"
-              description="글을 입력하거나 회의록을 붙여 넣으세요. 파일이나 참고 문서 본문만으로도 시작할 수 있습니다."
+              description="글을 입력하거나 회의록을 붙여 넣으세요. 문서 또는 링크 하나만으로도 등록할 수 있습니다."
             />
-            <div className="tools">
+            <div
+              className="tools drop"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (!reading) void attach(Array.from(e.dataTransfer.files));
+              }}
+            >
               <label className="upload">
                 <Paperclip size={16} />
                 파일 추가
                 <Input
                   className="sr-only"
                   type="file"
-                  accept=".txt,.md"
+                  accept=".txt,.md,.pdf,.docx"
                   multiple
                   disabled={reading}
                   onChange={(e) => {
@@ -44,8 +50,9 @@ export function MeetingCreatePage({
                   }}
                 />
               </label>
-              <p>TXT · MD / 파일당 100KB</p>
+              <p>TXT · MD · PDF · DOCX / 파일당 10MB 이내 · 여기에 끌어 놓기</p>
             </div>
+            {reading && <p role="status">문서에서 본문을 읽고 있습니다.</p>}
             {files.map((file, i) => (
               <div className="line" key={i}>
                 {file.name}
@@ -61,17 +68,17 @@ export function MeetingCreatePage({
               </div>
             ))}
             {warning && <p role="alert">{warning}</p>}
-            <details open={!!initial.values.reference || !!initial.values.links}>
-              <summary>참고 문서 및 링크 추가</summary>
-              <div className="stack">
+            <div className="stack">
+              <F.TextArea
+                name="links"
+                label="Notion · Figma 등 참고 링크"
+                description="한 줄에 한 주소를 입력하세요. 링크는 주소만 저장합니다."
+              />
+              <details>
+                <summary>참고 문서 본문 붙여넣기</summary>
                 <F.TextArea name="reference" label="참고 문서 본문" />
-                <F.TextArea
-                  name="links"
-                  label="Notion · Figma 등 참고 링크"
-                  description="한 줄에 한 주소를 입력하세요. 링크는 주소만 저장합니다."
-                />
-              </div>
-            </details>
+              </details>
+            </div>
             <div className="pair">
               <F.Text
                 name="title"
@@ -86,7 +93,7 @@ export function MeetingCreatePage({
               <Button type="button" variant="outline" onClick={back}>
                 나중에 계속
               </Button>
-              <F.Submit>회의 정리하기</F.Submit>
+              <F.Submit>회의 등록하기</F.Submit>
             </div>
           </div>
         </Form>

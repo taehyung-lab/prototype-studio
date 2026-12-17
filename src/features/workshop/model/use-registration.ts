@@ -1,3 +1,4 @@
+import { readDocument } from './read-document';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
 import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
@@ -44,13 +45,6 @@ export function useRegistration(created: (id: string) => Promise<void>) {
       if (data.notes.trim()) sources.push({ name: '회의 내용', body: data.notes });
       if (data.reference.trim()) sources.push({ name: '참고 문서 본문', body: data.reference });
       sources.push(...files);
-      if (!sources.length || reading)
-        throw new FormRejection(
-          [],
-          reading
-            ? '파일을 읽고 있습니다.'
-            : '회의 내용이나 참고 문서 본문, 파일을 추가하세요. 링크만으로는 정리할 수 없습니다.'
-        );
       for (const link of data.links
         .split('\n')
         .map((l) => l.trim())
@@ -59,6 +53,11 @@ export function useRegistration(created: (id: string) => Promise<void>) {
           throw new FormRejection([], 'http 또는 https 주소를 한 줄에 하나씩 입력하세요.');
         sources.push({ name: new URL(link).hostname, link, body: '' });
       }
+      if (reading || !sources.length)
+        throw new FormRejection(
+          [],
+          reading ? '파일을 읽고 있습니다.' : '회의 내용, 문서 또는 링크 중 하나를 추가하세요.'
+        );
       try {
         return await storeMeeting(makeMeeting(data.title, data.date, sources));
       } catch {
@@ -96,20 +95,20 @@ export function useRegistration(created: (id: string) => Promise<void>) {
     setReading(true);
     warn('');
     try {
-      const additions = await Promise.all(
-        input.map(async (file) => {
-          if (!/\.(txt|md)$/i.test(file.name) || file.size > 100000) throw Error();
-          const body = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-          if (!body.trim() || body.includes('\0')) throw Error();
-          return { name: file.name, body };
-        })
-      );
-      changeFiles([...files, ...additions]);
-    } catch {
-      warn('내용이 있는 UTF-8 TXT 또는 MD 파일을 선택하세요. 파일당 최대 100KB입니다.');
+      const additions: Source[] = [];
+      const errors: string[] = [];
+      for (const file of input) {
+        try {
+          additions.push(await readDocument(file));
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : file.name + ' 읽기 실패');
+        }
+      }
+      if (additions.length) changeFiles([...files, ...additions]);
+      if (errors.length) warn(errors.join(' '));
     } finally {
       setReading(false);
     }
   }
-  return { editor, files, changeFiles, warning, reading, attach, initial };
+  return { editor, files, changeFiles, warning, reading, attach };
 }

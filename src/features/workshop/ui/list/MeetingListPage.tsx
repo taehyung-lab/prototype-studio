@@ -24,7 +24,7 @@ export function MeetingListPage({
 }: {
   search: UrlSearch;
   navigate: (s: UrlSearch, o: { replace: boolean }) => void;
-  open: (id: string, studio?: boolean, generate?: boolean) => void;
+  open: (id: string, studio?: boolean) => void;
   create: () => void;
 }) {
   const list = useMeetings(search, navigate);
@@ -53,18 +53,21 @@ export function MeetingListPage({
     {
       key: 'studio',
       header: '시연',
-      cell: (m) => (
-        <Button
-          variant="outline"
-          onClick={(e) => {
-            e.stopPropagation();
-            open(m.id, !!m.versions.length, !m.versions.length);
-          }}
-        >
-          {m.versions.length ? '시연 열기' : '시연 만들기'}
-          <ArrowUpRight />
-        </Button>
-      ),
+      cell: (m) =>
+        !m.versions.length ? (
+          <span aria-label="시연 없음">—</span>
+        ) : (
+          <Button
+            variant="outline"
+            onClick={(e) => {
+              e.stopPropagation();
+              open(m.id, true);
+            }}
+          >
+            시연 열기
+            <ArrowUpRight />
+          </Button>
+        ),
     },
   ];
   return (
@@ -92,7 +95,10 @@ export function MeetingListPage({
             label="진행 상태"
             placeholder="전체"
             clearLabel="전체"
-            nodes={['정리 완료', '시연 가능', '수정됨'].map((value) => ({ value, label: value }))}
+            nodes={['정리 완료', '시연 가능', '수정됨', '내용 필요'].map((value) => ({
+              value,
+              label: value,
+            }))}
           />
           <FilterActions />
         </FilterPanel>

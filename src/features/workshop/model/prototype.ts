@@ -1,3 +1,4 @@
+import { annotationBridge } from './annotation-bridge';
 import type { Version } from './meeting';
 export function escapeText(value: string) {
   return value
@@ -45,24 +46,7 @@ export function prototypeHtml(v: Version, interactive = false) {
           )
           .join('');
   const action = refund ? '일괄 승인' : signup ? '가입하기' : '점검 결과';
-  const bridge = interactive
-    ? `
- let pick=false
- addEventListener('message',e=>{
- if(e.source!==parent)return
- pick=!!e.data.pick
- document.body.toggleAttribute('data-pick',pick)
- document.querySelectorAll('[data-area]').forEach(el=>el.classList.toggle('focus',el.dataset.area===e.data.area))
- })
- document.addEventListener('click',e=>{
- if(!pick)return
- e.preventDefault()
- e.stopPropagation()
- const target=e.target.closest('[data-area]')
- if(target)parent.postMessage({area:target.dataset.area},'*')
- },true)
- `
-    : '';
+  const bridge = interactive ? annotationBridge : '';
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><title>${escapeText(v.notes.title)}</title>
  <style>${style}</style><main><small>시연용 예시 · 실제 처리 없음</small><h1>${escapeText(v.notes.title)}</h1>
  <form>${items}<div class="bar" data-area="결과"><output></output><button type="button" data-area="${action}">${action}</button></div></form>

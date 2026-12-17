@@ -1,3 +1,4 @@
+import type { PinPosition } from '../../model/meeting';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import { Input } from '@/shared/ui/input';
@@ -21,19 +22,70 @@ export function Studio({ m, save, show }: Actions) {
   const [request, ask] = useState('');
   const comments = m.comments.filter((c) => c.version === n);
   const latest = n === m.versions.length;
+  const [position, place] = useState<PinPosition>();
+  const [hidden, hidePins] = useState(false);
+  const [active, selectThread] = useState('');
+  const [showResolved, toggleResolved] = useState(false);
+  const visible = comments.filter((c) => !c.resolved || showResolved);
+  const pins = visible
+    .filter((c) => c.position)
+    .map((c) => ({ id: c.id, number: comments.indexOf(c) + 1, position: c.position }));
+  const input = useRef<HTMLTextAreaElement>(null);
+  const reveal = useRef('');
   function focus(name: string, choose = false) {
     target(name);
     picking(choose);
-    frame.current?.contentWindow?.postMessage({ area: name, pick: choose }, '*');
+    if (choose) hidePins(false);
+    place(undefined);
+    selectThread('');
+  }
+  function sync() {
+    const markers = position ? [...pins, { id: '', number: comments.length + 1, position }] : pins;
+    frame.current?.contentWindow?.postMessage(
+      {
+        area,
+        pick,
+        pins: hidden ? [] : markers,
+        next: comments.length + 1,
+        active,
+        reveal: reveal.current,
+      },
+      '*'
+    );
+    reveal.current = '';
   }
   useEffect(() => {
+    sync();
     function receive(e: MessageEvent) {
-      if (pick && e.source === frame.current?.contentWindow && typeof e.data?.area === 'string')
-        focus(e.data.area);
+      if (e.source !== frame.current?.contentWindow || !e.data) return;
+      if (e.data.cancel) {
+        focus('화면 전체');
+        return;
+      }
+      if (pick && e.data.position) {
+        picking(false);
+        place(e.data.position);
+        target(e.data.area);
+        input.current?.focus();
+      }
+      if (e.data.thread) {
+        const c = visible.find((row) => row.id === e.data.thread);
+        if (c) {
+          selectThread(c.id);
+          document.getElementById('comment-' + c.id)?.scrollIntoView({ block: 'nearest' });
+        }
+      }
     }
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape' && (pick || position)) focus('화면 전체');
+    }
+    window.addEventListener('keydown', escape);
     window.addEventListener('message', receive);
-    return () => window.removeEventListener('message', receive);
-  }, [pick]);
+    return () => {
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('message', receive);
+    };
+  });
   return (
     <>
       <header>
@@ -46,6 +98,8 @@ export function Studio({ m, save, show }: Actions) {
               focus('화면 전체');
               write('');
               respond('');
+              toggleResolved(false);
+              hidePins(false);
               ask('');
             }}
           >
@@ -77,6 +131,11 @@ export function Studio({ m, save, show }: Actions) {
             <Download />
             HTML 다운로드
           </Button>
+          {pins.length > 0 && !pick && (
+            <Button variant="outline" onClick={() => hidePins(!hidden)}>
+              {hidden ? '핀 보기' : '핀 숨기기'}
+            </Button>
+          )}
           {latest && (
             <Button onClick={() => focus('화면 전체', !pick)}>
               <MessageSquarePlus />
@@ -87,7 +146,7 @@ export function Studio({ m, save, show }: Actions) {
       </header>
       {pick && (
         <p className="notice" role="status">
-          시연에서 의견을 남길 항목이나 버튼을 선택하세요. 선택하는 동안 시연 동작은 멈춥니다.
+          원하는 곳을 클릭하거나 드래그해 영역을 지정하세요. Esc로 취소할 수 있습니다.
         </p>
       )}
       {v.revision !== m.revision && (
@@ -105,6 +164,7 @@ export function Studio({ m, save, show }: Actions) {
             title="시연 화면"
             key={n}
             ref={frame}
+            onLoad={sync}
             srcDoc={prototypeHtml(v, true)}
           />
         </div>
@@ -146,11 +206,32 @@ export function Studio({ m, save, show }: Actions) {
               <p className="original">{v.request}</p>
             </details>
           )}
-          <h2>의견 {comments.length}개</h2>
-          {comments.map((c) => (
-            <div key={c.id} className="source">
-              <Button variant="ghost" className="link" onClick={() => focus(c.target)}>
-                {c.target}
+          <div className="tools line">
+            <h2>의견 {comments.filter((c) => !c.resolved).length}개</h2>
+            {comments.some((c) => c.resolved) && (
+              <Button variant="ghost" onClick={() => toggleResolved(!showResolved)}>
+                {showResolved ? '해결된 의견 숨기기' : '해결된 의견 보기'}
+              </Button>
+            )}
+          </div>
+          {visible.map((c) => (
+            <div
+              key={c.id}
+              id={'comment-' + c.id}
+              className={'source thread ' + (active === c.id ? 'selected' : '')}
+            >
+              <Button
+                variant="ghost"
+                className="link"
+                onClick={() => {
+                  hidePins(false);
+                  reveal.current = c.id;
+                  selectThread(c.id);
+                  target(c.target);
+                  if (!hidden && active === c.id) sync();
+                }}
+              >
+                {comments.indexOf(c) + 1} · {c.target}
               </Button>
               <div>{c.text}</div>
               {c.replies.map((r, i) => (
@@ -158,7 +239,28 @@ export function Studio({ m, save, show }: Actions) {
                   {r}
                 </p>
               ))}
+              {latest && (
+                <Button
+                  variant="ghost"
+                  onClick={async () => {
+                    if (
+                      await save({
+                        ...m,
+                        comments: m.comments.map((row) =>
+                          row === c ? { ...row, resolved: !c.resolved } : row
+                        ),
+                      })
+                    ) {
+                      respond('');
+                      selectThread('');
+                    }
+                  }}
+                >
+                  {c.resolved ? '다시 열기' : '해결'}
+                </Button>
+              )}
               {latest &&
+                !c.resolved &&
                 (reply === c.id ? (
                   <form
                     onSubmit={async (e) => {
@@ -177,7 +279,7 @@ export function Studio({ m, save, show }: Actions) {
                     }}
                   >
                     <Input name="text" aria-label="답글 입력" required />
-                    <Button>답글 등록</Button>
+                    <Button type="submit">답글 등록</Button>
                   </form>
                 ) : (
                   <Button variant="ghost" className="link" onClick={() => respond(c.id)}>
@@ -191,6 +293,7 @@ export function Studio({ m, save, show }: Actions) {
               <label>
                 의견 입력 <small>{area}</small>
                 <Textarea
+                  ref={input}
                   value={draft}
                   placeholder="어떤 점이 다르게 느껴지나요?"
                   onChange={(e) => write(e.target.value)}
@@ -209,6 +312,7 @@ export function Studio({ m, save, show }: Actions) {
                           id: crypto.randomUUID(),
                           version: n,
                           target: area,
+                          position,
                           text: draft.trim(),
                           replies: [],
                         },
@@ -242,7 +346,10 @@ export function Studio({ m, save, show }: Actions) {
           m={m}
           save={save}
           close={() => open(false)}
-          request={[...comments.flatMap((c) => [c.text, ...c.replies]), request]
+          request={[
+            ...comments.filter((c) => !c.resolved).flatMap((c) => [c.text, ...c.replies]),
+            request,
+          ]
             .filter(Boolean)
             .join('\n')}
           show={() => {
