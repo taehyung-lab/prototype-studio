@@ -136,3 +136,17 @@ test('모바일 목록에서 가입 시연을 만들고 이메일과 약관을 �
   await expect(frame.getByRole('dialog')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('등록 직후 뒤로가면 새로고침 없이 목록에 새 회의가 한 번만 나타난다', async ({ page }) => {
+  await page.goto('/meetings');
+  await expect(page.getByText('총 2건')).toBeVisible();
+  await page.getByRole('button', { name: '회의 등록' }).click();
+  await expect(page.getByRole('heading', { name: '회의 등록' })).toBeVisible();
+  await page.getByLabel('회의 제목').fill('예약 일정 검토');
+  await page.getByLabel('회의 내용').fill('운영팀: 회의 하루 전 알림\n개발팀 담당: 예약 일정 수정');
+  await page.getByRole('button', { name: '회의 정리하기' }).click();
+  await expect(page.getByRole('heading', { name: '예약 일정 검토' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('총 3건')).toBeVisible();
+  await expect(page.getByText('예약 일정 검토', { exact: true })).toHaveCount(1);
+});

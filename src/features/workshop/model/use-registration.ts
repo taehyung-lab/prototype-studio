@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
 import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
 import { makeMeeting, type Source } from './meeting';
-import { storeMeeting } from './use-workshop';
+import { useStoreMeeting } from './use-workshop';
 
 const schema = z.object({
   title: z.string().max(160),
@@ -29,6 +29,7 @@ function draft(): { values: Fields; files: Source[] } {
       };
 }
 export function useRegistration(created: (id: string) => Promise<void>) {
+  const storeMeeting = useStoreMeeting();
   const saved = useRef(false);
   const [initial] = useState(draft);
   const [files, setFiles] = useState(initial.files);

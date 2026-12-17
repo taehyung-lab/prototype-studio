@@ -11,19 +11,24 @@ const key = 'prototype-studio-workshop-1';
 export async function meetings() {
   return (await get<Meeting[]>(key)) ?? examples();
 }
-export async function storeMeeting(m: Meeting) {
-  const saved = { ...m, stamp: m.stamp + 1 };
-  await update<Meeting[]>(key, (current) => {
-    const rows = current ?? examples();
-    const existing = rows.find((r) => r.id === m.id);
-    if ((existing?.stamp ?? 0) !== m.stamp)
-      throw Error('다른 탭에서 변경했습니다. 새로고침 후 다시 시도하세요.');
-    return [saved, ...rows.filter((r) => r.id !== m.id)];
-  });
-  return saved;
+export function useStoreMeeting() {
+  const client = useQueryClient();
+  return async (m: Meeting) => {
+    const saved = { ...m, stamp: m.stamp + 1 };
+    await update<Meeting[]>(key, (current) => {
+      const rows = current ?? examples();
+      const existing = rows.find((r) => r.id === m.id);
+      if ((existing?.stamp ?? 0) !== m.stamp)
+        throw Error('다른 탭에서 변경했습니다. 새로고침 후 다시 시도하세요.');
+      return [saved, ...rows.filter((r) => r.id !== m.id)];
+    });
+    client.setQueryData(['workshop', saved.id], saved);
+    await client.invalidateQueries({ queryKey: ['workshop-list'] });
+    return saved;
+  };
 }
 export function useMeeting(id: string) {
-  const client = useQueryClient();
+  const storeMeeting = useStoreMeeting();
   const [error, setError] = useState('');
   const queryKey = ['workshop', id];
   const state = useRecord(
@@ -32,9 +37,7 @@ export function useMeeting(id: string) {
   );
   async function save(m: Meeting) {
     try {
-      const saved = await storeMeeting(m);
-      client.setQueryData(queryKey, saved);
-      await client.invalidateQueries({ queryKey: ['workshop-list'] });
+      await storeMeeting(m);
       setError('');
       return true;
     } catch (e) {
