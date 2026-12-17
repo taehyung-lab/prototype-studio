@@ -2,7 +2,22 @@
 
 회의에서 나온 아이디어를 직접 눌러 볼 수 있는 화면으로 만들고, 기획팀·운영팀·개발팀이 같은 화면에서 의견을 나누는 협업 공간입니다.
 
-**현재 단계는 기획입니다.** 아래는 첫 시연의 목표와 개발 제안입니다. 아직 실행 가능한 앱은 없습니다.
+## 로컬에서 시연하기
+
+Node 24.19.0과 pnpm 10.33.0을 사용합니다.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm check
+pnpm dev:mock --open /studio
+```
+
+[시연 화면](http://localhost:5173/studio)에서 운영팀으로 답글을 남기고 상단의 **개발자**로 전환해 **수정사항 반영**을 누르세요. 30,000원과 50,000원 두 건의 합계가 보입니다. 첫 항목을 해제하면 50,000원으로 바뀝니다. 운영팀으로 돌아가면 원본이 보입니다.
+
+현재는 가상 데이터로 역할별 화면을 비교하는 로컬 예제입니다. 역할 전환은 인증 기능이 아니며 답글과 미리보기는 새로고침하면 초기화됩니다. 수정 버튼은 미리 작성한 시안을 보여 줍니다. 실제 AI 실행, 회의 자료 입력, 서버 권한 검사, 팀 공유와 버전 저장은 이후 구현할 범위입니다.
+
+기본 경로의 로그인과 상품 등은 [web-kit 예제](docs/examples.md)입니다. 아래는 제품 목표와 설계입니다.
 
 ## 팀이 같은 뜻으로 이해했는지 확인하는 방법
 
@@ -54,13 +69,9 @@
 
 첫 예제는 검토한 코드만 사용합니다. 여러 사용자의 의견은 서버에 저장합니다. 외부 생성 코드를 실행하는 단계에서는 별도 출처의 iframe으로 격리하고 Studio와 주고받을 정보와 허용 출처를 제한합니다.
 
-### 앱을 추가할 때
+### 개발 도구
 
-1. 사용할 web-kit 버전을 고정하고 그 버전의 `scripts/starter/agent-workflow-kit.version`이 지정한 작업 키트를 준비합니다.
-2. web-kit 폴더에서 `pnpm starter:create ../prototype-studio-starter --workflow-kit <작업 키트 경로>`를 실행합니다. 생성 대상은 아직 존재하지 않는 경로여야 합니다.
-3. 생성한 앱을 이 저장소의 작업 브랜치로 옮깁니다. 기존 README의 기획을 유지하고 생성된 실행 안내를 합칩니다.
-4. 앱 루트에서 `pnpm install --frozen-lockfile`, `pnpm exec playwright install chromium`, `pnpm check`, `pnpm dev:mock` 순서로 기본 동작을 확인합니다.
-5. 위 환불 예시를 두 브라우저에서 검증하는 자동 검사를 먼저 작성하고 시연과 코멘트를 연결합니다.
+[web-kit v12.0.0-rc.23](https://github.com/taehyung-lab/web-kit/tree/v12.0.0-rc.23)의 시작 앱을 사용합니다. 웹 개발 지침은 패키지 설치 후 `.agents/skills/web-kit-*`에서 확인합니다. 개발자의 작업 절차는 전역 agent-workflow-kit을 사용합니다. 앱 실행과 자동 검사에는 이 전역 도구가 필요하지 않습니다.
 
 ## 확장 순서
 
