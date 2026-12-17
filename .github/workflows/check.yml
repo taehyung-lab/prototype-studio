@@ -7,6 +7,15 @@ permissions:
 jobs:
   project:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: studio_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,3 +29,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # 이 실행이 새 단위·브라우저 결과를 만든 뒤 적합성 점검까지 한다.
       - run: pnpm check
+      - run: pnpm test:storage
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: studio_test

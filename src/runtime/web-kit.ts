@@ -34,7 +34,7 @@ const store = createBrowserSessionStore({
 });
 
 /** 세션 밖 요청: 로그인 전·재발급·로그아웃. 토큰이 자동으로 실리지 않고, 실패가 세션을 건드리지 않는다. */
-const PUBLIC_PATHS = ['/api/auth/sign-in', '/api/auth/reissue', '/api/auth/sign-out'];
+const PUBLIC_PATHS = ['/api/auth/setup', '/api/auth/sign-in', '/api/auth/reissue', '/api/auth/sign-out'];
 export const REISSUE_PATH = '/api/auth/reissue';
 const SIGN_OUT_PATH = '/api/auth/sign-out';
 
