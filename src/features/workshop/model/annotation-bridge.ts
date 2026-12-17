@@ -1,0 +1,87 @@
+// 시연 전용 iframe 안에서만 실행한다. 다운로드 파일에는 이 코드나 댓글을 넣지 않는다.
+export const annotationBridge = `
+const sheet=document.createElement('style')
+sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#002fa7;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #002fa7;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #002fa7;background:#002fa718}.region.active{background:#002fa735}.pin.pending{pointer-events:none}'
+document.head.append(sheet)
+let state={pins:[]}, start=null, suppress=false
+const send=data=>parent.postMessage(data,'*')
+const clamp=(val,limit)=>Math.max(0,Math.min(val,limit))
+const anchor=name=>[...document.querySelectorAll('[data-area]')].find(el=>el.dataset.area===name)||document.body
+function coordinates(position){
+ const rect=anchor(position.anchor).getBoundingClientRect()
+ return {x:rect.left+scrollX+position.x*rect.width,y:rect.top+scrollY+position.y*rect.height,w:position.w*rect.width,h:position.h*rect.height}
+}
+function paint(marker){
+ const {x,y,w,h}=coordinates(marker.position)
+ const active=marker.id===state.active?' active':''
+ if(w||h){
+ const rect=document.createElement('div')
+ rect.dataset.region=''
+ rect.className='region'+active
+ Object.assign(rect.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
+ document.body.append(rect)
+ }
+ const pin=document.createElement('button')
+ pin.className='pin'+active+(marker.id?'':' pending')
+ pin.type='button'
+ pin.style.left=clamp(x-14,document.documentElement.clientWidth-30)+'px'
+ pin.style.top=clamp(y-14,document.body.offsetHeight-30)+'px'
+ pin.textContent=marker.number
+ pin.setAttribute('aria-label','의견 '+marker.number)
+ pin.onclick=()=>send({thread:marker.id})
+ document.body.append(pin)
+ if(marker.id&&marker.id===state.reveal)pin.scrollIntoView({block:'nearest'})
+}
+function draw(){
+ document.querySelectorAll('.pin,.region').forEach(el=>el.remove())
+ state.pins.forEach(paint)
+ state.reveal=null
+}
+addEventListener('message',e=>{
+ if(e.source!==parent||!Array.isArray(e.data?.pins))return
+ state=e.data
+ if(!state.pick)start=null
+ document.body.toggleAttribute('data-pick',state.pick)
+ document.querySelectorAll('[data-area]').forEach(el=>el.classList.toggle('focus',el.dataset.area===state.area))
+ draw()
+})
+new ResizeObserver(draw).observe(document.body)
+addEventListener('resize',draw)
+function position(e){
+ const region=Math.hypot(e.clientX-start.x,e.clientY-start.y)>6
+ const local=anchor(start.area).getBoundingClientRect()
+ const within=e.clientX>=local.left&&e.clientX<=local.right&&e.clientY>=local.top&&e.clientY<=local.bottom
+ const name=within?start.area:''
+ const rect=anchor(name).getBoundingClientRect()
+ const x=clamp(start.x-rect.left,rect.width),y=clamp(start.y-rect.top,rect.height)
+ const x2=region?clamp(e.clientX-rect.left,rect.width):x
+ const y2=region?clamp(e.clientY-rect.top,rect.height):y
+ return {anchor:name,x:Math.min(x,x2)/rect.width,y:Math.min(y,y2)/rect.height,w:Math.abs(x-x2)/rect.width,h:Math.abs(y-y2)/rect.height}
+}
+document.addEventListener('pointerdown',e=>{
+ suppress=false
+ if(!state.pick||!e.isPrimary||e.button!==0)return
+ e.preventDefault()
+ start={x:e.clientX,y:e.clientY,area:e.target.closest('[data-area]')?.dataset.area||''}
+ document.body.setPointerCapture(e.pointerId)
+},true)
+document.addEventListener('pointermove',e=>{
+ if(!start||!e.isPrimary)return
+ draw()
+ paint({position:position(e),number:state.next})
+})
+document.addEventListener('pointercancel',()=>{start=null;draw()})
+document.addEventListener('pointerup',e=>{
+ if(!start||!e.isPrimary)return
+ const pos=position(e)
+ start=null
+ suppress=true
+ send({position:pos,area:pos.anchor||(pos.w||pos.h?'선택 영역':'선택 위치')})
+},true)
+document.addEventListener('click',e=>{
+ if(state.pick||suppress){e.preventDefault();e.stopPropagation();suppress=false}
+},true)
+document.addEventListener('keydown',e=>{
+ if(state.pick&&e.key==='Escape'){e.preventDefault();send({cancel:true})}
+},true)
+`;

@@ -13,12 +13,11 @@ function Screen() {
       search={search}
       navigate={(next, { replace }) => void navigate({ search: next, replace })}
       create={() => void navigate({ to: '/meetings/new', search })}
-      open={(meetingId, studio, generate) =>
+      open={(meetingId, studio) =>
         void navigate({
           to: studio ? '/meetings/$meetingId/studio' : '/meetings/$meetingId',
           params: { meetingId },
           search,
-          hash: generate ? 'generate' : '',
         })
       }
     />

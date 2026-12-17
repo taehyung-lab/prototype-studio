@@ -440,3 +440,23 @@
     justify-content: end;
   }
 }
+.ws .drop {
+  padding: 18px;
+  background: var(--soft);
+  border: 1px dashed #9399af;
+}
+.ws .thread.selected {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--blue);
+  padding-left: 12px;
+}
+.ws .thread button[data-slot='button'] {
+  padding: 6px 10px;
+  font-size: 14px;
+}
+.ws .stage .line {
+  margin-top: 28px;
+}
+.ws .stage .line h2 {
+  margin: 0;
+}

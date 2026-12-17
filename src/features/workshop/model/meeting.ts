@@ -15,7 +15,10 @@ export type Version = {
   live: boolean;
   revision: number;
 };
+export type PinPosition = { anchor: string; x: number; y: number; w: number; h: number };
 export type Comment = {
+  position?: PinPosition;
+  resolved?: boolean;
   id: string;
   version: number;
   target: string;
@@ -56,7 +59,7 @@ export function makeMeeting(title: string, date: string, sources: Source[]): Mee
   const first = lines[0] ?? '';
   return {
     id: crypto.randomUUID(),
-    title: title.trim() || first.slice(0, 45),
+    title: title.trim() || first.slice(0, 45) || sources[0]?.name || '제목 없는 회의',
     date,
     sources,
     summary: lines.slice(0, 2).join('\n'),
@@ -93,6 +96,7 @@ export function examples() {
   return [refund, signup];
 }
 export function status(m: Meeting) {
+  if (!m.points.length) return '내용 필요';
   return !m.versions.length
     ? '정리 완료'
     : m.versions.at(-1)?.revision !== m.revision
