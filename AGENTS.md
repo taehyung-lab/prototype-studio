@@ -4,6 +4,8 @@
 
 ## 프로젝트 지도
 
+- 로그인 없는 네 화면은 src/routes/_demo/meetings와 src/features/workshop이 맡는다. 브라우저 검사는 tests/e2e/meeting-studio.spec.ts로 실행한다. 현재는 가상 데이터로 개발자 작업을 체험한다. 실제 AI나 팀 공유로 표시하지 않는다.
+
 - 제품 목표와 권한은 README.md, 시연 흐름과 미확정 설계는 docs/review-to-preview.md에서 확인한다. 운영팀은 의견과 답글을 남기며 개발자와 관리자만 수정을 반영한다.
 - 시연 진입은 src/routes/_demo, 화면은 src/features/studio에 있다. 역할 전환은 mock 전용이다. 실제 권한은 서버에서 프로젝트별로 검증해야 한다.
 - 공통 웹 동작과 폴더 규칙은 설치한 패키지의 .agents/skills/web-kit-*를 따른다. src/runtime/web-kit.ts가 요청과 세션을 연결한다. starter 예제의 계정과 상품 정책은 Studio 요구사항으로 사용하지 않는다.
