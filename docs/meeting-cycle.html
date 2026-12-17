@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>회의 목록 · Prototype Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #151515;
+      font:
+        15px/1.6 'Helvetica Neue',
+        Arial,
+        sans-serif;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    :root {
+      --blue: #002fa7;
+      --line: 1px solid #d9d9dd;
+      --gray: #f7f7f8;
+    }
+    main,
+    header,
+    footer {
+      width: min(1160px, 92vw);
+      margin: auto;
+    }
+    header,
+    footer,
+    .flex,
+    .bar,
+    nav {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header,
+    footer,
+    .bar {
+      justify-content: space-between;
+    }
+    header {
+      padding: 21px 0;
+      border-bottom: 2px solid;
+    }
+    header strong {
+      font-size: 21px;
+      letter-spacing: -1px;
+    }
+    header strong:before {
+      content: '';
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      background: var(--blue);
+      margin-right: 10px;
+    }
+    main {
+      min-height: 65vh;
+      padding: 52px 0;
+    }
+    footer {
+      border-top: var(--line);
+      padding: 20px 0;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 14px;
+    }
+    h1 {
+      font-size: clamp(30px, 4vw, 54px);
+      letter-spacing: -0.055em;
+      line-height: 1.2;
+    }
+    h2 {
+      font-size: 21px;
+      letter-spacing: -0.04em;
+    }
+    small,
+    footer,
+    .sub {
+      font-size: 13px;
+      color: #606065;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      border: var(--line);
+      background: white;
+      padding: 10px 14px;
+      max-width: 100%;
+      border-radius: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-weight: 600;
+    }
+    button:hover,
+    button.on {
+      color: var(--blue);
+      border-color: var(--blue);
+    }
+    button.primary {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+    button.primary:hover {
+      background: #001f70;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    input,
+    textarea {
+      display: block;
+      width: 100%;
+      font-weight: 400;
+      margin-top: 6px;
+    }
+    textarea {
+      resize: vertical;
+    }
+    input[type='checkbox'] {
+      display: inline;
+      width: auto;
+      accent-color: var(--blue);
+      margin-right: 12px;
+    }
+    nav {
+      gap: 0;
+      margin: 28px 0;
+      border-bottom: var(--line);
+    }
+    nav button,
+    .text {
+      border: 0;
+      padding: 10px 0;
+      margin-right: 22px;
+      text-align: left;
+      background: none;
+    }
+    nav button {
+      border-bottom: 3px solid transparent;
+      color: #656565;
+    }
+    nav button.on,
+    .blue,
+    .text:hover {
+      color: var(--blue);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) 1.4fr 1.2fr 0.7fr;
+      gap: 16px;
+      align-items: center;
+      border-bottom: var(--line);
+      padding: 24px 12px;
+    }
+    .row:hover {
+      background: var(--gray);
+    }
+    .row .text {
+      font-size: 20px;
+      letter-spacing: -0.03em;
+      padding: 0;
+    }
+    .row small {
+      display: block;
+    }
+    .row.head {
+      padding: 10px 12px;
+      background: var(--gray);
+      color: #606065;
+      font-size: 13px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      gap: 40px;
+    }
+    .panel {
+      background: var(--gray);
+      padding: 24px;
+    }
+    .section {
+      border-top: var(--line);
+      padding: 20px 0;
+    }
+    .panel .section:first-child {
+      border: 0;
+      padding-top: 0;
+    }
+    .count {
+      font-size: 30px;
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+    }
+    .source {
+      white-space: pre-wrap;
+    }
+    .note {
+      border-left: 3px solid var(--blue);
+      padding-left: 14px;
+      margin: 16px 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    details {
+      margin-bottom: 18px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    @media (max-width: 740px) {
+      main {
+        padding: 30px 0;
+      }
+      .grid {
+        grid-template-columns: 100%;
+        gap: 24px;
+      }
+      .row {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding: 16px 0;
+      }
+      .row > div:first-child {
+        grid-column: 1/-1;
+      }
+      .row.head {
+        display: none;
+      }
+      .row > span:last-child {
+        grid-column: 1/-1;
+      }
+      .panel {
+        padding: 16px;
+      }
+      nav button {
+        font-size: 14px;
+        margin-right: 12px;
+      }
+      .flex,
+      .bar {
+        gap: 10px;
+      }
+    }
+  </style>
+  <header>
+    <strong>Prototype Studio</strong>
+    <div class="flex">
+      <button class="text" id="home">회의 목록</button
+      ><label style="margin: 0; font-size: 13px"
+        >시연 역할
+        <select id="role">
+          <option>개발자</option>
+          <option>관리자</option>
+          <option>운영팀</option>
+        </select></label
+      >
+    </div>
+  </header>
+  <main></main>
+  <footer>
+    <span>화면 설계 시안 · 가상 자료만 사용하세요. 이 탭에만 임시 저장됩니다.</span
+    ><span>외부 전송 없음</span>
+  </footer>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      main = $('main'),
+      role = $('#role');
+    const esc = (s) =>
+      String(s ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    const edit = () => role.value !== '운영팀';
+    const key = 'studio-meeting-design-1';
+    function group(body, ref) {
+      const out = {};
+      for (const [source, text] of [
+        ['회의', body],
+        ['문서', ref],
+      ]) {
+        for (const line of text
+          .split(/\n|(?<=[.?!])\s+/)
+          .map((x) => x.trim())
+          .filter(Boolean)) {
+          const tags = [
+            ...new Set(
+              [...line.matchAll(/([가-힣A-Za-z]+팀)(?=\s|:|\]|은|이|에서|과|으로|에게|,|$)/g)].map(
+                (match) => match[1]
+              )
+            ),
+          ];
+          const team = tags.length === 1 ? tags[0] : '팀 확인 필요';
+          (out[team] ??= []).push({ source, line });
+        }
+      }
+      return Object.entries(out).map(([team, items]) => ({
+        team,
+        items,
+        summary: items
+          .slice(0, 2)
+          .map((x) => x.line)
+          .join('\n'),
+        task: '',
+      }));
+    }
+    function meeting(title, body, ref = '', url = '', date = '') {
+      return {
+        title,
+        body,
+        ref,
+        url,
+        date,
+        groups: group(body, ref),
+        version: 0,
+        comments: [],
+        mode: '',
+        action: '',
+        result: '',
+      };
+    }
+    const sample = meeting(
+      '환불 관리 개선',
+      '운영팀 김: 여러 건을 선택한 뒤 금액을 한눈에 보고 싶어요.\n기획팀 박: 승인 전에 금액을 확인하도록 합시다.\n개발팀 이: 확인 창에서 총액을 보여드릴게요.',
+      '기획팀 박: 실제 환불 없이 가상 주문으로 시연합니다.'
+    );
+    sample.version = 1;
+    sample.mode = '환불';
+    sample.comments.push({
+      by: '운영팀',
+      text: '확인 창을 열기 전부터 합계를 볼 수 있을까요?',
+      v: 1,
+      target: '일괄 승인',
+    });
+    let meetings;
+    try {
+      meetings = JSON.parse(sessionStorage.getItem(key));
+    } catch {}
+    meetings ??= [
+      sample,
+      meeting(
+        '가입 절차 검토',
+        '기획팀: 가입 신청 후 안내 문구를 검토해 주세요.\n개발팀: 완료 화면에서 다음 단계를 보여 줄게요.'
+      ),
+    ];
+    function save() {
+      try {
+        sessionStorage.setItem(
+          key,
+          JSON.stringify(meetings, (name, value) => (name === 'draft' ? undefined : value))
+        );
+      } catch {
+        $('footer span').textContent =
+          '저장 공간이 부족하거나 비활성화되어 새로고침하면 사라집니다.';
+      }
+    }
+    let m,
+      tab,
+      preview = false,
+      selected = [true, true, false],
+      target = '',
+      filter = '전체',
+      shown = 0;
+    const state = (x) =>
+      !x.version
+        ? '정리 중'
+        : x.comments.some((c) => c.v === x.version)
+          ? '의견 있음'
+          : x.version > 1
+            ? '재확인'
+            : '시연 준비';
+    function list() {
+      if (m) delete m.draft;
+      m = null;
+      preview = false;
+      const rows = meetings
+        .map((x, i) => ({ x, i }))
+        .filter(({ x }) => filter === '전체' || state(x) === filter);
+      main.innerHTML =
+        '<div class="bar"><h1>회의 목록 <span class="count">' +
+        meetings.length +
+        '</span></h1>' +
+        (edit() ? '<button class="primary" id="add">회의 등록</button>' : '') +
+        '</div><nav>' +
+        ['전체', '정리 중', '시연 준비', '의견 있음', '재확인']
+          .map(
+            (f) =>
+              '<button class="' +
+              (f === filter ? 'on' : '') +
+              '" data-filter="' +
+              f +
+              '">' +
+              f +
+              '</button>'
+          )
+          .join('') +
+        '</nav><div class="row head"><span>회의명 / 날짜</span><span>참여 팀</span><span>진행 단계</span><span>대화</span></div>' +
+        rows
+          .map(
+            ({ x, i }) =>
+              '<div class="row"><div><button class="text" data-meeting="' +
+              i +
+              '">' +
+              esc(x.title) +
+              '</button><small>' +
+              esc(x.date || '예시 회의') +
+              '</small></div><div>' +
+              esc(x.groups.map((g) => g.team).join(' · ')) +
+              '</div><span class="blue">' +
+              state(x) +
+              (x.version ? ' / v' + x.version : '') +
+              '</span><span>댓글 ' +
+              x.comments.length +
+              '개</span></div>'
+          )
+          .join('') +
+        (rows.length ? '' : '<p class="section">이 단계의 회의가 없습니다.</p>');
+      if (edit()) $('#add').onclick = register;
+      main.querySelectorAll('[data-filter]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            filter = b.dataset.filter;
+            list();
+          })
+      );
+      main
+        .querySelectorAll('[data-meeting]')
+        .forEach((b) => (b.onclick = () => openMeeting(meetings[+b.dataset.meeting])));
+    }
+    function register() {
+      main.innerHTML = `<h1>회의 등록</h1><p class="sub">직접 입력하거나 회의록을 붙여 넣으세요. 참조 문서만으로도 시작할 수 있습니다.</p>
+ <form><div class="grid"><div><label>회의 제목<input name="title" required pattern=".*\\S.*" placeholder="예: 환불 정책 검토"></label><label>회의 내용<textarea rows="9" name="body" placeholder="운영팀 김: 선택할 때 합계를 보고 싶어요.&#10;개발팀 이: 승인 전 화면을 준비하겠습니다."></textarea></label>
+ <button type="button" id="fill">환불 예시 채우기</button></div>
+ <div class="panel"><label>회의 날짜<input type="date" required name="date"></label><label>참고 링크<input type="url" name="url" placeholder="Notion 또는 Figma 주소"></label><p class="sub">링크는 출처로만 남습니다. 정리할 본문을 아래에 붙여 넣으세요.</p><label>참조 문서 본문<textarea rows="4" name="ref"></textarea></label><label>텍스트 파일 추가<input type="file" accept=".txt,.md" id="file"></label></div></div><div class="bar section"><span id="error" role="alert"></span><button class="primary">등록하고 팀별 정리</button></div></form>`;
+      const form = $('form'),
+        f = form.elements;
+      f.date.value = new Date().toLocaleDateString('sv-SE');
+      $('#fill').onclick = () => {
+        f.namedItem('title').value = sample.title;
+        f.body.value = sample.body;
+        f.ref.value = sample.ref;
+      };
+      $('#file').onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 200000 || !/[.](txt|md)$/i.test(file.name)) {
+          $('#error').textContent = '200KB 이하 txt 또는 md 파일을 선택하세요.';
+          return;
+        }
+        f.ref.value += '\n' + (await file.text());
+        $('#error').textContent = '';
+      };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const { title, body, ref, url, date } = Object.fromEntries(new FormData(form));
+        if (!body.trim() && !ref.trim()) {
+          $('#error').textContent = '회의 내용이나 참조 문서 본문을 입력하세요.';
+          return;
+        }
+        const x = meeting(title.trim(), body, ref, url, date);
+        meetings.unshift(x);
+        save();
+        openMeeting(x);
+      };
+    }
+    function openMeeting(x) {
+      m = x;
+      selected = [true, true, false];
+      preview = false;
+      shown = x.version;
+      target = '';
+      detail(1);
+    }
+    function detail(n) {
+      window.scrollTo(0, 0);
+      tab = n;
+      main.innerHTML =
+        '<small>' +
+        esc(m.date || '예시 회의') +
+        ' / ' +
+        state(m) +
+        '</small><h1>' +
+        esc(m.title) +
+        '</h1><nav>' +
+        ['자료', '팀별 정리', '시연과 대화']
+          .map(
+            (name, i) =>
+              '<button class="' +
+              (n === i ? 'on' : '') +
+              '" data-tab="' +
+              i +
+              '">' +
+              name +
+              '</button>'
+          )
+          .join('') +
+        '</nav><div id="view"></div>';
+      main
+        .querySelectorAll('[data-tab]')
+        .forEach((b) => (b.onclick = () => detail(+b.dataset.tab)));
+      if (n === 0) $('#view').innerHTML = sources();
+      if (n === 1) summary();
+      if (n === 2) demo();
+    }
+    function sources() {
+      return (
+        '<div class="panel"><h2>회의 원문</h2><p class="source">' +
+        esc(m.body || '입력 없음') +
+        '</p><h2>참조 문서</h2><p class="source">' +
+        esc(m.ref || '입력 없음') +
+        '</p>' +
+        link() +
+        '</div>'
+      );
+    }
+    function link() {
+      return m.url ? '<p class="note">링크 본문 미확인 · ' + esc(m.url) + '</p>' : '';
+    }
+    function summary() {
+      $('#view').innerHTML =
+        '<div class="grid"><div><h2>팀별 핵심 내용</h2><p class="sub">팀명이 하나인 문장을 분류해 처음 두 문장을 발췌했습니다. 담당 업무는 합의 후 적어 주세요.</p>' +
+        m.groups
+          .map(
+            (g, i) =>
+              '<div class="section"><h2>' +
+              esc(g.team) +
+              '</h2><details><summary>근거 ' +
+              g.items.length +
+              '건</summary>' +
+              g.items.map((a) => '<p>' + a.source + ' · ' + esc(a.line) + '</p>').join('') +
+              '</details><label>요약<textarea data-i="' +
+              i +
+              '" data-k="summary" ' +
+              (edit() ? '' : 'readonly') +
+              '>' +
+              esc(g.summary) +
+              '</textarea></label><label>담당자와 할 일<input data-i="' +
+              i +
+              '" data-k="task" ' +
+              (edit() ? '' : 'readonly') +
+              ' placeholder="미정" value="' +
+              esc(g.task) +
+              '"></label></div>'
+          )
+          .join('') +
+        '</div><div>' +
+        sources() +
+        '</div></div><div class="section">' +
+        (m.version || edit()
+          ? '<button class="primary" id="next">' +
+            (m.version ? '시연 열기' : '시연 준비') +
+            '</button>'
+          : '개발자가 시연을 준비 중입니다.') +
+        '</div>';
+      main.querySelectorAll('[data-i]').forEach(
+        (a) =>
+          (a.oninput = () => {
+            if (edit()) {
+              m.groups[+a.dataset.i][a.dataset.k] = a.value;
+              save();
+            }
+          })
+      );
+      if ($('#next')) $('#next').onclick = () => detail(2);
+    }
+    function demo() {
+      const v = $('#view');
+      if (!m.version) {
+        if (!edit()) {
+          v.textContent = '개발자가 시연을 준비 중입니다.';
+          return;
+        }
+        const refund = /환불/.test(m.title + m.body + m.ref);
+        v.innerHTML =
+          '<h2>어떤 동작을 확인할까요?</h2><p>' +
+          esc(m.groups.map((g) => g.task || g.summary).join(' / ')) +
+          '</p><form><label>시연 유형<select id="mode"><option>직접 구성</option><option>환불</option></select></label><div id="manual"><label>버튼 이름<input id="action" required></label><label>눌렀을 때 표시할 내용<textarea required id="result"></textarea></label></div><p id="hint">가상 환불 건을 선택하고 일괄 승인 전에 금액을 확인합니다.</p><button class="primary">시연 시작</button></form>';
+        $('#mode').value = refund ? '환불' : '직접 구성';
+        $('#mode').onchange = () => {
+          $('#manual').hidden = $('#mode').value === '환불';
+          $('#manual')
+            .querySelectorAll('input,textarea')
+            .forEach((el) => (el.disabled = $('#manual').hidden));
+          $('#hint').hidden = !$('#manual').hidden;
+        };
+        $('#mode').onchange();
+        $('form').onsubmit = (e) => {
+          e.preventDefault();
+          m.mode = $('#mode').value;
+          m.action = $('#action').value;
+          m.result = $('#result').value;
+          m.version = shown = 1;
+          save();
+          detail(2);
+        };
+        return;
+      }
+      const refund = m.mode === '환불',
+        amount = [30000, 50000, 12000],
+        sum =
+          amount.reduce((s, x, i) => s + (selected[i] ? x : 0), 0).toLocaleString('ko-KR') + '원';
+      const action = refund ? '일괄 승인' : m.action;
+      const versions = Array.from(
+        { length: m.version },
+        (_, i) =>
+          '<option ' +
+          (shown === i + 1 ? 'selected' : '') +
+          ' value="' +
+          (i + 1) +
+          '">v' +
+          (i + 1) +
+          '</option>'
+      ).join('');
+      v.innerHTML =
+        '<div class="grid"><div><div class="bar"><h2>' +
+        (refund ? '환불 요청' : esc(m.title)) +
+        '</h2>' +
+        (preview
+          ? '<strong class="blue">미리보기</strong>'
+          : '<select aria-label="버전" id="versions">' + versions + '</select>') +
+        '</div><div class="panel">' +
+        (refund
+          ? amount
+              .map(
+                (a, i) =>
+                  '<label class="section"><input type="checkbox" data-row="' +
+                  i +
+                  '" ' +
+                  (selected[i] ? 'checked' : '') +
+                  '>신청 #' +
+                  (1042 - i) +
+                  ' · ' +
+                  a.toLocaleString('ko-KR') +
+                  '원</label>'
+              )
+              .join('')
+          : '') +
+        '<div class="bar"><strong>' +
+        (refund
+          ? selected.filter(Boolean).length + '건 선택 ' + (preview || shown > 1 ? sum : '')
+          : '') +
+        '</strong><button id="act" class="primary" ' +
+        (refund && !selected.some(Boolean) ? 'disabled' : '') +
+        '>' +
+        esc(action) +
+        '</button></div><p id="out" class="note" hidden></p></div><p class="sub">가상 시연 · 실제 요청은 전송되지 않습니다.</p></div><div><h2>코멘트와 답글</h2>' +
+        m.comments
+          .filter((c) => c.v <= shown)
+          .map(
+            (c) =>
+              '<div class="section"><small>v' +
+              c.v +
+              ' / ' +
+              esc(c.target) +
+              '</small><p><b>' +
+              esc(c.by) +
+              '</b> ' +
+              esc(c.text) +
+              '</p></div>'
+          )
+          .join('') +
+        '<form><label>의견 위치 <select id="target"><option>' +
+        esc(action) +
+        '</option><option>화면 전체</option></select></label><label>코멘트 입력<textarea required id="comment"></textarea></label><button>등록</button></form><div id="apply" class="section"></div></div></div>';
+      if ($('#versions'))
+        $('#versions').onchange = (e) => {
+          shown = +e.target.value;
+          demo();
+        };
+      $('#act').onclick = () => {
+        $('#out').hidden = false;
+        $('#out').textContent = refund
+          ? '승인 전 확인 · ' + sum
+          : preview
+            ? preview
+            : m.results?.[shown] || m.result;
+      };
+      if (preview) $('form').hidden = true;
+      const draft = $('#comment');
+      draft.value = m.draft || '';
+      draft.oninput = () => (m.draft = draft.value);
+      if (target) $('#target').value = target;
+      $('#target').onchange = (e) => (target = e.target.value);
+      main.querySelectorAll('[data-row]').forEach(
+        (el) =>
+          (el.onchange = () => {
+            selected[+el.dataset.row] = el.checked;
+            demo();
+          })
+      );
+      $('form').onsubmit = (e) => {
+        e.preventDefault();
+        if (!draft.value.trim()) return;
+        m.comments.push({
+          by: role.value,
+          text: draft.value.trim(),
+          v: shown,
+          target: $('#target').value,
+        });
+        m.draft = '';
+        save();
+        demo();
+      };
+      if (shown !== m.version) {
+        $('form').hidden = true;
+        return;
+      }
+      if (!edit() || !m.comments.some((c) => c.v === shown)) return;
+      if (refund && shown > 1) {
+        $('#apply').textContent = '환불 예시는 합계 표시 변경까지 지원합니다.';
+        return;
+      }
+      if (!preview) {
+        $('#apply').innerHTML =
+          (refund
+            ? '<p>예시 변경 · 선택 즉시 합계를 표시합니다.</p>'
+            : '<label>변경할 결과 문구<textarea id="change"></textarea></label>') +
+          '<button id="revise">수정사항 반영</button>';
+        $('#revise').onclick = () => {
+          preview = refund ? true : $('#change').value.trim();
+          if (preview) demo();
+        };
+      } else {
+        $('#apply').innerHTML =
+          '<p>시안을 확인한 뒤 공개하세요.</p><button id="publish" class="primary">팀에 공개</button> <button id="cancel">취소</button>';
+        $('#cancel').onclick = () => {
+          preview = false;
+          demo();
+        };
+        $('#publish').onclick = () => {
+          shown = ++m.version;
+          m.results ??= {};
+          m.results[shown] = preview;
+          preview = false;
+          save();
+          detail(2);
+        };
+      }
+    }
+    $('#home').onclick = () => {
+      filter = '전체';
+      list();
+    };
+    role.onchange = () => {
+      if (!m) {
+        list();
+        return;
+      }
+      preview = false;
+      m.draft = '';
+      shown = m.version;
+      detail(tab);
+    };
+    list();
+  </script>
+</html>
