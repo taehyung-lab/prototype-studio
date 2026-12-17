@@ -290,12 +290,12 @@ function Review({ m, update }) {
   const canEdit = useAllowed('edit');
   const [draft, setDraft] = useState('');
   const [chosen, setChosen] = useState([true, true, false]);
-  const [old, setOld] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(null);
   const [publish, setPublish] = useState(false);
   const [approve, setApprove] = useState(false);
   const changed = canEdit && m.preview && m.reviewedCount !== m.replies.length;
   const preview = canEdit && m.preview && !changed;
-  const version = old ? 1 : m.version;
+  const version = historyVersion ?? m.version;
   const amounts = [30000, 50000, 12000];
   const total =
     amounts.reduce((sum, x, i) => sum + (chosen[i] ? x : 0), 0).toLocaleString('ko-KR') + '원';
@@ -318,7 +318,7 @@ function Review({ m, update }) {
                     key={v}
                     size="sm"
                     variant={v === version ? 'secondary' : 'ghost'}
-                    onClick={() => setOld(v === 1)}
+                    onClick={() => setHistoryVersion(v === m.version ? null : v)}
                   >
                     v{v}
                   </Button>
@@ -373,7 +373,7 @@ function Review({ m, update }) {
               <p className="wrap-anywhere">{c.text}</p>
             </div>
           ))}
-        {!old && !preview && (
+        {version === m.version && !preview && (
           <form
             className="grid gap-2"
             onSubmit={(e) => {

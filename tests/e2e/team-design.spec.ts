@@ -38,8 +38,11 @@ test('운영팀 댓글과 개발자 공개를 분리하고 공개 후에만 합�
   await page.getByText('환불 관리 개선', { exact: true }).click();
   await click('시연과 대화');
   await click('운영팀');
+  await click('v1');
+  await expect(page.getByLabel('답글 입력')).toBeVisible();
   await page.getByLabel('답글 입력').fill('버튼 옆에 표시해 주세요');
   await click('답글 등록');
+  await expect(page.getByText('버튼 옆에 표시해 주세요')).toBeVisible();
   const apply = page.getByRole('button', { name: '수정사항 반영' });
   await expect(apply).toHaveCount(0);
   await click('개발자');
@@ -51,6 +54,10 @@ test('운영팀 댓글과 개발자 공개를 분리하고 공개 후에만 합�
   await click('공개하기');
   await click('운영팀');
   await expect(page.getByText('80,000원', { exact: true })).toBeVisible();
+  await click('v1');
+  await expect(page.getByLabel('답글 입력')).toHaveCount(0);
+  await click('v2');
+  await expect(page.getByLabel('답글 입력')).toBeVisible();
   await click('v1');
   await expect(page.getByText('80,000원', { exact: true })).toHaveCount(0);
 });
