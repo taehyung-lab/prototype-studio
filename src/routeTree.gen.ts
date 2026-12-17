@@ -15,6 +15,8 @@ import { Route as PublicRouteRouteImport } from './routes/_public/route'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppFormWorkflowsIndexRouteImport } from './routes/_app/form-workflows/index'
+import { Route as AppMeetingsIndexRouteImport } from './routes/_app/meetings/index'
+import { Route as AppMeetingsNewRouteImport } from './routes/_app/meetings/new'
 import { Route as AppMembersIndexRouteImport } from './routes/_app/members/index'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
@@ -22,6 +24,7 @@ import { Route as AppShowsNewRouteImport } from './routes/_app/shows/new'
 import { Route as AppTermsNewRouteImport } from './routes/_app/terms/new'
 import { Route as DemoStudioIndexRouteImport } from './routes/_demo/studio/index'
 import { Route as PublicLoginIndexRouteImport } from './routes/_public/login/index'
+import { Route as AppMeetingsMeetingIdIndexRouteImport } from './routes/_app/meetings/$meetingId/index'
 import { Route as AppProductsProductIdIndexRouteImport } from './routes/_app/products/$productId/index'
 import { Route as AppProductsProductIdEditRouteImport } from './routes/_app/products/$productId/edit'
 import { Route as AppTermsTermsIdIndexRouteImport } from './routes/_app/terms/$termsId/index'
@@ -51,6 +54,16 @@ const AppSplatRoute = AppSplatRouteImport.update({
 const AppFormWorkflowsIndexRoute = AppFormWorkflowsIndexRouteImport.update({
   id: '/form-workflows/',
   path: '/form-workflows/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppMeetingsIndexRoute = AppMeetingsIndexRouteImport.update({
+  id: '/meetings/',
+  path: '/meetings/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppMeetingsNewRoute = AppMeetingsNewRouteImport.update({
+  id: '/meetings/new',
+  path: '/meetings/new',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppMembersIndexRoute = AppMembersIndexRouteImport.update({
@@ -88,6 +101,12 @@ const PublicLoginIndexRoute = PublicLoginIndexRouteImport.update({
   path: '/login/',
   getParentRoute: () => PublicRouteRoute,
 } as any)
+const AppMeetingsMeetingIdIndexRoute =
+  AppMeetingsMeetingIdIndexRouteImport.update({
+    id: '/meetings/$meetingId/',
+    path: '/meetings/$meetingId/',
+    getParentRoute: () => AppRouteRoute,
+  } as any)
 const AppProductsProductIdIndexRoute =
   AppProductsProductIdIndexRouteImport.update({
     id: '/products/$productId/',
@@ -109,30 +128,36 @@ const AppTermsTermsIdIndexRoute = AppTermsTermsIdIndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/$': typeof AppSplatRoute
+  '/meetings/new': typeof AppMeetingsNewRoute
   '/products/new': typeof AppProductsNewRoute
   '/shows/new': typeof AppShowsNewRoute
   '/terms/new': typeof AppTermsNewRoute
   '/form-workflows/': typeof AppFormWorkflowsIndexRoute
+  '/meetings/': typeof AppMeetingsIndexRoute
   '/members/': typeof AppMembersIndexRoute
   '/products/': typeof AppProductsIndexRoute
   '/studio/': typeof DemoStudioIndexRoute
   '/login/': typeof PublicLoginIndexRoute
   '/products/$productId/edit': typeof AppProductsProductIdEditRoute
+  '/meetings/$meetingId/': typeof AppMeetingsMeetingIdIndexRoute
   '/products/$productId/': typeof AppProductsProductIdIndexRoute
   '/terms/$termsId/': typeof AppTermsTermsIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/$': typeof AppSplatRoute
+  '/meetings/new': typeof AppMeetingsNewRoute
   '/products/new': typeof AppProductsNewRoute
   '/shows/new': typeof AppShowsNewRoute
   '/terms/new': typeof AppTermsNewRoute
   '/form-workflows': typeof AppFormWorkflowsIndexRoute
+  '/meetings': typeof AppMeetingsIndexRoute
   '/members': typeof AppMembersIndexRoute
   '/products': typeof AppProductsIndexRoute
   '/studio': typeof DemoStudioIndexRoute
   '/login': typeof PublicLoginIndexRoute
   '/products/$productId/edit': typeof AppProductsProductIdEditRoute
+  '/meetings/$meetingId': typeof AppMeetingsMeetingIdIndexRoute
   '/products/$productId': typeof AppProductsProductIdIndexRoute
   '/terms/$termsId': typeof AppTermsTermsIdIndexRoute
 }
@@ -143,15 +168,18 @@ export interface FileRoutesById {
   '/_public': typeof PublicRouteRouteWithChildren
   '/_app/$': typeof AppSplatRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/meetings/new': typeof AppMeetingsNewRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/shows/new': typeof AppShowsNewRoute
   '/_app/terms/new': typeof AppTermsNewRoute
   '/_app/form-workflows/': typeof AppFormWorkflowsIndexRoute
+  '/_app/meetings/': typeof AppMeetingsIndexRoute
   '/_app/members/': typeof AppMembersIndexRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_demo/studio/': typeof DemoStudioIndexRoute
   '/_public/login/': typeof PublicLoginIndexRoute
   '/_app/products/$productId/edit': typeof AppProductsProductIdEditRoute
+  '/_app/meetings/$meetingId/': typeof AppMeetingsMeetingIdIndexRoute
   '/_app/products/$productId/': typeof AppProductsProductIdIndexRoute
   '/_app/terms/$termsId/': typeof AppTermsTermsIdIndexRoute
 }
@@ -160,30 +188,36 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/$'
+    | '/meetings/new'
     | '/products/new'
     | '/shows/new'
     | '/terms/new'
     | '/form-workflows/'
+    | '/meetings/'
     | '/members/'
     | '/products/'
     | '/studio/'
     | '/login/'
     | '/products/$productId/edit'
+    | '/meetings/$meetingId/'
     | '/products/$productId/'
     | '/terms/$termsId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$'
+    | '/meetings/new'
     | '/products/new'
     | '/shows/new'
     | '/terms/new'
     | '/form-workflows'
+    | '/meetings'
     | '/members'
     | '/products'
     | '/studio'
     | '/login'
     | '/products/$productId/edit'
+    | '/meetings/$meetingId'
     | '/products/$productId'
     | '/terms/$termsId'
   id:
@@ -193,15 +227,18 @@ export interface FileRouteTypes {
     | '/_public'
     | '/_app/$'
     | '/_app/'
+    | '/_app/meetings/new'
     | '/_app/products/new'
     | '/_app/shows/new'
     | '/_app/terms/new'
     | '/_app/form-workflows/'
+    | '/_app/meetings/'
     | '/_app/members/'
     | '/_app/products/'
     | '/_demo/studio/'
     | '/_public/login/'
     | '/_app/products/$productId/edit'
+    | '/_app/meetings/$meetingId/'
     | '/_app/products/$productId/'
     | '/_app/terms/$termsId/'
   fileRoutesById: FileRoutesById
@@ -256,6 +293,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFormWorkflowsIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/meetings/': {
+      id: '/_app/meetings/'
+      path: '/meetings'
+      fullPath: '/meetings/'
+      preLoaderRoute: typeof AppMeetingsIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/meetings/new': {
+      id: '/_app/meetings/new'
+      path: '/meetings/new'
+      fullPath: '/meetings/new'
+      preLoaderRoute: typeof AppMeetingsNewRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/members/': {
       id: '/_app/members/'
       path: '/members'
@@ -305,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicLoginIndexRouteImport
       parentRoute: typeof PublicRouteRoute
     }
+    '/_app/meetings/$meetingId/': {
+      id: '/_app/meetings/$meetingId/'
+      path: '/meetings/$meetingId'
+      fullPath: '/meetings/$meetingId/'
+      preLoaderRoute: typeof AppMeetingsMeetingIdIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/products/$productId/': {
       id: '/_app/products/$productId/'
       path: '/products/$productId'
@@ -332,13 +390,16 @@ declare module '@tanstack/react-router' {
 interface AppRouteRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppMeetingsNewRoute: typeof AppMeetingsNewRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppShowsNewRoute: typeof AppShowsNewRoute
   AppTermsNewRoute: typeof AppTermsNewRoute
   AppFormWorkflowsIndexRoute: typeof AppFormWorkflowsIndexRoute
+  AppMeetingsIndexRoute: typeof AppMeetingsIndexRoute
   AppMembersIndexRoute: typeof AppMembersIndexRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppProductsProductIdEditRoute: typeof AppProductsProductIdEditRoute
+  AppMeetingsMeetingIdIndexRoute: typeof AppMeetingsMeetingIdIndexRoute
   AppProductsProductIdIndexRoute: typeof AppProductsProductIdIndexRoute
   AppTermsTermsIdIndexRoute: typeof AppTermsTermsIdIndexRoute
 }
@@ -346,13 +407,16 @@ interface AppRouteRouteChildren {
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppIndexRoute: AppIndexRoute,
+  AppMeetingsNewRoute: AppMeetingsNewRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppShowsNewRoute: AppShowsNewRoute,
   AppTermsNewRoute: AppTermsNewRoute,
   AppFormWorkflowsIndexRoute: AppFormWorkflowsIndexRoute,
+  AppMeetingsIndexRoute: AppMeetingsIndexRoute,
   AppMembersIndexRoute: AppMembersIndexRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppProductsProductIdEditRoute: AppProductsProductIdEditRoute,
+  AppMeetingsMeetingIdIndexRoute: AppMeetingsMeetingIdIndexRoute,
   AppProductsProductIdIndexRoute: AppProductsProductIdIndexRoute,
   AppTermsTermsIdIndexRoute: AppTermsTermsIdIndexRoute,
 }
