@@ -1,0 +1,101 @@
+export type Source = { name: string; body: string; link?: string };
+export type Point = { id: string; text: string };
+export type Notes = {
+  title: string;
+  date: string;
+  summary: string;
+  tasks: string;
+  questions: string;
+  points: Point[];
+};
+export type Version = {
+  notes: Notes;
+  request: string;
+  kind: 'refund' | 'signup' | 'check';
+  live: boolean;
+  revision: number;
+};
+export type Comment = {
+  id: string;
+  version: number;
+  target: string;
+  text: string;
+  replies: string[];
+};
+export type Meeting = Notes & {
+  id: string;
+  sources: Source[];
+  revision: number;
+  stamp: number;
+  versions: Version[];
+  comments: Comment[];
+};
+export const point = (text = '') => ({ id: crypto.randomUUID(), text });
+export function notesOf({ title, date, summary, tasks, questions, points }: Notes) {
+  return { title, date, summary, tasks, questions, points };
+}
+export function version(
+  m: Meeting,
+  request: string,
+  kind: Version['kind'],
+  live: boolean
+): Version {
+  return { notes: notesOf(m), request, kind, live, revision: m.revision };
+}
+export function template(m: Meeting) {
+  const text = [m.title, m.summary, ...m.points.map((p) => p.text)].join(' ');
+  if (/환불/.test(text)) return 'refund';
+  if (/가입/.test(text)) return 'signup';
+  return 'check';
+}
+export function makeMeeting(title: string, date: string, sources: Source[]): Meeting {
+  const lines = sources
+    .flatMap((s) => s.body.split('\n'))
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const first = lines[0] ?? '';
+  return {
+    id: crypto.randomUUID(),
+    title: title.trim() || first.slice(0, 45),
+    date,
+    sources,
+    summary: lines.slice(0, 2).join('\n'),
+    points: lines.slice(0, 8).map((line) => point(line)),
+    tasks: lines.filter((l) => /담당|할 일/.test(l)).join('\n'),
+    questions: lines.filter((l) => /[?？]$/.test(l)).join('\n'),
+    revision: 1,
+    stamp: 0,
+    comments: [],
+    versions: [],
+  };
+}
+export function examples() {
+  const refund = makeMeeting('환불 관리 개선', '2026-12-17', [
+    {
+      name: '회의 내용',
+      body: '운영팀: 환불 건을 선택할 때 금액을 보고 싶어요.\n개발팀: 승인 창에서 합계를 보여 줄게요.',
+    },
+  ]);
+  refund.id = 'refund';
+  refund.summary =
+    '환불 승인 전에 선택한 금액을 확인해야 합니다. 운영팀과 개발팀이 합계를 표시할 시점을 다르게 이해했습니다.';
+  refund.points = [
+    point('승인 창에서 선택한 환불 금액의 합계를 표시한다.'),
+    point('여러 환불 요청을 한 번에 선택한다.'),
+  ];
+  refund.tasks = '개발팀 · 선택 금액과 승인 창 합계가 일치하는지 확인';
+  refund.questions = '선택 직후에도 합계를 보여줘야 하나요?';
+  refund.versions = [version(refund, '', 'refund', false)];
+  const signup = makeMeeting('회원 가입 개선', '2026-12-16', [
+    { name: '회의 내용', body: '이메일 주소를 입력하고 약관에 동의하면 가입할 수 있습니다.' },
+  ]);
+  signup.id = 'signup';
+  return [refund, signup];
+}
+export function status(m: Meeting) {
+  return !m.versions.length
+    ? '정리 완료'
+    : m.versions.at(-1)?.revision !== m.revision
+      ? '수정됨'
+      : '시연 가능';
+}
