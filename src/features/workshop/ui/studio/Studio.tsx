@@ -92,6 +92,10 @@ export function Studio({ m, save, show }: Actions) {
     sync();
     function receive(e: MessageEvent) {
       if (e.source !== frame.current?.contentWindow || !e.data) return;
+      if (e.data.escape) {
+        if (viewing) back();
+        return;
+      }
       if (e.data.cancel) {
         focus('화면 전체');
         return;
@@ -114,7 +118,8 @@ export function Studio({ m, save, show }: Actions) {
     function escape(e: KeyboardEvent) {
       if (e.key !== 'Escape') return;
       if (pick || position) focus('화면 전체');
-      else if (viewing) back();
+      // 열린 창이 있으면 Esc는 그 창만 닫는다.
+      else if (viewing && !document.querySelector('[role="dialog"]')) back();
     }
     window.addEventListener('keydown', escape);
     window.addEventListener('message', receive);

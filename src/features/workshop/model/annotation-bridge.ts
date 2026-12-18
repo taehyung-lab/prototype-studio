@@ -110,6 +110,9 @@ document.addEventListener('click',e=>{
  if(state.pick||suppress){e.preventDefault();e.stopPropagation();suppress=false}
 },true)
 document.addEventListener('keydown',e=>{
- if(state.pick&&e.key==='Escape'){e.preventDefault();send({cancel:true})}
+ if(e.key!=='Escape')return
+ // 시연 안에 포커스가 있어도 Esc가 의견 위치 지정이나 요구사항 보기를 끝내게 부모에 알린다.
+ if(state.pick){e.preventDefault();send({cancel:true})}
+ else send({escape:true})
 },true)
 `;

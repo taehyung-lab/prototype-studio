@@ -72,6 +72,20 @@ test('요구사항을 눌러 시연에서 보고, 원래 화면으로 한 번에
   await expect(memo).toBeVisible();
   await expect(memo).toHaveValue('확인 중');
 
+  // 시연 안을 눌러 포커스가 시연에 있어도 Esc로 돌아간다.
+  await title('R2').click();
+  await frame.locator('#pick').click();
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect(memo).toBeVisible();
+
+  // 띠가 떠도 시연 틀은 회색 영역 안에 머문다.
+  await title('R2').click();
+  const canvas = await page.locator('.canvas').boundingBox();
+  const shown = await page.locator('.canvas iframe').boundingBox();
+  expect(shown!.y + shown!.height).toBeLessThanOrEqual(canvas!.y + canvas!.height);
+  await back.click();
+
   // 같은 줄을 한 번 더 누르면 돌아간다.
   await title('R2').click();
   await expect(memo).toBeHidden();
