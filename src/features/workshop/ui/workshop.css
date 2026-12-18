@@ -1071,3 +1071,50 @@
 .ws label.include .check-note {
   margin-left: 0;
 }
+
+/* 시연에서 보고 있는 요구사항: 시연 위 띠와 확인표의 선택된 줄 */
+.ws .canvas {
+  position: relative;
+}
+.ws .viewing-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 14px;
+}
+.ws .viewing-bar b {
+  color: #f3c9a8;
+  margin-right: 4px;
+}
+.ws .viewing-bar button[data-variant='outline'] {
+  background: transparent;
+  color: inherit;
+  border-color: #ffffff66;
+}
+.ws .viewing-bar button:not([data-variant='outline']) {
+  background: var(--primary-foreground);
+  color: var(--primary);
+}
+.ws .check-row.viewing {
+  background: var(--accent);
+  box-shadow: inset 3px 0 var(--accent-ink);
+  border-radius: 4px;
+}
+.ws .check-row.viewing .check-title strong::after {
+  content: ' 보는 중';
+  font-size: 11px;
+  font-weight: 600;
+}
+.ws .check-places button[aria-pressed='true'] {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+  font-weight: 600;
+}

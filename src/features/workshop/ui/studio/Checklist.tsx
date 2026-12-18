@@ -34,15 +34,18 @@ export function Checklist({
   m,
   v,
   n,
-  area,
-  focus,
+  viewing,
+  view,
+  back,
   save,
 }: {
   m: Meeting;
   v: Version;
   n: number;
-  area: string;
-  focus: (area: string, key: string) => void;
+  /** 시연에서 보고 있는 요구사항과 위치 순번 */
+  viewing?: { key: string; index: number };
+  view: (key: string, index: number) => void;
+  back: () => void;
   save: (next: Meeting) => Promise<boolean>;
 }) {
   const links = requirementLinks(v);
@@ -112,7 +115,8 @@ export function Checklist({
             <div
               role="group"
               aria-label={p.id + ' ' + p.text}
-              className={'check-row ' + (areas.includes(area) ? 'highlight' : '')}
+              className={'check-row ' + (viewing?.key === p.id ? 'viewing' : '')}
+              aria-current={viewing?.key === p.id || undefined}
               key={p.id}
             >
               <div className="check-line">
@@ -120,7 +124,8 @@ export function Checklist({
                   variant="ghost"
                   className="check-title"
                   title={p.text}
-                  onClick={() => focus(areas[0] ?? '화면 전체', p.id)}
+                  aria-pressed={viewing?.key === p.id}
+                  onClick={() => (viewing?.key === p.id ? back() : view(p.id, 0))}
                 >
                   <strong>{p.id}</strong>
                   <span>{p.text}</span>
@@ -168,13 +173,14 @@ export function Checklist({
                 <div className="check-detail">
                   {areas.length > 0 && (
                     <div className="check-places">
-                      {areas.map((name) => (
+                      {areas.map((name, index) => (
                         <Button
                           key={name}
                           variant="outline"
                           size="sm"
                           title={name}
-                          onClick={() => focus(name, p.id)}
+                          aria-pressed={viewing?.key === p.id && viewing.index === index}
+                          onClick={() => view(p.id, index)}
                         >
                           {placeName(name)}
                         </Button>
