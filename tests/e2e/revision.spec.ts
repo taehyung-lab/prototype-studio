@@ -77,3 +77,33 @@ test('드래그 영역은 화면 요소와 실제 크기의 이미지로 보관�
   expect(img.readUInt32BE(16)).toBe(200);
   expect(img.readUInt32BE(20)).toBe(44);
 });
+
+test('새 의견을 쓰다 다른 대화를 열어도 요청과 기록에서 선택한 체크박스를 유지한다', async ({
+  page: p,
+}) => {
+  await p.goto('/meetings/refund/studio');
+  const f = p.frameLocator('iframe');
+  await click(p, '의견 남기기');
+  await f.getByRole('button', { name: '일괄 승인' }).click();
+  await comment(p, '승인 버튼 색상');
+  await click(p, '의견 남기기');
+  await f.getByLabel('신청 1').click();
+  await expect(p.getByAltText('선택한 화면', { exact: true })).toBeVisible();
+  const png = await p.getByAltText('선택한 화면', { exact: true }).getAttribute('src');
+  await p.getByLabel('의견 입력').fill('체크박스 크기');
+  await click(p, '1 · 일괄 승인');
+  await click(p, '의견 등록');
+  await expect(p.locator('.thread').getByText('체크박스 크기')).toBeVisible();
+  await click(p, '수정사항 반영');
+  const item = (await packet(p)).feedback[1];
+  expect(item.target).toBe('신청 1');
+  expect(item.position.anchor).toBe('신청 1');
+  expect(item.elements[0].id).toBe('refund-select-1');
+  expect(item.capture.png).toBe(png);
+  await click(p, '시연 생성');
+  await expect(p.locator('time')).toBeVisible();
+  await p.getByText('버전 기록').click();
+  await expect(p.locator('.history .source').filter({ hasText: '체크박스 크기' })).toContainText(
+    '신청 1'
+  );
+});

@@ -25,12 +25,17 @@ export function Studio({ m, save, show }: Actions) {
   const [request, ask] = useState('');
   const comments = m.comments.filter((c) => c.version === n);
   const latest = n === m.versions.length;
-  const [context, setContext] = useState<SelectionContext>();
+  const [selection, setSelection] = useState<{
+    target: string;
+    position: PinPosition;
+    context: SelectionContext;
+  }>();
+  const { target: draftTarget = '화면 전체', position, context } = selection ?? {};
   const [excluded, exclude] = useState<string[]>([]);
   const selectedIds = comments
     .filter((c) => !c.resolved && !excluded.includes(c.id))
     .map((c) => c.id);
-  const [position, place] = useState<PinPosition>();
+
   const [hidden, hidePins] = useState(false);
   const [active, selectThread] = useState('');
   const [showResolved, toggleResolved] = useState(false);
@@ -44,8 +49,7 @@ export function Studio({ m, save, show }: Actions) {
     target(name);
     picking(choose);
     if (choose) hidePins(false);
-    place(undefined);
-    setContext(undefined);
+    setSelection(undefined);
     selectThread('');
   }
   function sync() {
@@ -73,8 +77,7 @@ export function Studio({ m, save, show }: Actions) {
       }
       if (pick && e.data.position) {
         picking(false);
-        place(e.data.position);
-        setContext(e.data.context);
+        setSelection({ target: e.data.area, position: e.data.position, context: e.data.context });
         target(e.data.area);
         input.current?.focus();
       }
@@ -204,7 +207,11 @@ export function Studio({ m, save, show }: Actions) {
                 variant="ghost"
                 key={p.id}
                 className={'requirement ' + (name === area ? 'highlight' : '')}
-                onClick={() => focus(name)}
+                onClick={() => {
+                  target(name);
+                  selectThread('');
+                  picking(false);
+                }}
               >
                 <strong>{String(i + 1).padStart(2, '0')}</strong>
                 {p.text}
@@ -332,7 +339,7 @@ export function Studio({ m, save, show }: Actions) {
                 </div>
               )}
               <label>
-                의견 입력 <small>{position ? area : '화면 전체'}</small>
+                의견 입력 <small>{draftTarget}</small>
                 <Textarea
                   ref={input}
                   value={draft}
@@ -352,7 +359,7 @@ export function Studio({ m, save, show }: Actions) {
                         {
                           id: crypto.randomUUID(),
                           version: n,
-                          target: position ? area : '화면 전체',
+                          target: draftTarget,
                           position,
                           context,
                           text: draft.trim(),
