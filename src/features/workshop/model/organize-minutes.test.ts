@@ -38,6 +38,22 @@ const result = {
 };
 
 describe('AI 회의 정리 반영', () => {
+  it('본문 없는 링크 자료가 중간에 있어도 AI에 보낸 줄 번호와 앱이 찾는 근거 줄이 같다', () => {
+    const mixed: Source[] = [
+      sources[0]!,
+      { name: '노션 링크', body: '', link: 'https://example.com/doc', round: 1 },
+      { name: '2차 회의록', kind: '회의록', round: 2, body: '운영팀 김가상: 사유도 적고 싶어요.' },
+    ];
+    const sent = numberedSources(mixed);
+    expect(sent).toContain('S3 · 회의록 · 2차 · 2차 회의록');
+    const lines = sent.split('\n').filter((line) => /^S\d+:\d+ /.test(line));
+    expect(lines).toHaveLength(4);
+    for (const line of lines) {
+      const [ref, ...text] = line.split(' ');
+      expect(evidenceLine(mixed, ref!)).toBe(text.join(' '));
+    }
+  });
+
   it('원문 줄마다 자료 번호와 줄 번호를 붙이고, 빈 줄도 번호를 차지한다', () => {
     const text = numberedSources(sources);
     expect(text).toContain('S1:1 운영팀 김가상: 고를 때 합계를 보고 싶어요.');

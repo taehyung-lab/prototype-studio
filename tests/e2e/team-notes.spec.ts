@@ -177,3 +177,28 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await expect(page.getByRole('dialog')).toContainText('R2고를 때 합계 표시');
   await expect(page.getByRole('dialog')).not.toContainText('시연에서 뺍니다');
 });
+
+test('자료 덧붙이기에서 AI 정리가 실패하면 자료를 저장하지 않는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) =>
+      url === '/__studio/ai'
+        ? Response.json({ error: 'Codex 실행 실패' }, { status: 500 })
+        : original(url, init);
+  });
+  await page.goto('/meetings/new');
+  await page.getByLabel('회의 내용').fill('운영팀 김가상: 고를 때 합계를 보고 싶어요.');
+  await page.getByRole('button', { name: '회의 등록하기', exact: true }).click();
+  const sources = page.getByRole('complementary', { name: '원본 및 참고 자료' });
+  await expect(sources).toContainText('S1 · 회의록 · 1차');
+
+  await page.getByRole('button', { name: '자료 덧붙이기', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('내용', { exact: true }).fill('운영팀 김가상: 사유도 적고 싶어요.');
+  await dialog.getByRole('button', { name: '덧붙이기' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('자료는 추가하지 않았습니다');
+  await dialog.getByRole('button', { name: '취소' }).click();
+  await page.reload();
+  await expect(sources).toContainText('S1 · 회의록 · 1차');
+  await expect(sources).not.toContainText('2차');
+});
