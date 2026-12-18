@@ -92,4 +92,14 @@ test('요구사항을 눌러 시연에서 보고, 원래 화면으로 한 번에
   await title('R2').click();
   await expect(memo).toBeVisible();
   await expect(bar).toHaveCount(0);
+
+  // 보는 중에 새 버전을 만들면 시연이 새로 열리므로 보기도 끝난다.
+  await title('R2').click();
+  await expect(bar).toContainText('R2');
+  await page.getByText('수정사항 반영').click();
+  await page.getByRole('checkbox', { name: /자유 레이아웃/ }).check();
+  await page.getByText('AI로 수정사항 반영').click();
+  await expect(page.getByLabel('시연 버전')).toContainText('v3');
+  await expect(bar).toHaveCount(0);
+  await expect(row('R2')).not.toHaveAttribute('aria-current', 'true');
 });

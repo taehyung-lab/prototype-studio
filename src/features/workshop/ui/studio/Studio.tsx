@@ -137,7 +137,6 @@ export function Studio({ m, save, show }: Actions) {
             value={n}
             onValueChange={(value: number | null) => {
               select(value);
-              setViewing(undefined);
               focus('화면 전체');
               write('');
               respond('');
@@ -233,7 +232,11 @@ export function Studio({ m, save, show }: Actions) {
             title="시연 화면"
             key={n}
             ref={frame}
-            onLoad={sync}
+            onLoad={() => {
+              // 보는 중 표시와 돌아갈 화면은 시연 문서 안에 있다. 시연이 새로 열리면(버전 바뀜·새 버전 생성) 보기도 끝낸다.
+              setViewing(undefined);
+              sync();
+            }}
             srcDoc={prototypeHtml(v, true)}
           />
         </div>
