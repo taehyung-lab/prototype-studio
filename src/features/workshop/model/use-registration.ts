@@ -62,8 +62,11 @@ export function useRegistration(created: (id: string) => Promise<void>) {
         .filter(Boolean)) {
         if (!z.url({ protocol: /^https?$/ }).safeParse(link).success)
           throw new FormRejection([], 'http 또는 https 주소를 한 줄에 하나씩 입력하세요.');
-        if (notion?.url === link && notion.digest === (await fingerprint(data.reference))) {
-          reference.name = 'Notion 본문';
+        if (notion?.url === link && data.reference.trim()) {
+          reference.name =
+            notion.digest === (await fingerprint(data.reference))
+              ? 'Notion 본문'
+              : 'Notion 본문 · 편집본';
           reference.link = link;
           continue;
         }
@@ -162,9 +165,10 @@ export function useRegistration(created: (id: string) => Promise<void>) {
     setImporting(true);
     try {
       const { body } = await importNotion(url);
+      const digest = await fingerprint(body);
       const before = store.state.values.reference;
       if (!body || before.length + body.length + 2 > 100000) throw Error();
-      if (!before) editor.form.setFieldValue('notion', { url, digest: await fingerprint(body) });
+      editor.form.setFieldValue('notion', { url, digest });
       editor.form.setFieldValue('reference', [before, body].filter(Boolean).join('\n\n'));
       mark('노션에서 본문을 가져왔습니다. AI 정리 전에 아래 내용을 검토하세요.');
     } catch {

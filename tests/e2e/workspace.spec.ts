@@ -142,3 +142,47 @@ test('상단 홈을 누르면 등록과 시연에서 회의 목록으로 이동�
     await expect(page.getByRole('heading', { name: '회의 목록' })).toBeVisible();
   }
 });
+
+test('노션 본문을 편집한 뒤에도 원문 링크를 유지하고 정리에는 편집본만 보낸다', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url === '/__studio/notion')
+        return Response.json({ body: '좌석별 상태 표시\n삭제할 메모' });
+      if (url === '/__studio/ai') {
+        sessionStorage.setItem('sent', String(init?.body));
+        return Response.json({
+          title: '발권 회의',
+          summary: '발권 상태',
+          points: ['상태 표시'],
+          tasks: '개발팀 확인',
+          questions: '없음',
+        });
+      }
+      return original(url, init);
+    };
+  });
+  await page.goto('/meetings/new');
+  const url = 'https://app.notion.com/p/test-00000000000000000000000000000001';
+  await page.getByLabel(/Notion/).fill(url);
+  await page.getByRole('button', { name: '노션 본문 가져오기' }).click();
+  const reference = page.getByLabel('참고 문서 본문', { exact: true });
+  await expect(reference).toHaveValue(/삭제할 메모/);
+  await reference.fill('좌석별 상태 표시');
+  await page.reload();
+  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
+  await page.getByText('회의 등록하기').click();
+  const panel = page.getByRole('complementary', { name: '원본 및 참고 자료' });
+  await expect(panel.getByText('AI 정리에 사용한 본문 1건')).toBeVisible();
+  await expect(panel.getByText('Notion 본문 · 편집본')).toBeVisible();
+  await expect(panel.getByText(/링크만 저장/)).toHaveCount(0);
+  await expect(panel.getByRole('link', { name: '노션 원문 열기' })).toHaveAttribute('href', url);
+  await panel.getByText('본문 전체 보기').click();
+  await expect(panel.locator('.original')).toHaveText('좌석별 상태 표시');
+  const sent = await page.evaluate(() => sessionStorage.getItem('sent'));
+  expect(sent).toContain('좌석별 상태 표시');
+  expect(sent).not.toContain('삭제할 메모');
+  expect(sent).not.toContain('app.notion.com');
+});
