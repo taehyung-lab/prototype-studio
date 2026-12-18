@@ -14,6 +14,7 @@ function coordinates(position){
 }
 ${captureSelection}
 function paint(marker){
+ if(marker.position.screen && marker.position.screen!==document.querySelector('[data-screen]:not([hidden])')?.dataset.screen)return
  const {x,y,w,h}=coordinates(marker.position)
  const active=marker.id===state.active?' active':''
  if(w||h){
@@ -41,7 +42,11 @@ function draw(){
 }
 addEventListener('message',e=>{
  if(e.source!==parent||!Array.isArray(e.data?.pins))return
- state=e.data
+ const next=e.data
+ const screen=next.pins.find(p=>p.id&&p.id===next.reveal)?.position.screen
+ const requested=screen||(next.area!==state.area&&anchor(next.area).closest('[data-screen]')?.dataset.screen)
+ if(requested)document.querySelectorAll('[data-screen]').forEach(el=>el.hidden=el.dataset.screen!==requested)
+ state=next
  if(!state.pick)start=null
  document.body.toggleAttribute('data-pick',state.pick)
  document.querySelectorAll('[data-area]').forEach(el=>el.classList.toggle('focus',el.dataset.area===state.area))
@@ -58,13 +63,14 @@ function position(e){
  const x=clamp(start.x-rect.left,rect.width),y=clamp(start.y-rect.top,rect.height)
  const x2=region?clamp(e.clientX-rect.left,rect.width):x
  const y2=region?clamp(e.clientY-rect.top,rect.height):y
- return {anchor:name,x:Math.min(x,x2)/rect.width,y:Math.min(y,y2)/rect.height,w:Math.abs(x-x2)/rect.width,h:Math.abs(y-y2)/rect.height}
+ return {screen:document.querySelector('[data-screen]:not([hidden])')?.dataset.screen,anchor:name,x:Math.min(x,x2)/rect.width,y:Math.min(y,y2)/rect.height,w:Math.abs(x-x2)/rect.width,h:Math.abs(y-y2)/rect.height}
 }
 document.addEventListener('pointerdown',e=>{
  suppress=false
  if(!state.pick||!e.isPrimary||e.button!==0)return
  e.preventDefault()
- start={hit:e.target.closest('main [id]'),x:e.clientX,y:e.clientY,area:e.target.closest('[data-area]')?.dataset.area||''}
+ const hit=e.target.closest('main [id]')||e.target.closest('[data-control]')?.querySelector('[id]')
+ start={hit,x:e.clientX,y:e.clientY,area:hit?.dataset.area||e.target.closest('[data-area]')?.dataset.area||''}
  document.body.setPointerCapture(e.pointerId)
 },true)
 document.addEventListener('pointermove',e=>{

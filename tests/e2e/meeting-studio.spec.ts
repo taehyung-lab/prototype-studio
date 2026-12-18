@@ -127,7 +127,7 @@ test('모바일 목록에서 가입 시연을 만들고 이메일과 약관을 �
   await expect(page.getByRole('button', { name: '프로토타입 생성' })).toHaveCount(0);
   await page.getByText('회원 가입 개선', { exact: true }).click();
   await page.getByRole('button', { name: '프로토타입 생성' }).click();
-  await page.getByRole('button', { name: '시연 생성' }).click();
+  await page.getByRole('button', { name: '시연 생성', exact: true }).click();
   const frame = page.frameLocator('iframe');
   await frame.getByRole('button', { name: '가입하기' }).click();
   await expect(frame.getByRole('dialog')).not.toBeVisible();

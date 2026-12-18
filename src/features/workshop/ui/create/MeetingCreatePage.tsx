@@ -1,3 +1,4 @@
+import { Checkbox } from '@/shared/ui/checkbox';
 import { Input } from '@/shared/ui/input';
 import { Paperclip, X } from 'lucide-react';
 import { Form } from '@/shared/ui/web-kit/form/form';
@@ -12,7 +13,8 @@ export function MeetingCreatePage({
   back: () => void;
   created: (id: string) => Promise<void>;
 }) {
-  const { editor, files, changeFiles, warning, reading, attach } = useRegistration(created);
+  const { ai, setAI, summarizing, editor, files, changeFiles, warning, reading, attach } =
+    useRegistration(created);
   return (
     <WorkshopLayout back={back}>
       <div className="narrow">
@@ -21,7 +23,7 @@ export function MeetingCreatePage({
           <p>입력 중 자동 임시 저장</p>
         </header>
         <Form editor={editor} protect={false}>
-          <div className="stack">
+          <fieldset className="stack" disabled={summarizing}>
             <F.TextArea
               name="notes"
               label="회의 내용"
@@ -32,7 +34,7 @@ export function MeetingCreatePage({
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                if (!reading) void attach(Array.from(e.dataTransfer.files));
+                if (!reading && !summarizing) void attach(Array.from(e.dataTransfer.files));
               }}
             >
               <label className="upload">
@@ -88,14 +90,29 @@ export function MeetingCreatePage({
               <F.Text name="date" label="회의일" />
             </div>
             <F.Failure />
-            <p>AI 연결 전입니다. 입력한 원문을 줄 단위로 정리합니다. 가상 자료를 사용하세요.</p>
+            <label className="tools">
+              <Checkbox
+                checked={ai}
+                onCheckedChange={(v) => setAI(v === true)}
+                disabled={summarizing}
+              />
+              AI로 회의 정리
+            </label>
+            <p>
+              {ai
+                ? '제목·회의일·회의 내용과 문서 본문을 Codex에 전송합니다. 참고 링크는 제외합니다. 가상 자료를 사용하세요.'
+                : '선택하지 않으면 원문을 줄 단위로 정리합니다.'}
+            </p>
+            {summarizing && (
+              <p role="status">Codex가 발언과 팀별 업무, 요구사항을 정리하고 있습니다.</p>
+            )}
             <div className="tools end">
               <Button type="button" variant="outline" onClick={back}>
                 나중에 계속
               </Button>
               <F.Submit>회의 등록하기</F.Submit>
             </div>
-          </div>
+          </fieldset>
         </Form>
       </div>
     </WorkshopLayout>

@@ -190,8 +190,14 @@ export function Studio({ m, save, show }: Actions) {
           <VersionHistory m={m} n={n} />
           <h2>요구사항</h2>
           {v.notes.points.map((p, i) => {
-            const name =
-              v.kind === 'check'
+            const item = v.design?.screens
+              .flatMap((s) => s.items)
+              .find((item) => item.point === i + 1);
+            const name = v.design
+              ? item
+                ? item.id + ' · ' + item.label
+                : '화면 전체'
+              : v.kind === 'check'
                 ? '요구사항 ' + (i + 1)
                 : v.kind === 'signup'
                   ? /약관/.test(p.text)

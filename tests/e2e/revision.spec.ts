@@ -49,7 +49,8 @@ test('전체 의견은 임의의 위치를 붙이지 않고 모호한 문장을 
   await comment(p, '이거 좀 크게 해주세요');
   await click(p, '수정사항 반영');
   await expect(p.getByRole('dialog')).toContainText('어떤 부분');
-  await expect(p.getByRole('button', { name: '시연 생성' })).toBeDisabled();
+  await expect(p.getByRole('button', { name: '시연 생성', exact: true })).toBeDisabled();
+  await expect(p.getByRole('button', { name: 'AI로 시연 생성', exact: true })).toBeDisabled();
   await p.getByLabel('추가 요청 (선택)').fill('일괄 승인 버튼의 글자 크기');
   const req = await packet(p);
   expect(req.feedback[0].scope).toBe('screen');
