@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { Meeting, Version } from '../../model/meeting';
 import {
   checkStates,
+  inDemo,
   needsNote,
   requirementLinks,
   type Check,
@@ -46,7 +47,7 @@ export function Checklist({
 }) {
   const links = requirementLinks(v);
   const previous = m.versions[n - 2];
-  const points = v.notes.points.filter((p) => !p.candidate);
+  const points = v.notes.points.filter(inDemo);
   const [open, setOpen] = useState('');
   const [editing, setEditing] = useState<{ key: string; state: CheckState; note: string }>();
   const [onlyOpen, setOnlyOpen] = useState(false);

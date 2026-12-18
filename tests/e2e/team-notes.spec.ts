@@ -126,13 +126,15 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await click('내용 수정');
   await page.getByRole('checkbox', { name: '요구사항 2 시연에 포함' }).check();
   await click('수정 저장');
-  await expect(requirement('R2')).not.toContainText('후보');
+  await expect(requirement('R2')).toContainText('후보 · 합의서 근거 없음 · 직접 포함');
 
   // 1차 시연 회의록을 2차 자료로 덧붙이고 다시 정리한다. 같은 요구사항은 같은 키를 유지한다.
   await click('자료 덧붙이기');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('회의 차수')).toHaveValue('2');
-  await dialog.getByLabel('내용', { exact: true }).fill('운영팀 김가상: 승인할 때 사유도 적고 싶어요.');
+  await dialog
+    .getByLabel('내용', { exact: true })
+    .fill('운영팀 김가상: 승인할 때 사유도 적고 싶어요.');
   // 파일 이름으로는 합의서인지 알 수 없으므로 사용자가 종류를 고른다. 이 파일의 줄이 합의 근거가 된다.
   await dialog.locator('[type=file]').setInputFiles({
     name: '2차 정리본.txt',
@@ -151,6 +153,8 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   expect(again.sources).toContain('S3 · 회의록 · 2차');
   expect(again.sources).toContain('S4 · 합의서 · 2차 · 2차 정리본.txt');
   await expect(requirement('R2')).toContainText('고를 때 합계 표시');
+  // 다시 정리해도 개발자가 넣은 후보는 같은 키로 남아 있으면 포함을 유지한다.
+  await expect(requirement('R2')).toContainText('직접 포함');
   await expect(requirement('R4')).toContainText('승인 사유 입력');
   await expect(requirement('R4')).not.toContainText('후보');
   await expect(requirement('R4')).toContainText(
@@ -167,4 +171,9 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await expect(requirement('R4')).toContainText(
     'S3:1 운영팀 김가상: 승인할 때 사유도 적고 싶어요.'
   );
+  // 다음 수정 요청에는 합의한 R1·R4와 직접 넣은 R2가 들어간다.
+  await click('변경사항 반영');
+  await expect(page.getByRole('dialog')).toContainText('요구사항 3개');
+  await expect(page.getByRole('dialog')).toContainText('R2고를 때 합계 표시');
+  await expect(page.getByRole('dialog')).not.toContainText('시연에서 뺍니다');
 });

@@ -11,6 +11,7 @@ import { Button } from '@/shared/ui/button';
 import { download } from '../download';
 import { prototypeHtml } from '../../model/prototype';
 import { Checklist } from './Checklist';
+import { inDemo } from '../../model/requirements';
 import { GenerateDialog } from '../GenerateDialog';
 import type { Actions } from '../detail/MeetingPage';
 export function Studio({ m, save, show }: Actions) {
@@ -201,7 +202,7 @@ export function Studio({ m, save, show }: Actions) {
               aria-selected={tab === 'checks'}
               onClick={() => setTab('checks')}
             >
-              확인표 {v.notes.points.filter((p) => !p.candidate).length}
+              확인표 {v.notes.points.filter(inDemo).length}
             </Button>
             <Button
               role="tab"

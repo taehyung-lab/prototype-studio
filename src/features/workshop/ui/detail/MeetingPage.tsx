@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { RecordView } from '@/shared/ui/web-kit/detail';
 import { useMeeting } from '../../model/use-workshop';
 import { type Meeting, type Notes, notesOf } from '../../model/meeting';
+import { inDemo } from '../../model/requirements';
 import { addPoint, keyedPoints, usedPoints } from '../../model/requirements';
 import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
@@ -155,21 +156,21 @@ function Detail({ m, save, show }: Actions) {
                 }
               />
             </label>
-            {p.candidate !== undefined && (
+            {p.candidate && (
               <label className="tools include">
                 <Checkbox
                   aria-label={'요구사항 ' + (i + 1) + ' 시연에 포함'}
-                  checked={!p.candidate}
+                  checked={p.included === true}
                   onCheckedChange={(on) =>
                     edit({
                       ...draft,
                       points: draft.points.map((x) =>
-                        x.id === p.id ? { ...x, candidate: on !== true } : x
+                        x.id === p.id ? { ...x, included: on === true } : x
                       ),
                     })
                   }
                 />
-                시연에 포함
+                합의서 근거 없음 · 시연에 포함
               </label>
             )}
             <Button
@@ -392,7 +393,7 @@ function Detail({ m, save, show }: Actions) {
             {!m.points.length && <p>등록된 요구사항이 없습니다.</p>}
             {m.points.map((p) => (
               <div
-                className={'requirement ' + (p.candidate ? 'candidate' : '')}
+                className={'requirement ' + (inDemo(p) ? '' : 'candidate')}
                 id={'point-' + p.id}
                 key={p.id}
               >
@@ -400,7 +401,11 @@ function Detail({ m, save, show }: Actions) {
                 <div>
                   {p.text}
                   {p.candidate && (
-                    <span className="badge">후보 · 합의서 근거 없음 · 시연 제외</span>
+                    <span className="badge">
+                      {p.included
+                        ? '후보 · 합의서 근거 없음 · 직접 포함'
+                        : '후보 · 합의서 근거 없음 · 시연 제외'}
+                    </span>
                   )}
                   <Evidence refs={p.refs} sources={m.sources} />
                 </div>

@@ -1,6 +1,9 @@
 import { layoutHtml } from './layout-html';
 import type { Meeting, Point, Version } from './meeting';
 
+/** 시연과 확인표, 수정 요청에 들어가는 요구사항: 합의했거나 개발자가 직접 넣은 것. */
+export const inDemo = (p: Point) => !p.candidate || p.included === true;
+
 // 요구사항은 회의 안에서 다시 쓰지 않는 키(R1, R2…)로 화면 요소와 연결한다.
 // 순번으로 연결하면 요구사항을 지우거나 추가했을 때 이전 화면 요소가 다른 요구사항을 가리킨다.
 const pointKey = /^R(\d+)$/;
@@ -115,7 +118,7 @@ export function openChecks(m: Meeting) {
   const checks = m.versions.at(-1)?.checks ?? {};
   return m.points.flatMap((p) => {
     const check = checks[p.id];
-    if (!check || check.state === '반영됨' || p.candidate) return [];
+    if (!check || check.state === '반영됨' || !inDemo(p)) return [];
     return [{ id: p.id, text: p.text, state: check.state, note: check.note ?? '' }];
   });
 }

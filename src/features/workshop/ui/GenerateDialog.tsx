@@ -8,7 +8,7 @@ import { Button } from '@/shared/ui/button';
 import { reviewRequest, selectedFeedback, needsTarget, scope, scopeNames } from '../model/revision';
 import { download } from './download';
 import { template, type Version } from '../model/meeting';
-import { openChecks } from '../model/requirements';
+import { inDemo, openChecks } from '../model/requirements';
 import type { Actions } from './detail/MeetingPage';
 export function GenerateDialog({
   m,
@@ -71,7 +71,7 @@ export function GenerateDialog({
         </DialogDescription>
         <details className="request-review">
           <summary>
-            요구사항 {m.points.filter((p) => !p.candidate).length}개
+            요구사항 {m.points.filter(inDemo).length}개
             {previous ? ' · 선택한 의견 ' + feedback.length + '개' : ''} 확인
           </summary>
           {feedback.map((c) => (
@@ -88,20 +88,18 @@ export function GenerateDialog({
             </div>
           ))}
           <div className="max-h-36 overflow-auto">
-            {m.points.some((p) => p.candidate) && (
+            {m.points.some((p) => !inDemo(p)) && (
               <p>
-                합의서 근거가 없는 후보 {m.points.filter((p) => p.candidate).length}개는 시연에서
+                합의서 근거가 없는 후보 {m.points.filter((p) => !inDemo(p)).length}개는 시연에서
                 뺍니다. 회의 조회의 내용 수정에서 포함할 수 있습니다.
               </p>
             )}
-            {m.points
-              .filter((p) => !p.candidate)
-              .map((p) => (
-                <div className="requirement" key={p.id}>
-                  <strong>{p.id}</strong>
-                  {p.text}
-                </div>
-              ))}
+            {m.points.filter(inDemo).map((p) => (
+              <div className="requirement" key={p.id}>
+                <strong>{p.id}</strong>
+                {p.text}
+              </div>
+            ))}
           </div>
         </details>
         <fieldset disabled={busy} className="stack">

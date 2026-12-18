@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyedPoints } from './requirements';
+import { inDemo, keyedPoints } from './requirements';
 import { makeMeeting, type Meeting, type Source } from './meeting';
 import { evidenceLine, numberedSources, organizeMinutes, parseTeams } from './organize-minutes';
 
@@ -130,6 +130,31 @@ describe('AI 회의 정리 반영', () => {
       ['R4', '없는 키'],
       ['R5', '승인 후 알림'],
     ]);
+  });
+
+  it('개발자가 시연에 넣은 후보는 다시 정리해도 같은 키로 남으면 포함을 유지한다', () => {
+    const m = meeting({
+      points: [
+        { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'], candidate: false },
+        { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'], candidate: true, included: true },
+      ],
+    });
+    const points = [
+      { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'] },
+      { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'] },
+    ];
+    const again = organizeMinutes(m, { ...result, points }, true);
+    expect(again.points[1]).toEqual({
+      id: 'R2',
+      text: '고를 때 합계 표시',
+      refs: ['S1:1'],
+      candidate: true,
+      included: true,
+    });
+    expect(again.points.filter(inDemo).map((p) => p.id)).toEqual(['R1', 'R2']);
+    // 처음부터 다시 정리하면 기존 선택은 쓰지 않는다.
+    const fresh = organizeMinutes(m, { ...result, points }, false);
+    expect(fresh.points.filter(inDemo).map((p) => p.id)).toEqual(['R1']);
   });
 
   it('참석 팀은 한 줄에 한 팀, 콜론 뒤에 쉼표로 사람을 적는다', () => {

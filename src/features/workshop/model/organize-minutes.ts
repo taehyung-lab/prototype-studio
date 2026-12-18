@@ -75,14 +75,18 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
     drafted.filter((p) => !p.id).map((p) => p.text),
     [...used, ...existing]
   );
-  const points = drafted.map((p) => {
+  const points = drafted.map((p): Point => {
     const refs = validRefs(m.sources, p.refs);
+    const id = p.id || fresh.shift()!.id;
+    // 개발자가 시연에 넣기로 한 선택은 같은 키로 남은 요구사항에 그대로 둔다.
+    const included = keep && m.points.some((x) => x.id === id && x.included);
     return {
-      id: p.id || fresh.shift()!.id,
+      id,
       text: p.text,
       refs,
       // 합의서가 있으면 합의서 줄을 근거로 둔 요구사항만 합의로 본다. 판정은 AI가 아니라 앱이 한다.
       candidate: agreed && !refs.some((ref) => sourceOf(m.sources, ref)?.source.kind === '합의서'),
+      ...(included && { included }),
     };
   });
 

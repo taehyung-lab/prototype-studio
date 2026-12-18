@@ -26,9 +26,17 @@ export type Team = { name: string; people: string[] };
 export type TeamNote = { team: string; items: { text: string; refs: string[] }[] };
 /**
  * id는 회의 안에서 다시 쓰지 않는 요구사항 키(R1, R2…)다.
- * refs는 AI 정리의 근거 줄(직접 쓴 요구사항은 없음), candidate는 합의서 근거가 없는 후보로 시연에서 뺀다.
+ * refs는 AI 정리의 근거 줄(직접 쓴 요구사항은 없음)이다.
+ * candidate는 앱의 판정(합의서 근거 없음)으로, 다시 정리할 때마다 근거로 새로 계산한다.
+ * included는 개발자가 후보를 시연에 넣기로 한 선택으로, 같은 키가 남아 있는 동안 유지한다.
  */
-export type Point = { id: string; text: string; refs?: string[]; candidate?: boolean };
+export type Point = {
+  id: string;
+  text: string;
+  refs?: string[];
+  candidate?: boolean;
+  included?: boolean;
+};
 export type Notes = {
   title: string;
   date: string;
