@@ -10,17 +10,14 @@ import { Download, MessageSquarePlus } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { download } from '../download';
 import { prototypeHtml } from '../../model/prototype';
-import { checkStates, requirementLinks } from '../../model/requirements';
+import { Checklist } from './Checklist';
 import { GenerateDialog } from '../GenerateDialog';
 import type { Actions } from '../detail/MeetingPage';
 export function Studio({ m, save, show }: Actions) {
   const [selected, select] = useState<number | null>(null);
   const n = selected ?? m.versions.length;
   const v = m.versions[n - 1]!;
-  const previous = m.versions[n - 2];
-  const links = requirementLinks(v);
-  // 저장이 끝나기 전에 다른 상태를 누르면 이전 회의 사본으로 저장해 충돌하므로 잠시 막는다.
-  const [checking, setChecking] = useState(false);
+  const [tab, setTab] = useState<'checks' | 'comments'>('checks');
   const frame = useRef<HTMLIFrameElement>(null);
   const [area, target] = useState('화면 전체');
   const [pick, picking] = useState(false);
@@ -53,7 +50,10 @@ export function Studio({ m, save, show }: Actions) {
   function focus(name: string, choose = false) {
     target(name);
     picking(choose);
-    if (choose) hidePins(false);
+    if (choose) {
+      hidePins(false);
+      setTab('comments');
+    }
     setSelection(undefined);
     selectThread('');
   }
@@ -89,6 +89,7 @@ export function Studio({ m, save, show }: Actions) {
       if (e.data.thread) {
         const c = visible.find((row) => row.id === e.data.thread);
         if (c) {
+          setTab('comments');
           selectThread(c.id);
           document.getElementById('comment-' + c.id)?.scrollIntoView({ block: 'nearest' });
         }
@@ -193,215 +194,205 @@ export function Studio({ m, save, show }: Actions) {
         </div>
         <aside>
           <VersionHistory m={m} n={n} />
-          <h2>요구사항 확인표</h2>
-          {v.notes.points.map((p) => {
-            const areas = links.get(p.id) ?? [];
-            const state = v.checks?.[p.id];
-            const before = previous?.checks?.[p.id];
-            return (
-              <div role="group" aria-label={p.id + ' ' + p.text} className="check" key={p.id}>
-                <Button
-                  variant="ghost"
-                  className={'requirement ' + (areas.includes(area) ? 'highlight' : '')}
-                  onClick={() => {
-                    target(areas[0] ?? '화면 전체');
-                    if (v.layout && areas.length)
-                      frame.current?.contentWindow?.postMessage({ point: p.id }, '*');
-                    selectThread('');
-                    picking(false);
-                  }}
-                >
-                  <strong>{p.id}</strong>
-                  {p.text}
-                </Button>
-                <small>
-                  {areas.length ? '연결 · ' + areas.join(', ') : '연결된 화면 없음 · 빠짐 후보'}
-                  {before && ' · v' + (n - 1) + ' · ' + before}
-                </small>
-                <div className="tools">
-                  {checkStates.map((option) => (
-                    <Button
-                      key={option}
-                      size="sm"
-                      variant={state === option ? 'default' : 'outline'}
-                      aria-pressed={state === option}
-                      disabled={checking}
-                      onClick={async () => {
-                        const checks = { ...v.checks };
-                        if (state === option) delete checks[p.id];
-                        else checks[p.id] = option;
-                        setChecking(true);
-                        await save({
-                          ...m,
-                          versions: m.versions.map((row) => (row === v ? { ...row, checks } : row)),
-                        });
-                        setChecking(false);
-                      }}
-                    >
-                      {option}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-          {area !== '화면 전체' && v.revision === m.revision && (
+          <div role="tablist" className="side-tabs" aria-label="시연 검토">
+            <Button
+              role="tab"
+              variant="ghost"
+              aria-selected={tab === 'checks'}
+              onClick={() => setTab('checks')}
+            >
+              확인표 {v.notes.points.filter((p) => !p.candidate).length}
+            </Button>
+            <Button
+              role="tab"
+              variant="ghost"
+              aria-selected={tab === 'comments'}
+              onClick={() => setTab('comments')}
+            >
+              의견 {comments.filter((c) => !c.resolved).length}
+            </Button>
+          </div>
+          {tab === 'checks' && (
+            <Checklist
+              m={m}
+              v={v}
+              n={n}
+              area={area}
+              save={save}
+              focus={(name, key) => {
+                target(name);
+                if (v.layout && name !== '화면 전체')
+                  frame.current?.contentWindow?.postMessage({ point: key }, '*');
+                selectThread('');
+                picking(false);
+              }}
+            />
+          )}
+          {tab === 'checks' && area !== '화면 전체' && v.revision === m.revision && (
             <Button variant="outline" onClick={show}>
               회의에서 요구사항 확인
             </Button>
           )}
-          <div className="tools line">
-            <h2>의견 {comments.filter((c) => !c.resolved).length}개</h2>
-            {comments.some((c) => c.resolved) && (
-              <Button variant="ghost" onClick={() => toggleResolved(!showResolved)}>
-                {showResolved ? '해결된 의견 숨기기' : '해결된 의견 보기'}
-              </Button>
-            )}
-          </div>
-          {visible.map((c) => (
-            <div
-              key={c.id}
-              id={'comment-' + c.id}
-              className={'source thread ' + (active === c.id ? 'selected' : '')}
-            >
-              <Button
-                variant="ghost"
-                className="link"
-                onClick={() => {
-                  hidePins(false);
-                  reveal.current = c.id;
-                  selectThread(c.id);
-                  target(c.target);
-                  if (!hidden && active === c.id) sync();
-                }}
-              >
-                {comments.indexOf(c) + 1} · {c.target}
-              </Button>
-              <small>{scopeNames[scope(c)]}</small>
-              <div>{c.text}</div>
-              {c.context?.capture && (
-                <details>
-                  <summary>선택한 화면 보기</summary>
-                  <img alt="의견 작성 당시 화면" src={c.context.capture.png} />
-                </details>
-              )}
-              {latest && !c.resolved && (
-                <label className="tools include">
-                  <Checkbox
-                    aria-label={'의견 ' + (comments.indexOf(c) + 1) + ' 반영'}
-                    checked={!excluded.includes(c.id)}
-                    onCheckedChange={(checked) =>
-                      exclude((prev) =>
-                        checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                      )
-                    }
-                  />
-                  수정 요청에 포함
-                </label>
-              )}
-              {c.replies.map((r, i) => (
-                <p className="reply" key={i}>
-                  {r}
-                </p>
-              ))}
-              {latest && (
-                <Button
-                  variant="ghost"
-                  onClick={async () => {
-                    if (
-                      await save({
-                        ...m,
-                        comments: m.comments.map((row) =>
-                          row === c ? { ...row, resolved: !c.resolved } : row
-                        ),
-                      })
-                    ) {
-                      respond('');
-                      selectThread('');
-                    }
-                  }}
+          {tab === 'comments' && (
+            <>
+              <div className="tools line">
+                <h2>의견 {comments.filter((c) => !c.resolved).length}개</h2>
+                {comments.some((c) => c.resolved) && (
+                  <Button variant="ghost" onClick={() => toggleResolved(!showResolved)}>
+                    {showResolved ? '해결된 의견 숨기기' : '해결된 의견 보기'}
+                  </Button>
+                )}
+              </div>
+              {visible.map((c) => (
+                <div
+                  key={c.id}
+                  id={'comment-' + c.id}
+                  className={'source thread ' + (active === c.id ? 'selected' : '')}
                 >
-                  {c.resolved ? '다시 열기' : '해결'}
-                </Button>
-              )}
-              {latest &&
-                !c.resolved &&
-                (reply === c.id ? (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const text = String(new FormData(e.currentTarget).get('text')).trim();
-                      if (
-                        text &&
-                        (await save({
-                          ...m,
-                          comments: m.comments.map((row) =>
-                            row === c ? { ...row, replies: [...row.replies, text] } : row
-                          ),
-                        }))
-                      )
-                        respond('');
+                  <Button
+                    variant="ghost"
+                    className="link"
+                    onClick={() => {
+                      hidePins(false);
+                      reveal.current = c.id;
+                      selectThread(c.id);
+                      target(c.target);
+                      if (!hidden && active === c.id) sync();
                     }}
                   >
-                    <Input name="text" aria-label="답글 입력" required />
-                    <Button type="submit">답글 등록</Button>
-                  </form>
-                ) : (
-                  <Button variant="ghost" className="link" onClick={() => respond(c.id)}>
-                    답글 달기
+                    {comments.indexOf(c) + 1} · {c.target}
                   </Button>
-                ))}
-            </div>
-          ))}
-          {latest ? (
-            <div className="stack">
-              {position && (
-                <div>
-                  {context?.capture ? (
-                    <img alt="선택한 화면" src={context.capture.png} />
-                  ) : (
-                    <p>이미지 없이 위치 정보만 저장됩니다.</p>
+                  <small>{scopeNames[scope(c)]}</small>
+                  <div>{c.text}</div>
+                  {c.context?.capture && (
+                    <details>
+                      <summary>선택한 화면 보기</summary>
+                      <img alt="의견 작성 당시 화면" src={c.context.capture.png} />
+                    </details>
                   )}
-                  <p>{context?.elements.map((el) => el.label).join(' · ')}</p>
+                  {latest && !c.resolved && (
+                    <label className="tools include">
+                      <Checkbox
+                        aria-label={'의견 ' + (comments.indexOf(c) + 1) + ' 반영'}
+                        checked={!excluded.includes(c.id)}
+                        onCheckedChange={(checked) =>
+                          exclude((prev) =>
+                            checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                          )
+                        }
+                      />
+                      수정 요청에 포함
+                    </label>
+                  )}
+                  {c.replies.map((r, i) => (
+                    <p className="reply" key={i}>
+                      {r}
+                    </p>
+                  ))}
+                  {latest && (
+                    <Button
+                      variant="ghost"
+                      onClick={async () => {
+                        if (
+                          await save({
+                            ...m,
+                            comments: m.comments.map((row) =>
+                              row === c ? { ...row, resolved: !c.resolved } : row
+                            ),
+                          })
+                        ) {
+                          respond('');
+                          selectThread('');
+                        }
+                      }}
+                    >
+                      {c.resolved ? '다시 열기' : '해결'}
+                    </Button>
+                  )}
+                  {latest &&
+                    !c.resolved &&
+                    (reply === c.id ? (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const text = String(new FormData(e.currentTarget).get('text')).trim();
+                          if (
+                            text &&
+                            (await save({
+                              ...m,
+                              comments: m.comments.map((row) =>
+                                row === c ? { ...row, replies: [...row.replies, text] } : row
+                              ),
+                            }))
+                          )
+                            respond('');
+                        }}
+                      >
+                        <Input name="text" aria-label="답글 입력" required />
+                        <Button type="submit">답글 등록</Button>
+                      </form>
+                    ) : (
+                      <Button variant="ghost" className="link" onClick={() => respond(c.id)}>
+                        답글 달기
+                      </Button>
+                    ))}
+                </div>
+              ))}
+              {latest && (
+                <div className="stack">
+                  {position && (
+                    <div>
+                      {context?.capture ? (
+                        <img alt="선택한 화면" src={context.capture.png} />
+                      ) : (
+                        <p>이미지 없이 위치 정보만 저장됩니다.</p>
+                      )}
+                      <p>{context?.elements.map((el) => el.label).join(' · ')}</p>
+                    </div>
+                  )}
+                  <label>
+                    의견 입력 <small>{draftTarget}</small>
+                    <Textarea
+                      ref={input}
+                      value={draft}
+                      placeholder="어떤 점이 다르게 느껴지나요?"
+                      onChange={(e) => write(e.target.value)}
+                    />
+                  </label>
+                  <Button
+                    disabled={!draft.trim() || pick}
+                    variant="outline"
+                    onClick={async () => {
+                      if (
+                        await save({
+                          ...m,
+                          comments: [
+                            ...m.comments,
+                            {
+                              id: crypto.randomUUID(),
+                              version: n,
+                              target: draftTarget,
+                              position,
+                              context,
+                              text: draft.trim(),
+                              replies: [],
+                            },
+                          ],
+                        })
+                      ) {
+                        write('');
+                        focus('화면 전체');
+                      }
+                    }}
+                  >
+                    의견 등록
+                  </Button>
                 </div>
               )}
-              <label>
-                의견 입력 <small>{draftTarget}</small>
-                <Textarea
-                  ref={input}
-                  value={draft}
-                  placeholder="어떤 점이 다르게 느껴지나요?"
-                  onChange={(e) => write(e.target.value)}
-                />
-              </label>
-              <Button
-                disabled={!draft.trim() || pick}
-                variant="outline"
-                onClick={async () => {
-                  if (
-                    await save({
-                      ...m,
-                      comments: [
-                        ...m.comments,
-                        {
-                          id: crypto.randomUUID(),
-                          version: n,
-                          target: draftTarget,
-                          position,
-                          context,
-                          text: draft.trim(),
-                          replies: [],
-                        },
-                      ],
-                    })
-                  ) {
-                    write('');
-                    focus('화면 전체');
-                  }
-                }}
-              >
-                의견 등록
-              </Button>
+            </>
+          )}
+          {latest ? (
+            <div className="stack request-box">
               <label>
                 수정 요청
                 <Textarea

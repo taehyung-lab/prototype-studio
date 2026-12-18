@@ -1,12 +1,20 @@
 import { z } from 'zod';
 
 const text = z.string().trim().min(1);
+// refs는 'S2:14' 형식의 원문 줄 번호다. 형식이 틀린 근거는 앱이 '근거 확인 안 됨'으로 처리한다.
+const refs = z.array(z.string()).max(12);
 export const minutes = z.object({
   title: text.max(160),
   summary: text,
   tasks: z.string(),
   questions: z.string(),
-  points: z.array(text).min(1).max(40),
+  points: z
+    .array(z.object({ id: z.string().regex(/^(R[1-9]\d*)?$/), text, refs }))
+    .min(1)
+    .max(40),
+  teams: z
+    .array(z.object({ team: text.max(40), items: z.array(z.object({ text, refs })).max(30) }))
+    .max(20),
 });
 
 const item = z.object({

@@ -10,6 +10,10 @@ import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { GenerateDialog } from '../GenerateDialog';
 import { MeetingSources } from './MeetingSources';
+import { AppendSourceDialog } from './AppendSourceDialog';
+import { Evidence, TeamNotes } from './TeamNotes';
+import { Checkbox } from '@/shared/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Studio } from '../studio/Studio';
 import {
   Download,
@@ -21,6 +25,8 @@ import {
   ListChecks,
   Users,
   CircleHelp,
+  FilePlus2,
+  UsersRound,
 } from 'lucide-react';
 
 export type Actions = { m: Meeting; save: (next: Meeting) => Promise<boolean>; show: () => void };
@@ -93,6 +99,7 @@ function Detail({ m, save, show }: Actions) {
     setDraft(value);
   }
   const [generate, setGenerate] = useState(false);
+  const [append, setAppend] = useState(false);
   const [menu, toggle] = useState(false);
   const latest = m.versions.at(-1);
   const changed = latest && latest.revision !== m.revision;
@@ -148,6 +155,23 @@ function Detail({ m, save, show }: Actions) {
                 }
               />
             </label>
+            {p.candidate !== undefined && (
+              <label className="tools include">
+                <Checkbox
+                  aria-label={'요구사항 ' + (i + 1) + ' 시연에 포함'}
+                  checked={!p.candidate}
+                  onCheckedChange={(on) =>
+                    edit({
+                      ...draft,
+                      points: draft.points.map((x) =>
+                        x.id === p.id ? { ...x, candidate: on !== true } : x
+                      ),
+                    })
+                  }
+                />
+                시연에 포함
+              </label>
+            )}
             <Button
               variant="ghost"
               type="button"
@@ -167,6 +191,44 @@ function Detail({ m, save, show }: Actions) {
           <Plus />
           항목 추가
         </Button>
+        {draft.teamNotes?.some((t) => t.items.length) && (
+          <fieldset className="stack">
+            <legend>팀별 정리 · 칸이 틀린 항목은 팀을 바꾸세요</legend>
+            {(draft.teamNotes ?? []).flatMap((t) =>
+              t.items.map((item, j) => (
+                <div className="tools" key={t.team + j}>
+                  <span className="grow">{item.text}</span>
+                  <Select
+                    value={t.team}
+                    onValueChange={(team) => {
+                      if (!team || !draft.teamNotes) return;
+                      const rest = draft.teamNotes.map((x) =>
+                        x.team === t.team ? { ...x, items: x.items.filter((_, k) => k !== j) } : x
+                      );
+                      edit({
+                        ...draft,
+                        teamNotes: rest.map((x) =>
+                          x.team === team ? { ...x, items: [...x.items, item] } : x
+                        ),
+                      });
+                    }}
+                  >
+                    <SelectTrigger aria-label={item.text + ' 팀'}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(draft.teamNotes ?? []).map((x) => (
+                        <SelectItem key={x.team} value={x.team}>
+                          {x.team}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))
+            )}
+          </fieldset>
+        )}
         <label>
           팀별 업무 및 담당자
           <Textarea
@@ -231,6 +293,12 @@ function Detail({ m, save, show }: Actions) {
             <Pencil />
             내용 수정
           </Button>
+          {m.sources.length > 0 && (
+            <Button variant="outline" onClick={() => setAppend(true)}>
+              <FilePlus2 />
+              자료 덧붙이기
+            </Button>
+          )}
           <Button variant="outline" aria-expanded={menu} onClick={() => toggle(!menu)}>
             <Download />
             문서 다운로드
@@ -307,6 +375,15 @@ function Detail({ m, save, show }: Actions) {
             </h2>
             <div className="lead">{m.summary || '내용 필요'}</div>
           </section>
+          {!!m.teamNotes?.length && (
+            <section>
+              <h2>
+                <UsersRound size={18} />
+                팀별 정리
+              </h2>
+              <TeamNotes notes={m.teamNotes} sources={m.sources} />
+            </section>
+          )}
           <section>
             <h2>
               <ListChecks size={18} />
@@ -314,9 +391,19 @@ function Detail({ m, save, show }: Actions) {
             </h2>
             {!m.points.length && <p>등록된 요구사항이 없습니다.</p>}
             {m.points.map((p) => (
-              <div className="requirement" id={'point-' + p.id} key={p.id}>
+              <div
+                className={'requirement ' + (p.candidate ? 'candidate' : '')}
+                id={'point-' + p.id}
+                key={p.id}
+              >
                 <strong>{p.id}</strong>
-                <div>{p.text}</div>
+                <div>
+                  {p.text}
+                  {p.candidate && (
+                    <span className="badge">후보 · 합의서 근거 없음 · 시연 제외</span>
+                  )}
+                  <Evidence refs={p.refs} sources={m.sources} />
+                </div>
               </div>
             ))}
           </section>
@@ -340,6 +427,7 @@ function Detail({ m, save, show }: Actions) {
       {generate && (
         <GenerateDialog m={m} save={save} show={show} close={() => setGenerate(false)} />
       )}
+      {append && <AppendSourceDialog m={m} save={save} close={() => setAppend(false)} />}
     </>
   );
 }

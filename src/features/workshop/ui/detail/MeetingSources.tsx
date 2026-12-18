@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronDown, FileText, Link2, Paperclip, NotebookPen } from 'lucide-react';
 import type { Source } from '../../model/meeting';
+import { sourceLabel } from '../../model/organize-minutes';
 
 export function MeetingSources({ sources, ai }: { sources: Source[]; ai?: boolean }) {
   const bodies = sources.filter((s) => s.body.trim());
@@ -34,7 +35,8 @@ export function MeetingSources({ sources, ai }: { sources: Source[]; ai?: boolea
                   <b>{s.name}</b>
                 </span>
                 <span className="material-info">
-                  {kind} · {s.body.length.toLocaleString('ko-KR')}자
+                  <b>{sourceLabel(s, sources.indexOf(s))}</b> · {kind} ·{' '}
+                  {s.body.length.toLocaleString('ko-KR')}자
                 </span>
                 <span className="excerpt">
                   {preview.slice(0, 100)}

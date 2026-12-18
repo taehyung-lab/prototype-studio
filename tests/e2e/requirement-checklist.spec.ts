@@ -90,19 +90,41 @@ async function startRefundMeeting(page: Page) {
   await click('회의 등록하기');
   await click('프로토타입 생성');
   await click('AI로 시연 생성');
-  return { click, request, row };
+  const stateOf = (key: string) => page.getByRole('combobox', { name: key + ' 확인 상태' });
+  // 상태 칩에서 상태를 고른다. note를 주면 메모를 적어 저장한다.
+  const mark = async (key: string, state: string, note?: string) => {
+    await stateOf(key).click();
+    await page.getByRole('option', { name: state, exact: true }).click();
+    if (note !== undefined) {
+      await page.getByLabel(key + ' 메모').fill(note);
+      await row(key)
+        .getByRole('button', { name: state + ' 저장' })
+        .click();
+    }
+    await expect(stateOf(key)).toContainText(state);
+  };
+  return { click, request, row, mark, stateOf };
 }
 
 test('요구사항 순서가 바뀌어도 확인표 연결과 버전별 확인 상태가 유지된다', async ({ page }) => {
-  const { click, request, row } = await startRefundMeeting(page);
-  await expect(row('R1')).toContainText('approve · 일괄 승인');
-  await expect(row('R2')).toContainText('sum · 합계 {{total}}');
-  await row('R1').getByRole('button', { name: '빠짐' }).click();
-  await row('R2').getByRole('button', { name: '다르게 됨' }).click();
-  await expect(row('R2').getByRole('button', { name: '다르게 됨' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
+  const { click, request, row, mark, stateOf } = await startRefundMeeting(page);
+  await expect(row('R1')).toContainText('화면 2곳');
+  await row('R1').getByRole('button', { name: 'R1 자세히' }).click();
+  await expect(row('R1').getByRole('button', { name: '일괄 승인', exact: true })).toBeVisible();
+  await row('R2').getByRole('button', { name: 'R2 자세히' }).click();
+  await expect(
+    row('R2').getByRole('button', { name: '합계 {{total}}', exact: true })
+  ).toBeVisible();
+  await mark('R1', '빠짐');
+  // '다르게 됨'은 무엇이 다른지 적기 전에는 저장할 수 없다.
+  await stateOf('R2').click();
+  await page.getByRole('option', { name: '다르게 됨', exact: true }).click();
+  await expect(row('R2').getByRole('button', { name: '다르게 됨 저장' })).toBeDisabled();
+  await expect(stateOf('R2')).toContainText('확인 전');
+  await page.getByLabel('R2 메모').fill('합계가 승인 창에만 나옴 → 고를 때 바로 보여야 함');
+  await row('R2').getByRole('button', { name: '다르게 됨 저장' }).click();
+  await expect(stateOf('R2')).toContainText('다르게 됨');
+  await expect(row('R2')).toContainText('합계가 승인 창에만 나옴 → 고를 때 바로 보여야 함');
 
   // 1차 시연 회의 뒤: 첫 요구사항을 지우고 새 요구사항을 추가해 순번이 한 칸씩 바뀐다.
   await page.goBack();
@@ -116,16 +138,30 @@ test('요구사항 순서가 바뀌어도 확인표 연결과 버전별 확인 �
 
   await expect(page.getByLabel('시연 버전')).toContainText('v2');
   await expect(row('R2')).toContainText('승인 창 합계 표시');
-  await expect(row('R2')).toContainText('sum · 합계 {{total}}');
+  await row('R2').getByRole('button', { name: 'R2 자세히' }).click();
+  await expect(
+    row('R2').getByRole('button', { name: '합계 {{total}}', exact: true })
+  ).toBeVisible();
   await expect(row('R3')).toContainText('선택 즉시 합계 표시');
   await expect(row('R3')).toContainText('연결된 화면 없음');
   await expect(row('R2')).toContainText('v1 · 다르게 됨');
-  await expect(row('R2').getByRole('button', { pressed: true })).toHaveCount(0);
+  await expect(stateOf('R2')).toContainText('확인 전');
   await expect(row('R1')).toHaveCount(0);
 
   // 확인표에서 반영이 안 된 요구사항은 다음 수정 요청에 함께 보낸다. 지운 요구사항은 보내지 않는다.
   const second = JSON.parse(await request(1)).input;
-  expect(second.checklist).toEqual([{ id: 'R2', text: '승인 창 합계 표시', state: '다르게 됨' }]);
+  expect(second.checklist).toEqual([
+    {
+      id: 'R2',
+      text: '승인 창 합계 표시',
+      state: '다르게 됨',
+      note: '합계가 승인 창에만 나옴 → 고를 때 바로 보여야 함',
+    },
+  ]);
+  // v2에서는 이전 버전의 메모를 보고 다시 확인한다(위에서 펼친 상태).
+  await expect(row('R2')).toContainText(
+    'v1에서 다르게 됨: 합계가 승인 창에만 나옴 → 고를 때 바로 보여야 함'
+  );
 
   // 목록에 없는 요구사항 키로 연결한 응답은 거부하고 이전 버전을 유지한다.
   await click('수정사항 반영');
@@ -135,29 +171,19 @@ test('요구사항 순서가 바뀌어도 확인표 연결과 버전별 확인 �
   await expect(page.getByLabel('시연 버전')).toContainText('v2');
 
   await page.reload();
-  await expect(row('R2').getByRole('button', { pressed: true })).toHaveCount(0);
+  await expect(stateOf('R2')).toContainText('확인 전');
   await page.getByLabel('시연 버전').click();
   await page.getByRole('option', { name: 'v1', exact: true }).click();
-  await expect(row('R2').getByRole('button', { name: '다르게 됨' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-  await expect(row('R1').getByRole('button', { name: '빠짐' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
+  await expect(stateOf('R2')).toContainText('다르게 됨');
+  await expect(stateOf('R1')).toContainText('빠짐');
 });
 
 test('마지막 요구사항을 지우고 추가해도 지운 키를 다시 쓰지 않고 확인표 항목은 골라서 보낸다', async ({
   page,
 }) => {
-  const { click, request, row } = await startRefundMeeting(page);
-  await row('R1').getByRole('button', { name: '빠짐' }).click();
-  await row('R2').getByRole('button', { name: '다르게 됨' }).click();
-  await expect(row('R2').getByRole('button', { name: '다르게 됨' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
+  const { click, request, row, mark, stateOf } = await startRefundMeeting(page);
+  await mark('R1', '빠짐');
+  await mark('R2', '다르게 됨', '합계가 승인 창에만 나옴 → 고를 때 바로 보여야 함');
 
   await page.goBack();
   await click('내용 수정');
@@ -181,7 +207,7 @@ test('마지막 요구사항을 지우고 추가해도 지운 키를 다시 쓰�
   await expect(page.getByLabel('시연 버전')).toContainText('v2');
   await expect(row('R3')).toContainText('선택 즉시 합계 표시');
   await expect(row('R2')).toHaveCount(0);
-  await expect(row('R3').getByRole('button', { pressed: true })).toHaveCount(0);
+  await expect(stateOf('R3')).toContainText('확인 전');
   const second = JSON.parse(await request(1)).input;
   expect(second.meeting.points).toEqual([
     { id: 'R1', text: '선택한 건 일괄 승인' },
@@ -192,17 +218,9 @@ test('마지막 요구사항을 지우고 추가해도 지운 키를 다시 쓰�
 });
 
 test('반영됨으로 표시한 요구사항은 수정 요청 창과 AI 요청에 넣지 않는다', async ({ page }) => {
-  const { click, request, row } = await startRefundMeeting(page);
-  await row('R1').getByRole('button', { name: '반영됨' }).click();
-  await expect(row('R1').getByRole('button', { name: '반영됨' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-  await row('R2').getByRole('button', { name: '빠짐' }).click();
-  await expect(row('R2').getByRole('button', { name: '빠짐' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
+  const { click, request, mark } = await startRefundMeeting(page);
+  await mark('R1', '반영됨');
+  await mark('R2', '빠짐', '');
   await click('수정사항 반영');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: /수정 요청에 포함/ })).toHaveCount(1);
@@ -210,6 +228,6 @@ test('반영됨으로 표시한 요구사항은 수정 요청 창과 AI 요청�
   await click('AI로 수정사항 반영');
   await expect(page.getByLabel('시연 버전')).toContainText('v2');
   expect(JSON.parse(await request(1)).input.checklist).toEqual([
-    { id: 'R2', text: '승인 창 합계 표시', state: '빠짐' },
+    { id: 'R2', text: '승인 창 합계 표시', state: '빠짐', note: '' },
   ]);
 });

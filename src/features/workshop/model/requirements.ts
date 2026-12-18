@@ -6,6 +6,9 @@ import type { Meeting, Point, Version } from './meeting';
 const pointKey = /^R(\d+)$/;
 export const checkStates = ['반영됨', '빠짐', '다르게 됨'] as const;
 export type CheckState = (typeof checkStates)[number];
+/** note는 무엇이 빠졌거나 어떻게 달라야 하는지다. 수정 요청에 그대로 들어간다. '다르게 됨'은 반드시 적는다. */
+export type Check = { state: CheckState; note?: string };
+export const needsNote = (state: CheckState) => state === '다르게 됨';
 
 function lastKey(points: Point[]) {
   return Math.max(0, ...points.map((p) => Number(pointKey.exec(p.id)?.[1] ?? 0)));
@@ -28,7 +31,8 @@ export function upgradeMeeting(m: Meeting): Meeting {
   const all = usedPoints(m);
   const legacy = (v: Version) =>
     v.design?.screens.some((s) => s.items.some((i) => typeof i.point === 'number')) ||
-    /data-point="\d+"/.test(v.layout?.html ?? '');
+    /data-point="\d+"/.test(v.layout?.html ?? '') ||
+    Object.values(v.checks ?? {}).some((c) => typeof c === 'string');
   if (all.every((p) => pointKey.test(p.id)) && !m.versions.some(legacy)) return m;
   let last = lastKey(all);
   const keys = new Map<string, string>();
@@ -42,6 +46,14 @@ export function upgradeMeeting(m: Meeting): Meeting {
     const points = rekey(v.notes.points);
     const byOrder = (n: number) => points[n - 1]?.id ?? '';
     const next: Version = { ...v, notes: { ...v.notes, points } };
+    // 상태만 저장하던 확인 기록은 메모 없는 기록으로 읽는다.
+    if (v.checks)
+      next.checks = Object.fromEntries(
+        Object.entries(v.checks).map(([key, c]) => [
+          key,
+          typeof c === 'string' ? { state: c as CheckState } : c,
+        ])
+      );
     if (v.design)
       next.design = {
         ...v.design,
@@ -53,12 +65,13 @@ export function upgradeMeeting(m: Meeting): Meeting {
           })),
         })),
       };
-    if (v.layout && legacy(v)) {
+    if (v.layout && /data-point="\d+"/.test(v.layout.html)) {
       next.layout = {
         ...v.layout,
-        html: v.layout.html.replace(/ data-point="(\d+)"/g, (_, n: string) => {
+        // 속성 앞 구분 문자는 공백·줄바꿈·탭 무엇이든 그대로 둔다.
+        html: v.layout.html.replace(/(\s)data-point="(\d+)"/g, (_, gap: string, n: string) => {
           const id = byOrder(Number(n));
-          return id ? ' data-point="' + id + '"' : '';
+          return id ? gap + 'data-point="' + id + '"' : '';
         }),
       };
       // 저장해 둔 HTML은 이전 순번을 담고 있으므로 변환한 구성에서 다시 만든다.
@@ -100,7 +113,9 @@ export function unknownKeys(v: Version, points: Point[]) {
 /** 최신 버전 확인표에서 반영되지 않은 현재 요구사항. 수정사항 반영에서 골라 요청에 넣는다. */
 export function openChecks(m: Meeting) {
   const checks = m.versions.at(-1)?.checks ?? {};
-  return m.points
-    .filter((p) => checks[p.id] && checks[p.id] !== '반영됨')
-    .map((p) => ({ id: p.id, text: p.text, state: checks[p.id]! }));
+  return m.points.flatMap((p) => {
+    const check = checks[p.id];
+    if (!check || check.state === '반영됨' || p.candidate) return [];
+    return [{ id: p.id, text: p.text, state: check.state, note: check.note ?? '' }];
+  });
 }

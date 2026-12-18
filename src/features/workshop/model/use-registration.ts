@@ -4,7 +4,8 @@ import { readDocument } from './read-document';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
 import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
-import { makeMeeting, type Source } from './meeting';
+import { guessKind, makeMeeting, sourceKinds, type Meeting, type Source } from './meeting';
+import { parseTeams } from './organize-minutes';
 import { useStoreMeeting } from './use-workshop';
 
 async function fingerprint(body: string) {
@@ -16,6 +17,9 @@ const schema = z.object({
   date: z.iso.date('날짜를 YYYY-MM-DD로 입력하세요.'),
   notes: z.string().max(100000),
   reference: z.string().max(100000),
+  notesKind: z.enum(sourceKinds),
+  referenceKind: z.enum(sourceKinds),
+  teams: z.string().max(2000),
   links: z.string(),
   notion: z.object({ url: z.string(), digest: z.string() }).optional(),
 });
@@ -23,8 +27,12 @@ export type Fields = z.infer<typeof schema>;
 const key = 'studio:registration';
 function draft(): { values: Fields; files: Source[] } {
   const raw = localStorage.getItem(key);
+  // 자료 종류와 참석 팀을 넣기 전의 임시 저장본도 그대로 이어 쓴다.
   return raw
-    ? JSON.parse(raw)
+    ? (({ values, files }) => ({
+        values: { notesKind: '회의록', referenceKind: '기타', teams: '', ...values },
+        files,
+      }))(JSON.parse(raw))
     : {
         values: {
           title: '',
@@ -32,6 +40,9 @@ function draft(): { values: Fields; files: Source[] } {
           date: new Date().toLocaleDateString('sv-SE'),
           links: '',
           reference: '',
+          notesKind: '회의록',
+          referenceKind: '기타',
+          teams: '',
         },
         files: [],
       };
@@ -51,11 +62,17 @@ export function useRegistration(created: (id: string) => Promise<void>) {
     schema,
     save: async (data: Fields) => {
       const sources: Source[] = [];
-      if (data.notes.trim()) sources.push({ name: '회의 내용', body: data.notes });
+      if (data.notes.trim())
+        sources.push({ name: '회의 내용', body: data.notes, kind: data.notesKind, round: 1 });
       const notion = data.notion;
-      const reference: Source = { name: '참고 문서 본문', body: data.reference };
+      const reference: Source = {
+        name: '참고 문서 본문',
+        body: data.reference,
+        kind: data.referenceKind,
+        round: 1,
+      };
       if (data.reference.trim()) sources.push(reference);
-      sources.push(...files);
+      sources.push(...files.map((f) => ({ ...f, round: 1 })));
       for (const link of data.links
         .split('\n')
         .map((l) => l.trim())
@@ -77,7 +94,10 @@ export function useRegistration(created: (id: string) => Promise<void>) {
           [],
           reading ? '파일을 읽고 있습니다.' : '회의 내용, 문서 또는 링크 중 하나를 추가하세요.'
         );
-      let meeting = makeMeeting(data.title, data.date, sources);
+      let meeting: Meeting = {
+        ...makeMeeting(data.title, data.date, sources),
+        teams: parseTeams(data.teams),
+      };
       if (ai) {
         if (!sources.some((s) => s.body.trim()))
           throw new FormRejection([], 'AI 정리에는 회의 내용 또는 문서 본문이 필요합니다.');
@@ -138,7 +158,7 @@ export function useRegistration(created: (id: string) => Promise<void>) {
       const errors: string[] = [];
       for (const file of input) {
         try {
-          additions.push(await readDocument(file));
+          additions.push({ ...(await readDocument(file)), kind: guessKind(file.name) });
         } catch (e) {
           errors.push(e instanceof Error ? e.message : file.name + ' 읽기 실패');
         }

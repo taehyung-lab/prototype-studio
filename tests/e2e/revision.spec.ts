@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click();
 async function comment(p: Page, text: string) {
+  await p.getByRole('tab', { name: /의견/ }).click();
   await p.getByLabel('의견 입력').fill(text);
   await click(p, '의견 등록');
   await expect(p.locator('.thread').getByText(text, { exact: true })).toBeVisible();

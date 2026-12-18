@@ -5,6 +5,9 @@ import { Form } from '@/shared/ui/web-kit/form/form';
 import { Button } from '@/shared/ui/button';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { useRegistration, type Fields } from '../../model/use-registration';
+import { sourceKinds } from '../../model/meeting';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
+const kindOptions = sourceKinds.map((value) => ({ value, label: value }));
 const F = Form.of<Fields>();
 export function MeetingCreatePage({
   back,
@@ -46,6 +49,12 @@ export function MeetingCreatePage({
               label="회의 내용"
               description="글을 입력하거나 회의록을 붙여 넣으세요. 문서 또는 링크 하나만으로도 등록할 수 있습니다."
             />
+            <F.Select
+              name="notesKind"
+              label="입력한 글의 자료 종류"
+              description="합의서로 표시한 자료에 근거한 요구사항만 합의로 봅니다."
+              options={kindOptions}
+            />
             <div
               className="tools drop"
               onDragOver={(e) => e.preventDefault()}
@@ -74,7 +83,24 @@ export function MeetingCreatePage({
             {reading && <p role="status">문서에서 본문을 읽고 있습니다.</p>}
             {files.map((file, i) => (
               <div className="line" key={i}>
-                {file.name}
+                <span className="grow">{file.name}</span>
+                <Select
+                  value={file.kind ?? '기타'}
+                  onValueChange={(kind) => {
+                    if (kind) changeFiles(files.map((f, j) => (j === i ? { ...f, kind } : f)));
+                  }}
+                >
+                  <SelectTrigger aria-label={file.name + ' 자료 종류'}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sourceKinds.map((kind) => (
+                      <SelectItem key={kind} value={kind}>
+                        {kind}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button
                   type="button"
                   variant="ghost"
@@ -110,6 +136,11 @@ export function MeetingCreatePage({
               <details open={!!imported}>
                 <summary>참고 문서 본문 붙여넣기</summary>
                 <F.TextArea name="reference" label="참고 문서 본문" />
+                <F.Select
+                  name="referenceKind"
+                  label="참고 문서의 자료 종류"
+                  options={kindOptions}
+                />
               </details>
             </div>
             <div className="pair">
@@ -120,6 +151,11 @@ export function MeetingCreatePage({
               />
               <F.Text name="date" label="회의일" />
             </div>
+            <F.TextArea
+              name="teams"
+              label="참석 팀 (선택)"
+              description="한 줄에 한 팀을 적고, 아는 경우 콜론 뒤에 참석자를 적으세요. 예) 운영팀: 김가상, 박가상"
+            />
             <F.Failure />
             <label className="tools">
               <Checkbox

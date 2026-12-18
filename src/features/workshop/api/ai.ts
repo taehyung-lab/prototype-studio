@@ -2,7 +2,8 @@ import { minutes, design, layout } from '../model/ai-schema';
 import { type Meeting, type Version, version } from '../model/meeting';
 import { prototypeHtml } from '../model/prototype';
 import { reviewRequest } from '../model/revision';
-import { keyedPoints, unknownKeys } from '../model/requirements';
+import { unknownKeys } from '../model/requirements';
+import { numberedSources, organizeMinutes } from '../model/organize-minutes';
 
 async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
   const response = await fetch('/__studio/ai', {
@@ -30,21 +31,22 @@ async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
   return response.json() as Promise<unknown>;
 }
 
-export async function summarize(m: Meeting, title: string) {
-  const sources = m.sources.filter((s) => s.body.trim()).map(({ name, body }) => ({ name, body }));
-  if (!sources.length) throw Error('본문 필요');
-  const result = minutes.parse(await run('minutes', { title, date: m.date, sources }));
-  return {
-    ...m,
-    ...result,
-    title: title.trim() || result.title,
-    // 등록 전 회의이므로 저장된 버전의 키만 피한다.
-    points: keyedPoints(
-      result.points,
-      m.versions.flatMap((v) => v.notes.points)
-    ),
-    ai: true,
-  };
+/**
+ * 회의 자료를 AI로 정리한다. again이면 저장된 회의를 덧붙인 자료와 함께 다시 정리하며 기존 요구사항 키를 유지한다.
+ */
+export async function summarize(m: Meeting, title: string, again = false) {
+  if (!m.sources.some((s) => s.body.trim())) throw Error('본문 필요');
+  const result = minutes.parse(
+    await run('minutes', {
+      title,
+      date: m.date,
+      teams: m.teams ?? [],
+      sources: numberedSources(m.sources),
+      existing: again ? m.points.map(({ id, text }) => ({ id, text })) : [],
+    })
+  );
+  const notes = organizeMinutes(m, result, again);
+  return { ...m, ...notes, title: title.trim() || notes.title, ai: true };
 }
 
 export async function generate(
@@ -84,7 +86,7 @@ export async function generate(
     feedbackIds: feedback.map((c) => c.id),
   };
   next.source = prototypeHtml(next);
-  const unknown = unknownKeys(next, m.points);
+  const unknown = unknownKeys(next, meeting.points);
   if (unknown.length)
     throw Error(
       'AI가 회의에 없는 요구사항(' +

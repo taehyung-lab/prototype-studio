@@ -156,7 +156,8 @@ test('노션 본문을 편집한 뒤에도 원문 링크를 유지하고 정리�
         return Response.json({
           title: '발권 회의',
           summary: '발권 상태',
-          points: ['상태 표시'],
+          points: [{ id: '', text: '상태 표시', refs: [] }],
+          teams: [],
           tasks: '개발팀 확인',
           questions: '없음',
         });

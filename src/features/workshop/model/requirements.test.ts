@@ -140,4 +140,15 @@ describe('요구사항 고정 키', () => {
     const twice = addPoint(m, once);
     expect(twice.map((p) => p.id)).toEqual(['R1', 'R2', 'R4', 'R5']);
   });
+  it('상태만 저장한 확인 기록은 메모 없는 기록으로 읽고, 줄바꿈으로 나뉜 예전 속성도 변환한다', () => {
+    const stored = storedBeforeKeys();
+    stored.versions[0]!.checks = { R2: '빠짐' } as never;
+    stored.versions[1]!.layout!.html = stored.versions[1]!.layout!.html.replace(
+      ' data-point="3"',
+      '\ndata-point="3"'
+    );
+    const m = upgradeMeeting(stored);
+    expect(m.versions[0]!.checks).toEqual({ R2: { state: '빠짐' } });
+    expect(requirementLinks(m.versions[1]!).get('R2')).toEqual(['sum · 합계']);
+  });
 });
