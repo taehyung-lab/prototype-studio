@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { useRegistration, type Fields } from '../../model/use-registration';
 import { sourceKinds } from '../../model/meeting';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
+import { SourceKindSelect } from '../SourceKindSelect';
 const kindOptions = sourceKinds.map((value) => ({ value, label: value }));
 const F = Form.of<Fields>();
 export function MeetingCreatePage({
@@ -84,23 +84,13 @@ export function MeetingCreatePage({
             {files.map((file, i) => (
               <div className="line" key={i}>
                 <span className="grow">{file.name}</span>
-                <Select
+                <SourceKindSelect
+                  label={file.name + ' 자료 종류'}
                   value={file.kind ?? '기타'}
-                  onValueChange={(kind) => {
-                    if (kind) changeFiles(files.map((f, j) => (j === i ? { ...f, kind } : f)));
-                  }}
-                >
-                  <SelectTrigger aria-label={file.name + ' 자료 종류'}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sourceKinds.map((kind) => (
-                      <SelectItem key={kind} value={kind}>
-                        {kind}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(kind) =>
+                    changeFiles(files.map((f, j) => (j === i ? { ...f, kind } : f)))
+                  }
+                />
                 <Button
                   type="button"
                   variant="ghost"

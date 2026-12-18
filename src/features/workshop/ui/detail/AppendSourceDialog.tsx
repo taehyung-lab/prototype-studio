@@ -4,9 +4,10 @@ import { Checkbox } from '@/shared/ui/checkbox';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
+import { X } from 'lucide-react';
+import { SourceKindSelect } from '../SourceKindSelect';
 import { useAppendSource } from '../../model/use-append-source';
-import { guessKind, sourceKinds, type Source, type SourceKind } from '../../model/meeting';
+import { guessKind, type Source, type SourceKind } from '../../model/meeting';
 import { readDocument } from '../../model/read-document';
 import type { Actions } from './MeetingPage';
 
@@ -55,19 +56,12 @@ export function AppendSourceDialog({
         <fieldset className="stack" disabled={busy}>
           <div className="pair">
             <label>
-              자료 종류
-              <Select value={kind} onValueChange={(value) => value && setKind(value)}>
-                <SelectTrigger aria-label="자료 종류">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {sourceKinds.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {k}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              붙여 넣은 내용의 자료 종류
+              <SourceKindSelect
+                label="붙여 넣은 내용의 자료 종류"
+                value={kind}
+                onChange={setKind}
+              />
             </label>
             <label>
               회의 차수
@@ -100,9 +94,24 @@ export function AppendSourceDialog({
             />
           </label>
           {files.map((f, i) => (
-            <p key={i}>
-              {f.name} · {f.kind}
-            </p>
+            <div className="line" key={i}>
+              <span className="grow">{f.name}</span>
+              <SourceKindSelect
+                label={f.name + ' 자료 종류'}
+                value={f.kind ?? '기타'}
+                onChange={(next) =>
+                  setFiles(files.map((x, j) => (j === i ? { ...x, kind: next } : x)))
+                }
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={f.name + ' 삭제'}
+                onClick={() => setFiles(files.filter((_, j) => j !== i))}
+              >
+                <X />
+              </Button>
+            </div>
           ))}
           <label className="tools">
             <Checkbox checked={ai} onCheckedChange={(on) => setAI(on === true)} />

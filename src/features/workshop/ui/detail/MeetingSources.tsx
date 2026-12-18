@@ -36,7 +36,7 @@ export function MeetingSources({ sources, ai }: { sources: Source[]; ai?: boolea
                 </span>
                 <span className="material-info">
                   <b>{sourceLabel(s, sources.indexOf(s))}</b> · {kind} ·{' '}
-                  {s.body.length.toLocaleString('ko-KR')}자
+                  {s.body.length.toLocaleString('ko-KR')}자{s.added && ' · ' + s.added + ' 추가'}
                 </span>
                 <span className="excerpt">
                   {preview.slice(0, 100)}

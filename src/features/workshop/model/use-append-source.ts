@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { summarize } from '../api/ai';
-import type { Meeting, Source } from './meeting';
+import { today, type Meeting, type Source } from './meeting';
 
 /**
  * 다음 회의 자료를 같은 회의에 덧붙인다. ai면 전체 자료로 다시 정리하며 기존 요구사항 키를 유지하고,
@@ -18,7 +18,8 @@ export function useAppendSource(
     setBusy(true);
     fail('');
     try {
-      let next: Meeting = { ...m, sources: [...m.sources, ...added] };
+      const dated = added.map((s) => ({ ...s, added: today() }));
+      let next: Meeting = { ...m, sources: [...m.sources, ...dated] };
       if (ai) next = { ...(await summarize(next, m.title, true)), revision: m.revision + 1 };
       if (await save(next)) done();
       else fail('저장하지 못했습니다. 새로고침 후 다시 시도하세요.');

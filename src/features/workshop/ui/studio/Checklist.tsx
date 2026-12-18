@@ -69,16 +69,23 @@ export function Checklist({
     setSaving(false);
     if (ok && closeEditor) setEditing(undefined);
   }
+  /**
+   * 상태를 바꿀 때 메모 처리. 반영됨은 메모를 지운다. 다르게 됨은 이전 메모를 채운 편집 칸을 열어
+   * 무엇이 다른지 다시 적게 하고, 저장해야 상태가 바뀐다. 빠짐은 바로 저장하고 메모 칸을 열어 둔다.
+   */
   function choose(key: string, value: string) {
     const current = v.checks?.[key];
     if (value === unchecked) return void store(key, null);
     const state = value as CheckState;
+    if (state === current?.state) return;
     setOpen(key);
-    // '다르게 됨'은 무엇이 다른지 적어야 저장한다. '빠짐'은 바로 저장하고 메모를 덧붙일 수 있다.
-    if (needsNote(state) && !current?.note)
-      return setEditing({ key, state, note: current?.note ?? '' });
-    setEditing(state === '빠짐' ? { key, state, note: current?.note ?? '' } : undefined);
-    void store(key, { state, note: current?.note }, false);
+    if (state === '반영됨') {
+      setEditing(undefined);
+      return void store(key, { state });
+    }
+    const draft = { key, state, note: current?.note ?? '' };
+    setEditing(draft);
+    if (!needsNote(state)) void store(key, { state, note: current?.note }, false);
   }
 
   return (

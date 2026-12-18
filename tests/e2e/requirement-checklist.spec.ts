@@ -231,3 +231,33 @@ test('반영됨으로 표시한 요구사항은 수정 요청 창과 AI 요청�
     { id: 'R2', text: '승인 창 합계 표시', state: '빠짐', note: '' },
   ]);
 });
+
+test('확인표 요약과 확인 안 한 것만 보기, 상태를 바꿀 때 메모 처리', async ({ page }) => {
+  const { row, mark, stateOf } = await startRefundMeeting(page);
+  const summary = page.getByRole('region', { name: '요구사항 확인표' }).getByRole('status');
+  await expect(summary).toHaveText('확인 0/2');
+  await mark('R1', '빠짐', '승인 버튼이 없음');
+  await expect(summary).toHaveText('확인 1/2 · 빠짐 1');
+
+  // 빠짐에서 다르게 됨으로 바꾸면 이전 메모를 채운 칸이 열리고, 저장해야 상태가 바뀐다.
+  await stateOf('R1').click();
+  await page.getByRole('option', { name: '다르게 됨', exact: true }).click();
+  await expect(page.getByLabel('R1 메모')).toHaveValue('승인 버튼이 없음');
+  await expect(stateOf('R1')).toContainText('빠짐');
+  await page.getByLabel('R1 메모').fill('승인 버튼이 목록 아래에 있음 → 합계 옆에 있어야 함');
+  await row('R1').getByRole('button', { name: '다르게 됨 저장' }).click();
+  await expect(stateOf('R1')).toContainText('다르게 됨');
+  await expect(summary).toHaveText('확인 1/2 · 다르게 됨 1');
+
+  // 반영됨으로 바꾸면 메모를 지운다.
+  await mark('R1', '반영됨');
+  await expect(row('R1')).not.toContainText('합계 옆에 있어야 함');
+  await expect(summary).toHaveText('확인 1/2');
+
+  await page.getByRole('checkbox', { name: '확인 안 한 것만 보기' }).check();
+  await expect(row('R1')).toHaveCount(0);
+  await expect(row('R2')).toBeVisible();
+  await page.reload();
+  await expect(stateOf('R1')).toContainText('반영됨');
+  await expect(row('R1')).not.toContainText('합계 옆에 있어야 함');
+});

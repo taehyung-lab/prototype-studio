@@ -40,7 +40,7 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
           points: [
             { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'] },
             { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'] },
-            { id: '', text: '승인 사유 입력', refs: ['S3:1'] },
+            { id: '', text: '승인 사유 입력', refs: ['S3:1', 'S4:1'] },
           ],
           teams: [{ team: '운영팀', items: [{ text: '승인 사유 입력', refs: ['S3:1'] }] }],
         });
@@ -132,16 +132,36 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await click('자료 덧붙이기');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('회의 차수')).toHaveValue('2');
-  await dialog.getByLabel('내용').fill('운영팀 김가상: 승인할 때 사유도 적고 싶어요.');
+  await dialog.getByLabel('내용', { exact: true }).fill('운영팀 김가상: 승인할 때 사유도 적고 싶어요.');
+  // 파일 이름으로는 합의서인지 알 수 없으므로 사용자가 종류를 고른다. 이 파일의 줄이 합의 근거가 된다.
+  await dialog.locator('[type=file]').setInputFiles({
+    name: '2차 정리본.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('5. 일괄 승인 창에서 공통 승인 사유를 입력한다.'),
+  });
+  const fileKind = dialog.getByRole('combobox', { name: '2차 정리본.txt 자료 종류' });
+  await expect(fileKind).toContainText('기타');
+  await fileKind.click();
+  await page.getByRole('option', { name: '합의서', exact: true }).click();
+  await expect(fileKind).toContainText('합의서');
   await dialog.getByRole('button', { name: '덧붙이기' }).click();
   await expect(dialog).toHaveCount(0);
   const again = await request(2);
   expect(again.existing.map((p: { id: string }) => p.id)).toEqual(['R1', 'R2', 'R3']);
   expect(again.sources).toContain('S3 · 회의록 · 2차');
+  expect(again.sources).toContain('S4 · 합의서 · 2차 · 2차 정리본.txt');
   await expect(requirement('R2')).toContainText('고를 때 합계 표시');
   await expect(requirement('R4')).toContainText('승인 사유 입력');
+  await expect(requirement('R4')).not.toContainText('후보');
+  await expect(requirement('R4')).toContainText(
+    'S4:1 5. 일괄 승인 창에서 공통 승인 사유를 입력한다.'
+  );
   await expect(requirement('R3')).toHaveCount(0);
   await expect(sources).toContainText('S3 · 회의록 · 2차');
+  await expect(sources).toContainText('S4 · 합의서 · 2차');
+  // 자료마다 넣은 날을 남긴다(회의일이 아니라 추가한 날).
+  const added = new Date().toLocaleDateString('sv-SE') + ' 추가';
+  await expect(sources.getByText(added)).toHaveCount(4);
   await expect(page.getByRole('button', { name: '변경사항 반영' })).toBeVisible();
   await page.reload();
   await expect(requirement('R4')).toContainText(

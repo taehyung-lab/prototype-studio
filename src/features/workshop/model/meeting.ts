@@ -2,14 +2,17 @@ import type { Design, Layout } from './ai-schema';
 import { keyedPoints, type Check } from './requirements';
 export const sourceKinds = ['회의록', '요청서', 'Q&A', '합의서', '기타'] as const;
 export type SourceKind = (typeof sourceKinds)[number];
-/** round는 몇 차 회의에서 받은 자료인지다. 처음 등록한 자료는 1차다. */
+/** round는 몇 차 회의에서 받은 자료인지, added는 이 회의에 넣은 날(YYYY-MM-DD)이다. 처음 등록한 자료는 1차다. */
 export type Source = {
   name: string;
   body: string;
   link?: string;
   kind?: SourceKind;
   round?: number;
+  added?: string;
 };
+/** 자료를 넣은 날. 사용자 PC의 날짜로 YYYY-MM-DD를 만든다. */
+export const today = () => new Date().toLocaleDateString('sv-SE');
 /** 파일 이름으로 자료 종류를 먼저 골라 둔다. 화면에서 바꿀 수 있다. */
 export function guessKind(name: string): SourceKind {
   if (/합의/.test(name)) return '합의서';
@@ -124,7 +127,7 @@ export function makeMeeting(title: string, date: string, sources: Source[]): Mee
     id: crypto.randomUUID(),
     title: title.trim() || first.slice(0, 45) || sources[0]?.name || '제목 없는 회의',
     date,
-    sources,
+    sources: sources.map((s) => ({ ...s, added: s.added ?? today() })),
     summary: lines.slice(0, 2).join('\n'),
     points: keyedPoints(lines.slice(0, 8), []),
     tasks: lines.filter((l) => /담당|할 일/.test(l)).join('\n'),
