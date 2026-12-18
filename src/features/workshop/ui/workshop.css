@@ -850,3 +850,224 @@
 .ws.dialog fieldset.stack {
   gap: 14px;
 }
+
+/* 시연 옆 검토 패널: 확인표와 의견을 탭으로 나눠 서로 밀어내지 않게 한다. */
+.ws .side-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: var(--rule);
+  margin: 12px 0 8px;
+}
+.ws .side-tabs button[role='tab'] {
+  border-radius: 0;
+  font-weight: 600;
+  color: #6f6259;
+  border-bottom: 2px solid transparent;
+}
+.ws .side-tabs button[role='tab'][aria-selected='true'] {
+  color: var(--primary);
+  border-bottom-color: var(--accent-ink);
+}
+.ws .check-summary {
+  font-weight: 650;
+  margin: 4px 0;
+}
+.ws .only-open {
+  font-size: 13px;
+  color: #6f6259;
+  margin-bottom: 6px;
+}
+/* 요구사항 한 줄: 번호와 문장, 상태 칩, 펼치기. 연결 정보는 그 아래 작은 한 줄. */
+.ws .check-row {
+  border-top: var(--rule);
+  padding: 6px 0 6px 6px;
+}
+.ws .check-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ws button[data-slot='button'].check-title {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 2px 4px;
+  font-weight: 400;
+}
+.ws .check-title span {
+  overflow: hidden;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.ws button[data-slot='button'].check-title {
+  height: auto;
+  align-items: baseline;
+}
+.ws .check-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ws .check-places button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.ws .check-title strong {
+  color: var(--accent-ink);
+}
+.ws .check-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 30px;
+}
+.ws .check-meta {
+  flex: 1;
+  margin: 0;
+  color: #7a6d64;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws .check-note {
+  display: block;
+  margin: 4px 0 0 4px;
+  padding: 4px 8px;
+  border-left: 3px solid #d98a1f;
+  background: #fff8ec;
+  font-size: 13px;
+}
+.ws .check-detail {
+  margin: 8px 0 4px 4px;
+  font-size: 14px;
+}
+.ws .check-foot button[role='combobox'].state {
+  width: auto;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  flex: none;
+}
+.ws .state.done {
+  background: #e7f4ea;
+  border-color: #9ccfa8;
+  color: #1f6b35;
+}
+.ws .state.missing,
+.ws .check-summary .missing {
+  color: #b42318;
+}
+.ws .state.missing {
+  background: #fdecea;
+  border-color: #f2a69f;
+}
+.ws .state.different,
+.ws .check-summary .different {
+  color: #9a5b00;
+}
+.ws .state.different {
+  background: #fff3dc;
+  border-color: #f0c37a;
+}
+.ws .state.open {
+  background: #f3f1ee;
+  color: #6f6259;
+}
+.ws .flip {
+  transform: rotate(180deg);
+}
+.ws .request-box {
+  border-top: var(--rule);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+/* 회의 조회: 팀별 정리와 근거 줄 */
+.ws .team-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.ws .team {
+  border: var(--rule);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: white;
+}
+.ws .team h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.ws .team.unknown {
+  border-style: dashed;
+  background: var(--soft);
+}
+.ws .team-item + .team-item {
+  border-top: var(--rule);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.ws .team-item p {
+  margin: 0;
+}
+.ws .evidence {
+  margin-top: 4px;
+  padding: 0 0 0 8px;
+  border-left: 2px solid var(--border);
+  margin-left: 0;
+  background: none;
+  white-space: normal;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: #6f6259;
+  font-size: 12px;
+}
+.ws .evidence b {
+  color: var(--accent-ink);
+  margin-right: 4px;
+}
+.ws .evidence.unverified {
+  color: #b42318;
+}
+.ws .muted {
+  color: #8a7d74;
+}
+.ws .requirement.candidate {
+  opacity: 0.75;
+}
+.ws .badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #f3f1ee;
+  color: #6f6259;
+  font-size: 12px;
+}
+/* 수정 요청 창의 확인표 항목: 긴 문장이 체크박스 아래로 밀리지 않게 한다. */
+.ws label.include {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.ws label.include > .include-text {
+  flex: 1;
+  min-width: 0;
+}
+.ws label.include .check-note {
+  margin-left: 0;
+}

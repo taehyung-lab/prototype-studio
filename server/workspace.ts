@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { z } from 'zod';
 import { loadEnv, type Plugin } from 'vite';
 import { readNotion } from './read-notion';
+import { storedMeeting } from '../src/features/workshop/model/stored-meeting';
 
 export function localRequest(req: IncomingMessage) {
   const host = req.headers.host ?? '';
@@ -15,25 +16,6 @@ export function localRequest(req: IncomingMessage) {
     ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
   );
 }
-const meeting = z.looseObject({
-  id: z.union([z.uuid(), z.enum(['refund', 'signup'])]),
-  stamp: z.number().int().positive(),
-  title: z.string(),
-  date: z.string(),
-  summary: z.string(),
-  sources: z.array(
-    z.looseObject({
-      name: z.string(),
-      body: z.string(),
-      link: z.url({ protocol: /^https?$/ }).optional(),
-    })
-  ),
-  points: z.array(z.object({ id: z.string(), text: z.string() })),
-  comments: z.array(z.object({ text: z.string() }).loose()),
-  versions: z.array(
-    z.looseObject({ notes: z.object({ points: z.array(z.unknown()) }).loose() })
-  ),
-});
 export function workspace(): Plugin {
   return {
     name: 'local-workspace',
@@ -97,7 +79,7 @@ export function workspace(): Plugin {
               send(rows.map((r) => r.payload));
               return;
             }
-            const m = meeting.parse(input.meeting);
+            const m = storedMeeting.parse(input.meeting);
             const json = JSON.stringify(m);
             const rows =
               input.op === 'import' || m.stamp === 1

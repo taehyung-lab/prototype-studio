@@ -1,6 +1,6 @@
 import { notesOf, version, type Comment, type Meeting, type Version } from './meeting';
 import { prototypeHtml } from './prototype';
-import { openChecks } from './requirements';
+import { inDemo, openChecks } from './requirements';
 
 export function scope(c: Comment) {
   if (!c.position) return 'screen';
@@ -29,7 +29,8 @@ export function reviewRequest(
   const base = m.versions.at(-1);
   return {
     meetingId: m.id,
-    meeting: notesOf(m),
+    // 합의서 근거가 없는 후보 요구사항은 시연 대상에서 뺀다.
+    meeting: { ...notesOf(m), points: m.points.filter(inDemo) },
     revision: m.revision,
     base: base
       ? { version: m.versions.length, notes: base.notes, html: base.source ?? prototypeHtml(base) }

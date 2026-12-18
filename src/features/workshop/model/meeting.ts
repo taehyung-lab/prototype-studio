@@ -1,8 +1,42 @@
 import type { Design, Layout } from './ai-schema';
-import { keyedPoints, type CheckState } from './requirements';
-export type Source = { name: string; body: string; link?: string };
-/** id는 회의 안에서 다시 쓰지 않는 요구사항 키(R1, R2…)다. */
-export type Point = { id: string; text: string };
+import { keyedPoints, type Check } from './requirements';
+export const sourceKinds = ['회의록', '요청서', 'Q&A', '합의서', '기타'] as const;
+export type SourceKind = (typeof sourceKinds)[number];
+/** round는 몇 차 회의에서 받은 자료인지, added는 이 회의에 넣은 날(YYYY-MM-DD)이다. 처음 등록한 자료는 1차다. */
+export type Source = {
+  name: string;
+  body: string;
+  link?: string;
+  kind?: SourceKind;
+  round?: number;
+  added?: string;
+};
+/** 자료를 넣은 날. 사용자 PC의 날짜로 YYYY-MM-DD를 만든다. */
+export const today = () => new Date().toLocaleDateString('sv-SE');
+/** 파일 이름으로 자료 종류를 먼저 골라 둔다. 화면에서 바꿀 수 있다. */
+export function guessKind(name: string): SourceKind {
+  if (/합의/.test(name)) return '합의서';
+  if (/요청/.test(name)) return '요청서';
+  if (/Q&A|QnA|질의|문의/i.test(name)) return 'Q&A';
+  if (/회의|minutes/i.test(name)) return '회의록';
+  return '기타';
+}
+export type Team = { name: string; people: string[] };
+/** 팀별 정리 한 칸. refs는 원문 줄 번호(S2:14)다. */
+export type TeamNote = { team: string; items: { text: string; refs: string[] }[] };
+/**
+ * id는 회의 안에서 다시 쓰지 않는 요구사항 키(R1, R2…)다.
+ * refs는 AI 정리의 근거 줄(직접 쓴 요구사항은 없음)이다.
+ * candidate는 앱의 판정(합의서 근거 없음)으로, 다시 정리할 때마다 근거로 새로 계산한다.
+ * included는 개발자가 후보를 시연에 넣기로 한 선택으로, 같은 키가 남아 있는 동안 유지한다.
+ */
+export type Point = {
+  id: string;
+  text: string;
+  refs?: string[];
+  candidate?: boolean;
+  included?: boolean;
+};
 export type Notes = {
   title: string;
   date: string;
@@ -10,6 +44,7 @@ export type Notes = {
   tasks: string;
   questions: string;
   points: Point[];
+  teamNotes?: TeamNote[];
 };
 export type ElementInfo = {
   id: string;
@@ -38,7 +73,7 @@ export type Version = {
   feedbackIds?: string[];
   source?: string;
   /** 요구사항 키별 확인 결과. 같은 요구사항도 버전마다 따로 확인한다. */
-  checks?: Record<string, CheckState>;
+  checks?: Record<string, Check>;
   notes: Notes;
   request: string;
   kind: 'refund' | 'signup' | 'check';
@@ -65,6 +100,7 @@ export type Comment = {
 };
 export type Meeting = Notes & {
   ai?: boolean;
+  teams?: Team[];
   id: string;
   sources: Source[];
   revision: number;
@@ -72,8 +108,8 @@ export type Meeting = Notes & {
   versions: Version[];
   comments: Comment[];
 };
-export function notesOf({ title, date, summary, tasks, questions, points }: Notes) {
-  return { title, date, summary, tasks, questions, points };
+export function notesOf({ title, date, summary, tasks, questions, points, teamNotes }: Notes) {
+  return { title, date, summary, tasks, questions, points, teamNotes };
 }
 export function version(
   m: Meeting,
@@ -99,7 +135,7 @@ export function makeMeeting(title: string, date: string, sources: Source[]): Mee
     id: crypto.randomUUID(),
     title: title.trim() || first.slice(0, 45) || sources[0]?.name || '제목 없는 회의',
     date,
-    sources,
+    sources: sources.map((s) => ({ ...s, added: s.added ?? today() })),
     summary: lines.slice(0, 2).join('\n'),
     points: keyedPoints(lines.slice(0, 8), []),
     tasks: lines.filter((l) => /담당|할 일/.test(l)).join('\n'),

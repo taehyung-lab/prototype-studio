@@ -94,6 +94,7 @@ test('검색에서 시연 바로 열기, 위치별 의견과 버전 복원', asy
   await page.reload();
   await page.getByLabel('시연 버전').click();
   await page.getByRole('option', { name: 'v1', exact: true }).click();
+  await page.getByRole('tab', { name: /의견/ }).click();
   await expect(page.getByText('합계를 선택 즉시 표시해주세요', { exact: true })).toBeVisible();
   await expect(page.frameLocator('iframe').locator('output')).not.toContainText('80,000원');
   await page.goBack();
