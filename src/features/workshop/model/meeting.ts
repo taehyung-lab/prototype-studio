@@ -1,4 +1,4 @@
-import type { Design } from './ai-schema';
+import type { Design, Layout } from './ai-schema';
 export type Source = { name: string; body: string; link?: string };
 export type Point = { id: string; text: string };
 export type Notes = {
@@ -30,6 +30,7 @@ export type SelectionContext = {
 };
 export type Version = {
   design?: Design;
+  layout?: Layout;
   createdAt?: string;
   summary?: string;
   feedbackIds?: string[];

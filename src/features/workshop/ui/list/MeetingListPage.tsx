@@ -1,5 +1,5 @@
 import type { UrlSearch } from '@boosterlab/web-kit/search';
-import { Plus, ArrowUpRight } from 'lucide-react';
+import { Plus, ArrowUpRight, NotebookPen, AudioLines } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import {
   ListProvider,
@@ -27,16 +27,21 @@ export function MeetingListPage({
   open: (id: string, studio?: boolean) => void;
   create: () => void;
 }) {
-  const list = useMeetings(search, navigate);
+  const { list, shared, local, migrate, info } = useMeetings(search, navigate);
   const columns: ListColumn<Meeting>[] = [
     {
       key: 'title',
       header: '회의 제목',
       cell: (m) => (
-        <div>
-          <b>{m.title}</b>
-          {['refund', 'signup'].includes(m.id) && <small>예시</small>}
-          <p className="line-clamp-1 max-w-md">{m.summary}</p>
+        <div className="entry">
+          <div className="page-icon">
+            <NotebookPen size={19} />
+          </div>
+          <div>
+            <b>{m.title}</b>
+            {['refund', 'signup'].includes(m.id) && <small>예시</small>}
+            <p className="line-clamp-1 max-w-md">{m.summary}</p>
+          </div>
         </div>
       ),
     },
@@ -45,7 +50,7 @@ export function MeetingListPage({
       key: 'status',
       header: '진행 상태',
       cell: (m) => (
-        <span>
+        <span className={m.versions.length ? 'phase ready' : 'phase'}>
           {status(m)} {m.versions.length ? ' · v' + m.versions.length : ''}
         </span>
       ),
@@ -73,12 +78,28 @@ export function MeetingListPage({
   return (
     <WorkshopLayout>
       <header>
-        <h1>회의 목록</h1>
+        <div>
+          <div className="eyebrow">
+            <AudioLines size={16} />
+            회의 노트
+          </div>
+          <h1>회의 목록</h1>
+          <p>회의에서 나온 이야기와 시연 버전을 함께 확인하세요.</p>
+        </div>
         <Button onClick={create}>
           <Plus />
           회의 등록
         </Button>
       </header>
+      {shared && local.length > 0 && (
+        <div className="notice">
+          이 브라우저에만 있는 회의가 있습니다.{' '}
+          <Button variant="outline" onClick={() => void migrate()}>
+            기존 회의 {local.length}건 가져오기
+          </Button>
+        </div>
+      )}
+      {info && <p role="status">{info}</p>}
       <ListProvider
         model={list}
         messages={{
@@ -111,7 +132,9 @@ export function MeetingListPage({
         <Pagination />
       </ListProvider>
       <p className="hint">
-        이 브라우저에만 저장됩니다. 예시 회의로 시연과 의견 남기기를 체험해 보세요.
+        {shared
+          ? '이 컴퓨터의 PostgreSQL에 저장됩니다. 같은 서버 주소에서 다른 브라우저로 열 수 있습니다.'
+          : '이 브라우저에만 저장됩니다. 다른 브라우저에서 보려면 서버 저장을 설정하세요.'}
       </p>
     </WorkshopLayout>
   );

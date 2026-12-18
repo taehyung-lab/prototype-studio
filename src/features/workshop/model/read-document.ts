@@ -43,8 +43,8 @@ function wordText(bytes: Uint8Array) {
 }
 export async function readDocument(file: File): Promise<Source> {
   const ext = file.name.split('.').pop()?.toLowerCase();
-  if (!ext || !['txt', 'md', 'pdf', 'docx'].includes(ext))
-    throw Error(file.name + ' · TXT, MD, PDF, DOCX 파일을 선택하세요.');
+  if (!ext || !['txt', 'md', 'pdf', 'docx', 'html', 'htm'].includes(ext))
+    throw Error(file.name + ' · TXT, MD, PDF, DOCX, HTML 파일을 선택하세요.');
   if (file.size > 10000000) throw Error(file.name + ' · 파일 크기는 최대 10MB입니다.');
   let body: string;
   try {
@@ -55,6 +55,21 @@ export async function readDocument(file: File): Promise<Source> {
         : ext === 'docx'
           ? wordText(bytes)
           : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (ext === 'html' || ext === 'htm') {
+      const template = new DOMParser().parseFromString('', 'text/html').createElement('template');
+      template.innerHTML = body;
+      template.content
+        .querySelectorAll('script,style,noscript,template,iframe,object,svg,head,title,[hidden]')
+        .forEach((el) => el.remove());
+      template.content
+        .querySelectorAll('br,p,li,div,tr,td,h1,h2,h3,h4,section')
+        .forEach((el) => el.after('\n'));
+      body = (template.content.textContent ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join('\n');
+    }
     if (!body.trim() || body.includes('\0')) throw Error();
   } catch {
     throw Error(

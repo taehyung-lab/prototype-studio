@@ -2,7 +2,7 @@ import { captureSelection } from './capture-selection';
 // 시연 전용 iframe 안에서만 실행한다. 다운로드 파일에는 이 코드나 댓글을 넣지 않는다.
 export const annotationBridge = `
 const sheet=document.createElement('style')
-sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#002fa7;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #002fa7;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #002fa7;background:#002fa718}.region.active{background:#002fa735}.pin.pending{pointer-events:none}'
+sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#a95735;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #a95735;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #a95735;background:#a9573518}.region.active{background:#a9573535}.pin.pending{pointer-events:none}'
 document.head.append(sheet)
 let state={pins:[]}, start=null, suppress=false
 const send=data=>parent.postMessage(data,'*')
@@ -41,7 +41,13 @@ function draw(){
  state.reveal=null
 }
 addEventListener('message',e=>{
- if(e.source!==parent||!Array.isArray(e.data?.pins))return
+ if(e.source!==parent)return
+ if(Number.isInteger(e.data?.point)){
+ const el=document.querySelector('[data-point="'+e.data.point+'"]')
+ if(el){const section=el.closest('[data-screen]');document.querySelectorAll('[data-screen]').forEach(s=>s.hidden=s!==section);el.scrollIntoView({block:'center'});el.animate([{outline:'3px solid #a95735'},{outline:'0 solid transparent'}],1700);draw()}
+ return
+ }
+ if(!Array.isArray(e.data?.pins))return
  const next=e.data
  const screen=next.pins.find(p=>p.id&&p.id===next.reveal)?.position.screen
  const requested=screen||(next.area!==state.area&&anchor(next.area).closest('[data-screen]')?.dataset.screen)

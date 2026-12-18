@@ -13,19 +13,21 @@ export function useGeneration(
 ) {
   const [failed, fail] = useState('');
   const [busy, setBusy] = useState(false);
-  async function submit(ai: boolean) {
+  async function submit(ai: boolean, free = false) {
     setBusy(true);
     fail('');
     try {
       const v = ai
-        ? await generate(m, feedbackIds, extra)
+        ? await generate(m, feedbackIds, extra, free)
         : createRevision(m, feedbackIds, extra, kind, live);
       if (await save({ ...m, versions: [...m.versions, v] })) {
         onSaved();
       } else fail('저장에 실패했습니다. 이전 버전은 유지됩니다.');
-    } catch {
+    } catch (e) {
       fail(
-        'AI 생성에 실패했습니다. Codex 로그인과 요청 크기를 확인하고 다시 시도하세요. 이전 버전은 유지됩니다.'
+        'AI 생성에 실패했습니다. ' +
+          (e instanceof Error ? e.message : '서버 연결을 확인하세요.') +
+          ' 이전 버전은 유지됩니다.'
       );
     } finally {
       setBusy(false);

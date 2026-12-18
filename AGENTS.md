@@ -4,7 +4,7 @@
 
 ## 프로젝트 지도
 
-- 로그인 없는 네 화면은 src/routes/_demo/meetings와 src/features/workshop이 맡는다. 브라우저 검사는 tests/e2e/meeting-studio.spec.ts로 실행한다. AI 선택 시 로컬 mock 개발 서버의 server/studio-ai.ts가 로그인된 Codex를 호출한다. tests/e2e/workshop-ai.spec.ts는 가상 응답으로 실행한다. 실제 계정 검증은 승인받은 가상 자료로 진행한다. 팀 공유는 연결하지 않았다.
+- 로그인 없는 네 화면은 src/routes/_demo/meetings와 src/features/workshop이 맡는다. 브라우저 검사는 tests/e2e/meeting-studio.spec.ts로 실행한다. AI 선택 시 로컬 mock 개발 서버의 server/studio-ai.ts가 로그인된 Codex를 호출한다. tests/e2e/workshop-ai.spec.ts는 가상 응답으로 실행한다. 실제 계정 검증은 승인받은 가상 자료로 진행한다. server/workspace.ts가 선택한 로컬 포트에서 PostgreSQL을 사용한다. tests/workspace-db.mjs로 브라우저 간 공유를 확인한다. 외부 팀 접속은 연결하지 않았다.
 
 - 제품 목표와 권한은 README.md, 시연 흐름과 미확정 설계는 docs/review-to-preview.md에서 확인한다. 운영팀은 의견과 답글을 남기며 개발자와 관리자만 수정을 반영한다.
 - 시연 진입은 src/routes/_demo, 화면은 src/features/studio에 있다. 역할 전환은 mock 전용이다. 실제 권한은 서버에서 프로젝트별로 검증해야 한다.

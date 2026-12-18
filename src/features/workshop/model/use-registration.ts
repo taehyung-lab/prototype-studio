@@ -1,3 +1,4 @@
+import { importNotion } from '../api/workspace';
 import { summarize } from '../api/ai';
 import { readDocument } from './read-document';
 import { useEffect, useState, useRef } from 'react';
@@ -68,10 +69,14 @@ export function useRegistration(created: (id: string) => Promise<void>) {
         setSummarizing(true);
         try {
           meeting = await summarize(meeting, data.title);
-        } catch {
+        } catch (e) {
           throw new FormRejection(
             [],
-            'AI 정리에 실패했습니다. Codex 로그인과 자료 크기를 확인하고 다시 시도하거나 AI 선택을 해제해 원문을 등록하세요.'
+            'AI 정리에 실패했습니다. ' +
+              (e instanceof Error && !(e instanceof z.ZodError)
+                ? e.message
+                : '응답 형식을 확인하세요.') +
+              ' AI 선택을 해제해 원문을 등록할 수도 있습니다.'
           );
         } finally {
           setSummarizing(false);
@@ -79,8 +84,8 @@ export function useRegistration(created: (id: string) => Promise<void>) {
       }
       try {
         return await storeMeeting(meeting);
-      } catch {
-        throw new FormRejection([], '저장하지 못했습니다. 브라우저 저장 공간을 확인하세요.');
+      } catch (e) {
+        throw new FormRejection([], e instanceof Error ? e.message : '저장하지 못했습니다.');
       }
     },
     onSaved: async (m) => {
@@ -129,5 +134,46 @@ export function useRegistration(created: (id: string) => Promise<void>) {
       setReading(false);
     }
   }
-  return { ai, setAI, summarizing, editor, files, changeFiles, warning, reading, attach };
+  const [importing, setImporting] = useState(false);
+  const [imported, mark] = useState('');
+  async function readLink() {
+    const links = store.state.values.links
+      .split('\n')
+      .map((s) => s.trim())
+      .filter((s) => /^https:\/\/((www|app)\.)?notion\.(so|com)\//i.test(s));
+    warn('');
+    if (links.length !== 1) {
+      warn('노션 페이지 주소를 한 개만 입력하세요.');
+      return;
+    }
+    const url = links[0]!;
+    setImporting(true);
+    try {
+      const { body } = await importNotion(url);
+      const before = store.state.values.reference;
+      if (!body || before.length + body.length + 2 > 100000) throw Error();
+      editor.form.setFieldValue('reference', [before, body].filter(Boolean).join('\n\n'));
+      mark('노션에서 본문을 가져왔습니다. AI 정리 전에 아래 내용을 검토하세요.');
+    } catch {
+      warn(
+        '본문을 가져오지 못했습니다. Ego 로그인과 페이지 접근 권한을 확인하거나 본문을 붙여 넣으세요.'
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
+  return {
+    readLink,
+    importing,
+    imported,
+    ai,
+    setAI,
+    summarizing,
+    editor,
+    files,
+    changeFiles,
+    warning,
+    reading,
+    attach,
+  };
 }

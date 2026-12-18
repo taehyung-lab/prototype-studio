@@ -1,3 +1,4 @@
+import { layoutHtml } from './layout-html';
 import { designedHtml } from './designed-screen';
 import { annotationBridge } from './annotation-bridge';
 import type { Version } from './meeting';
@@ -9,9 +10,10 @@ export function escapeText(value: string) {
     .replaceAll('"', '&quot;');
 }
 const style = `
-*{box-sizing:border-box}body{font:16px/1.6 "Helvetica Neue","Apple SD Gothic Neo",sans-serif;margin:0;padding:clamp(16px,4vw,44px);color:#161616;background:white;overflow-wrap:anywhere}main{max-width:820px;margin:auto}h1{font-size:24px;margin:0 0 28px}label,.bar{display:flex;gap:12px;align-items:center;border-top:1px solid #ddd;padding:18px 0;cursor:pointer}label b{margin-left:auto}input{accent-color:#002FA7;width:18px;height:18px}input[type=email]{width:100%;height:48px;padding:10px}button,input{font:inherit}button{background:#002FA7;color:white;border:0;padding:10px 16px;cursor:pointer}button:disabled{opacity:.45}.bar{flex-wrap:wrap;justify-content:space-between}output{display:flex;gap:12px;flex-wrap:wrap}strong{color:#002FA7}dialog{border:1px solid #aaa;padding:24px}dialog::backdrop{background:#0005}.focus,[data-pick] [data-area]:hover{outline:2px solid #002FA7;outline-offset:3px;background:#F7F7F8}[data-pick] *{cursor:crosshair}small{color:#555}
+*{box-sizing:border-box}body{font:16px/1.6 "Helvetica Neue","Apple SD Gothic Neo",sans-serif;margin:0;padding:clamp(16px,4vw,44px);color:#161616;background:white;overflow-wrap:anywhere}main{max-width:820px;margin:auto}h1{font-size:24px;margin:0 0 28px}label,.bar{display:flex;gap:12px;align-items:center;border-top:1px solid #ddd;padding:18px 0;cursor:pointer}label b{margin-left:auto}input{accent-color:#613c2c;width:18px;height:18px}input[type=email]{width:100%;height:48px;padding:10px}button,input{font:inherit}button{background:#613c2c;color:white;border:0;padding:10px 16px;cursor:pointer}button:disabled{opacity:.45}.bar{flex-wrap:wrap;justify-content:space-between}output{display:flex;gap:12px;flex-wrap:wrap}strong{color:#613c2c}dialog{border:1px solid #aaa;padding:24px}dialog::backdrop{background:#0005}.focus,[data-pick] [data-area]:hover{outline:2px solid #613c2c;outline-offset:3px;background:#F7F7F8}[data-pick] *{cursor:crosshair}small{color:#555}
 `;
 export function prototypeHtml(v: Version, interactive = false) {
+  if (v.layout) return layoutHtml(v.layout, interactive);
   if (v.design) return designedHtml(v.design, interactive);
   const points = v.notes.points;
   const refund = v.kind === 'refund';

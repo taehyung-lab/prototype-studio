@@ -47,3 +47,10 @@ export const design = z
     );
   });
 export type Design = z.infer<typeof design>;
+
+export const layout = z.object({
+  summary: text,
+  html: text.max(90000),
+  css: z.string().max(35000),
+});
+export type Layout = z.infer<typeof layout>;

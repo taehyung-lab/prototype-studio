@@ -7,7 +7,7 @@
   },
   "include": [
     "vite.config.ts",
-    "server/studio-ai.ts",
+    "server/*.ts",
     "vitest.config.ts",
     "orval.config.ts",
     "eslint.config.js",

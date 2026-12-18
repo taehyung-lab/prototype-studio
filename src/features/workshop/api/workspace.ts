@@ -1,0 +1,21 @@
+import type { Meeting } from '../model/meeting';
+async function post<T>(path: string, data: unknown): Promise<T> {
+  const response = await fetch('/__studio/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, msw/passthrough' },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok)
+    throw Error(
+      response.status === 409
+        ? '다른 창에서 변경했습니다. 새로고침 후 다시 시도하세요.'
+        : response.status === 413
+          ? '자료가 너무 큽니다. 첨부 자료를 줄여주세요.'
+          : '로컬 서버에 연결할 수 없습니다. PostgreSQL 실행 상태를 확인하세요.'
+    );
+  return response.json();
+}
+export const storedMeetings = () => post<Meeting[] | null>('meetings', { op: 'list' });
+export const writeMeeting = (meeting: Meeting, op = 'save') =>
+  post<{ saved: boolean } | null>('meetings', { op, meeting });
+export const importNotion = (url: string) => post<{ body: string }>('notion', { url });
