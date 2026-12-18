@@ -5,7 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { RecordView } from '@/shared/ui/web-kit/detail';
 import { useMeeting } from '../../model/use-workshop';
 import { type Meeting, type Notes, notesOf } from '../../model/meeting';
-import { keyedPoints, usedPoints } from '../../model/requirements';
+import { addPoint, keyedPoints, usedPoints } from '../../model/requirements';
 import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { GenerateDialog } from '../GenerateDialog';
@@ -162,12 +162,7 @@ function Detail({ m, save, show }: Actions) {
         <Button
           type="button"
           variant="outline"
-          onClick={() =>
-            edit({
-              ...draft,
-              points: [...draft.points, ...keyedPoints([''], [...draft.points, ...usedPoints(m)])],
-            })
-          }
+          onClick={() => edit({ ...draft, points: addPoint(m, draft.points) })}
         >
           <Plus />
           항목 추가

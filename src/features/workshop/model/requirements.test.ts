@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Meeting, Version } from './meeting';
-import { keyedPoints, requirementLinks, unknownKeys, upgradeMeeting } from './requirements';
+import {
+  addPoint,
+  keyedPoints,
+  requirementLinks,
+  unknownKeys,
+  upgradeMeeting,
+} from './requirements';
 
 const notes = (texts: string[], ids: string[]) => ({
   title: '환불 관리 개선',
@@ -126,5 +132,12 @@ describe('요구사항 고정 키', () => {
     expect(requirementLinks(refund).size).toBe(0);
     const check = { ...refund, kind: 'check' } as Version;
     expect(requirementLinks(check).get('R2')).toEqual(['요구사항 2']);
+  });
+  it('한 번 수정할 때 항목을 두 번 추가해도, 지운 마지막 키 뒤에도 서로 다른 새 키를 받는다', () => {
+    const m = upgradeMeeting(storedBeforeKeys());
+    const editing = m.points.filter((p) => p.id !== 'R3');
+    const once = addPoint(m, editing);
+    const twice = addPoint(m, once);
+    expect(twice.map((p) => p.id)).toEqual(['R1', 'R2', 'R4', 'R5']);
   });
 });

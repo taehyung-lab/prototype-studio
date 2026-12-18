@@ -18,6 +18,10 @@ export function keyedPoints(texts: string[], used: Point[]): Point[] {
 export function usedPoints(m: Pick<Meeting, 'points' | 'versions'>) {
   return [...m.points, ...m.versions.flatMap((v) => v.notes.points)];
 }
+/** 수정 중인 요구사항 목록 끝에 빈 항목을 더한다. 작성 중인 항목과 저장된 모든 버전의 키를 피한다. */
+export function addPoint(m: Pick<Meeting, 'points' | 'versions'>, editing: Point[]) {
+  return [...editing, ...keyedPoints([''], [...editing, ...usedPoints(m)])];
+}
 
 /** 요구사항 id가 UUID이고 화면 요소가 순번을 저장하던 이전 회의를 고정 키 형식으로 읽는다. */
 export function upgradeMeeting(m: Meeting): Meeting {

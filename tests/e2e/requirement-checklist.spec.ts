@@ -163,7 +163,12 @@ test('마지막 요구사항을 지우고 추가해도 지운 키를 다시 쓰�
   await click('내용 수정');
   await click('요구사항 2 삭제');
   await click('항목 추가');
+  await click('항목 추가');
   await page.getByRole('textbox', { name: '요구사항 2', exact: true }).fill('선택 즉시 합계 표시');
+  await page.getByRole('textbox', { name: '요구사항 3', exact: true }).fill('승인 후 알림');
+  await expect(page.getByRole('textbox', { name: '요구사항 2', exact: true })).toHaveValue(
+    '선택 즉시 합계 표시'
+  );
   await click('수정 저장');
   await click('변경사항 반영');
   // 지운 R2의 '다르게 됨'은 보이지 않고, 남은 R1의 '빠짐'만 기본 포함된다. 개발자가 해제하면 빼고 보낸다.
@@ -178,6 +183,10 @@ test('마지막 요구사항을 지우고 추가해도 지운 키를 다시 쓰�
   await expect(row('R2')).toHaveCount(0);
   await expect(row('R3').getByRole('button', { pressed: true })).toHaveCount(0);
   const second = JSON.parse(await request(1)).input;
-  expect(second.meeting.points.map((p: { id: string }) => p.id)).toEqual(['R1', 'R3']);
+  expect(second.meeting.points).toEqual([
+    { id: 'R1', text: '선택한 건 일괄 승인' },
+    { id: 'R3', text: '선택 즉시 합계 표시' },
+    { id: 'R4', text: '승인 후 알림' },
+  ]);
   expect(second.checklist).toEqual([]);
 });
