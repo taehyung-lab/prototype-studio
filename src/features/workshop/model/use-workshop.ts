@@ -7,12 +7,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { examples, status, type Meeting } from './meeting';
 import { meetingSearch } from './meeting-search';
+import { upgradeMeeting } from './requirements';
 
 const key = 'prototype-studio-workshop-1';
 export async function meetings() {
   const rows = await storedMeetings();
-  if (rows === null) return (await get<Meeting[]>(key)) ?? examples();
-  return [...rows, ...examples().filter((m) => !rows.some((row) => row.id === m.id))];
+  if (rows === null) return ((await get<Meeting[]>(key)) ?? examples()).map(upgradeMeeting);
+  return [
+    ...rows.map(upgradeMeeting),
+    ...examples().filter((m) => !rows.some((row) => row.id === m.id)),
+  ];
 }
 export function useStoreMeeting() {
   const client = useQueryClient();

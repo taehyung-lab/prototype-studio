@@ -93,7 +93,7 @@ async function openDetailsPreview(page: Page) {
       url === '/__studio/ai'
         ? Response.json({
             summary: '신청 상세',
-            html: '<section data-screen="start"><input type="email" id="email"><div data-point="1" id="group">신청자 <output data-bind="email"></output></div><button data-set="mode=edit">상세 보기</button><div data-show="mode=edit"><input id="name" required></div><button data-go="end">저장</button></section><section data-screen="end"><p>저장 완료</p></section>',
+            html: '<section data-screen="start"><input type="email" id="email"><div data-point="R1" id="group">신청자 <output data-bind="email"></output></div><button data-set="mode=edit">상세 보기</button><div data-show="mode=edit"><input id="name" required></div><button data-go="end">저장</button></section><section data-screen="end"><p>저장 완료</p></section>',
             css: '#group{padding:20px}',
           })
         : original(url, init);

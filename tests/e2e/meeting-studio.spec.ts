@@ -50,7 +50,7 @@ test('등록 초안과 수정본을 보존하고 내려받은 시연에서도 �
   const frame = page.frameLocator('iframe');
   await expect(frame.getByText('80,000원', { exact: true })).toBeVisible();
 
-  await expect(page.getByRole('button', { name: /02.*승인 전 확인/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /R2.*승인 전 확인/ })).toBeVisible();
   await frame.getByLabel('신청 1').uncheck();
   await expect(frame.locator('output')).toContainText('50,000원');
   await frame.getByRole('button', { name: '일괄 승인' }).click();

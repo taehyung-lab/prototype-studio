@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/shared/ui/button';
 import { RecordView } from '@/shared/ui/web-kit/detail';
 import { useMeeting } from '../../model/use-workshop';
-import { type Meeting, type Notes, notesOf, point } from '../../model/meeting';
+import { type Meeting, type Notes, notesOf } from '../../model/meeting';
+import { addPoint, keyedPoints, usedPoints } from '../../model/requirements';
 import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { GenerateDialog } from '../GenerateDialog';
@@ -161,7 +162,7 @@ function Detail({ m, save, show }: Actions) {
         <Button
           type="button"
           variant="outline"
-          onClick={() => edit({ ...draft, points: [...draft.points, point()] })}
+          onClick={() => edit({ ...draft, points: addPoint(m, draft.points) })}
         >
           <Plus />
           항목 추가
@@ -220,7 +221,10 @@ function Detail({ m, save, show }: Actions) {
             variant="outline"
             onClick={() =>
               setDraft(
-                pending ?? (m.points.length ? savedNotes : { ...savedNotes, points: [point()] })
+                pending ??
+                  (m.points.length
+                    ? savedNotes
+                    : { ...savedNotes, points: keyedPoints([''], usedPoints(m)) })
               )
             }
           >
@@ -309,9 +313,9 @@ function Detail({ m, save, show }: Actions) {
               요구사항
             </h2>
             {!m.points.length && <p>등록된 요구사항이 없습니다.</p>}
-            {m.points.map((p, i) => (
+            {m.points.map((p) => (
               <div className="requirement" id={'point-' + p.id} key={p.id}>
-                <strong>{String(i + 1).padStart(2, '0')}</strong>
+                <strong>{p.id}</strong>
                 <div>{p.text}</div>
               </div>
             ))}

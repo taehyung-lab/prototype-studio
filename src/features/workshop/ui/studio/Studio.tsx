@@ -10,12 +10,17 @@ import { Download, MessageSquarePlus } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { download } from '../download';
 import { prototypeHtml } from '../../model/prototype';
+import { checkStates, requirementLinks } from '../../model/requirements';
 import { GenerateDialog } from '../GenerateDialog';
 import type { Actions } from '../detail/MeetingPage';
 export function Studio({ m, save, show }: Actions) {
   const [selected, select] = useState<number | null>(null);
   const n = selected ?? m.versions.length;
   const v = m.versions[n - 1]!;
+  const previous = m.versions[n - 2];
+  const links = requirementLinks(v);
+  // 저장이 끝나기 전에 다른 상태를 누르면 이전 회의 사본으로 저장해 충돌하므로 잠시 막는다.
+  const [checking, setChecking] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const [area, target] = useState('화면 전체');
   const [pick, picking] = useState(false);
@@ -188,41 +193,56 @@ export function Studio({ m, save, show }: Actions) {
         </div>
         <aside>
           <VersionHistory m={m} n={n} />
-          <h2>요구사항</h2>
-          {v.notes.points.map((p, i) => {
-            const item = v.design?.screens
-              .flatMap((s) => s.items)
-              .find((item) => item.point === i + 1);
-            const name = v.design
-              ? item
-                ? item.id + ' · ' + item.label
-                : '화면 전체'
-              : v.kind === 'check'
-                ? '요구사항 ' + (i + 1)
-                : v.kind === 'signup'
-                  ? /약관/.test(p.text)
-                    ? '약관'
-                    : '이메일'
-                  : /합계|금액/.test(p.text) && v.live
-                    ? '결과'
-                    : /승인/.test(p.text)
-                      ? '일괄 승인'
-                      : '신청 1';
+          <h2>요구사항 확인표</h2>
+          {v.notes.points.map((p) => {
+            const areas = links.get(p.id) ?? [];
+            const state = v.checks?.[p.id];
+            const before = previous?.checks?.[p.id];
             return (
-              <Button
-                variant="ghost"
-                key={p.id}
-                className={'requirement ' + (name === area ? 'highlight' : '')}
-                onClick={() => {
-                  target(name);
-                  if (v.layout) frame.current?.contentWindow?.postMessage({ point: i + 1 }, '*');
-                  selectThread('');
-                  picking(false);
-                }}
-              >
-                <strong>{String(i + 1).padStart(2, '0')}</strong>
-                {p.text}
-              </Button>
+              <div role="group" aria-label={p.id + ' ' + p.text} className="check" key={p.id}>
+                <Button
+                  variant="ghost"
+                  className={'requirement ' + (areas.includes(area) ? 'highlight' : '')}
+                  onClick={() => {
+                    target(areas[0] ?? '화면 전체');
+                    if (v.layout && areas.length)
+                      frame.current?.contentWindow?.postMessage({ point: p.id }, '*');
+                    selectThread('');
+                    picking(false);
+                  }}
+                >
+                  <strong>{p.id}</strong>
+                  {p.text}
+                </Button>
+                <small>
+                  {areas.length ? '연결 · ' + areas.join(', ') : '연결된 화면 없음 · 빠짐 후보'}
+                  {before && ' · v' + (n - 1) + ' · ' + before}
+                </small>
+                <div className="tools">
+                  {checkStates.map((option) => (
+                    <Button
+                      key={option}
+                      size="sm"
+                      variant={state === option ? 'default' : 'outline'}
+                      aria-pressed={state === option}
+                      disabled={checking}
+                      onClick={async () => {
+                        const checks = { ...v.checks };
+                        if (state === option) delete checks[p.id];
+                        else checks[p.id] = option;
+                        setChecking(true);
+                        await save({
+                          ...m,
+                          versions: m.versions.map((row) => (row === v ? { ...row, checks } : row)),
+                        });
+                        setChecking(false);
+                      }}
+                    >
+                      {option}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             );
           })}
           {area !== '화면 전체' && v.revision === m.revision && (

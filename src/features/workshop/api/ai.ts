@@ -1,7 +1,8 @@
 import { minutes, design, layout } from '../model/ai-schema';
-import { point, type Meeting, type Version, version } from '../model/meeting';
+import { type Meeting, type Version, version } from '../model/meeting';
 import { prototypeHtml } from '../model/prototype';
 import { reviewRequest } from '../model/revision';
+import { keyedPoints, unknownKeys } from '../model/requirements';
 
 async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
   const response = await fetch('/__studio/ai', {
@@ -37,18 +38,36 @@ export async function summarize(m: Meeting, title: string) {
     ...m,
     ...result,
     title: title.trim() || result.title,
-    points: result.points.map((text) => point(text)),
+    // 등록 전 회의이므로 저장된 버전의 키만 피한다.
+    points: keyedPoints(
+      result.points,
+      m.versions.flatMap((v) => v.notes.points)
+    ),
     ai: true,
   };
 }
 
-export async function generate(m: Meeting, ids: string[], request: string, free = false) {
-  const { meeting, base, feedback } = reviewRequest(m, ids, request, 'check', false);
+export async function generate(
+  m: Meeting,
+  ids: string[],
+  request: string,
+  free = false,
+  checkIds: string[] = []
+) {
+  const { meeting, base, feedback, checklist } = reviewRequest(
+    m,
+    ids,
+    request,
+    'check',
+    false,
+    checkIds
+  );
   const previous = m.versions.at(-1)?.design;
   const raw = await run(free ? 'layout' : 'design', {
     meeting,
     base: previous ? { version: base?.version, design: previous } : base,
     feedback,
+    checklist,
     request,
   });
   const parsed = free ? layout.safeParse(raw) : design.safeParse(raw);
@@ -65,5 +84,12 @@ export async function generate(m: Meeting, ids: string[], request: string, free 
     feedbackIds: feedback.map((c) => c.id),
   };
   next.source = prototypeHtml(next);
+  const unknown = unknownKeys(next, m.points);
+  if (unknown.length)
+    throw Error(
+      'AI가 회의에 없는 요구사항(' +
+        unknown.join(', ') +
+        ')을 화면에 연결했습니다. 다시 시도하세요.'
+    );
   return next;
 }

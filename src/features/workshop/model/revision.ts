@@ -1,5 +1,6 @@
 import { notesOf, version, type Comment, type Meeting, type Version } from './meeting';
 import { prototypeHtml } from './prototype';
+import { openChecks } from './requirements';
 
 export function scope(c: Comment) {
   if (!c.position) return 'screen';
@@ -22,7 +23,8 @@ export function reviewRequest(
   ids: string[],
   request: string,
   kind: Version['kind'],
-  live: boolean
+  live: boolean,
+  checkIds: string[] = []
 ) {
   const base = m.versions.at(-1);
   return {
@@ -42,6 +44,7 @@ export function reviewRequest(
       text: c.text,
       replies: c.replies,
     })),
+    checklist: openChecks(m).filter((c) => checkIds.includes(c.id)),
     request,
     settings: { kind, live: kind === 'refund' && live },
   };

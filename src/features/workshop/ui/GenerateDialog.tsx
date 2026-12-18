@@ -8,6 +8,7 @@ import { Button } from '@/shared/ui/button';
 import { reviewRequest, selectedFeedback, needsTarget, scope, scopeNames } from '../model/revision';
 import { download } from './download';
 import { template, type Version } from '../model/meeting';
+import { openChecks } from '../model/requirements';
 import type { Actions } from './detail/MeetingPage';
 export function GenerateDialog({
   m,
@@ -37,7 +38,10 @@ export function GenerateDialog({
   const unclear =
     needsTarget(extra) ||
     (!extra.trim() && feedback.some((c) => !c.position && needsTarget(c.text)));
-  const payload = () => reviewRequest(m, feedbackIds, extra, kind, live);
+  // 확인표에서 빠짐·다르게 됨으로 표시한 요구사항. 의견처럼 기본 포함하고 해제할 수 있다.
+  const checks = openChecks(m);
+  const [checkIds, setCheckIds] = useState(() => checks.map((c) => c.id));
+  const payload = () => reviewRequest(m, feedbackIds, extra, kind, live, checkIds);
   const { failed, busy, submit } = useGeneration(
     m,
     save,
@@ -48,7 +52,8 @@ export function GenerateDialog({
     feedbackIds,
     extra,
     kind,
-    live
+    live,
+    checkIds
   );
   return (
     <Dialog
@@ -83,15 +88,34 @@ export function GenerateDialog({
             </div>
           ))}
           <div className="max-h-36 overflow-auto">
-            {m.points.map((p, i) => (
+            {m.points.map((p) => (
               <div className="requirement" key={p.id}>
-                <strong>{i + 1}</strong>
+                <strong>{p.id}</strong>
                 {p.text}
               </div>
             ))}
           </div>
         </details>
         <fieldset disabled={busy} className="stack">
+          {checks.length > 0 && !example && (
+            <div className="stack">
+              <b>확인표에서 반영되지 않은 요구사항</b>
+              {checks.map((c) => (
+                <label className="tools include" key={c.id}>
+                  <Checkbox
+                    aria-label={c.id + ' 수정 요청에 포함'}
+                    checked={checkIds.includes(c.id)}
+                    onCheckedChange={(checked) =>
+                      setCheckIds((prev) =>
+                        checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)
+                      )
+                    }
+                  />
+                  {c.id} {c.text} · {c.state}
+                </label>
+              ))}
+            </div>
+          )}
           <label>
             추가 요청 (선택)
             <Textarea
@@ -194,8 +218,8 @@ export function GenerateDialog({
         </fieldset>
         {!example && (
           <p>
-            회의 정리, 기존 시연, 선택한 의견과 이미지, 추가 요청을 Codex에 보냅니다. 가상 자료를
-            사용하세요.
+            회의 정리, 기존 시연, 선택한 의견과 이미지, 선택한 확인표 항목, 추가 요청을 Codex에
+            보냅니다. 가상 자료를 사용하세요.
           </p>
         )}
         {unclear && (
