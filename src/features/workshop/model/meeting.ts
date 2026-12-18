@@ -8,7 +8,30 @@ export type Notes = {
   questions: string;
   points: Point[];
 };
+export type ElementInfo = {
+  id: string;
+  tag: string;
+  label: string;
+  html: string;
+  style: Record<string, string>;
+};
+export type SelectionContext = {
+  elements: ElementInfo[];
+  capture?: {
+    png: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    viewportWidth: number;
+    viewportHeight: number;
+  };
+};
 export type Version = {
+  createdAt?: string;
+  summary?: string;
+  feedbackIds?: string[];
+  source?: string;
   notes: Notes;
   request: string;
   kind: 'refund' | 'signup' | 'check';
@@ -18,6 +41,7 @@ export type Version = {
 export type PinPosition = { anchor: string; x: number; y: number; w: number; h: number };
 export type Comment = {
   position?: PinPosition;
+  context?: SelectionContext;
   resolved?: boolean;
   id: string;
   version: number;

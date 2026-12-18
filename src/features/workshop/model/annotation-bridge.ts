@@ -1,3 +1,4 @@
+import { captureSelection } from './capture-selection';
 // 시연 전용 iframe 안에서만 실행한다. 다운로드 파일에는 이 코드나 댓글을 넣지 않는다.
 export const annotationBridge = `
 const sheet=document.createElement('style')
@@ -11,6 +12,7 @@ function coordinates(position){
  const rect=anchor(position.anchor).getBoundingClientRect()
  return {x:rect.left+scrollX+position.x*rect.width,y:rect.top+scrollY+position.y*rect.height,w:position.w*rect.width,h:position.h*rect.height}
 }
+${captureSelection}
 function paint(marker){
  const {x,y,w,h}=coordinates(marker.position)
  const active=marker.id===state.active?' active':''
@@ -62,7 +64,7 @@ document.addEventListener('pointerdown',e=>{
  suppress=false
  if(!state.pick||!e.isPrimary||e.button!==0)return
  e.preventDefault()
- start={x:e.clientX,y:e.clientY,area:e.target.closest('[data-area]')?.dataset.area||''}
+ start={hit:e.target.closest('main [id]'),x:e.clientX,y:e.clientY,area:e.target.closest('[data-area]')?.dataset.area||''}
  document.body.setPointerCapture(e.pointerId)
 },true)
 document.addEventListener('pointermove',e=>{
@@ -73,10 +75,11 @@ document.addEventListener('pointermove',e=>{
 document.addEventListener('pointercancel',()=>{start=null;draw()})
 document.addEventListener('pointerup',e=>{
  if(!start||!e.isPrimary)return
- const pos=position(e)
+ const pos=position(e),hit=start.hit
  start=null
  suppress=true
- send({position:pos,area:pos.anchor||(pos.w||pos.h?'선택 영역':'선택 위치')})
+ const area=pos.anchor||(pos.w||pos.h?'선택 영역':'선택 위치')
+ captureSelection(pos,hit).then(context=>send({position:pos,area,context}))
 },true)
 document.addEventListener('click',e=>{
  if(state.pick||suppress){e.preventDefault();e.stopPropagation();suppress=false}

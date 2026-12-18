@@ -1,4 +1,7 @@
-import type { PinPosition } from '../../model/meeting';
+import { Checkbox } from '@/shared/ui/checkbox';
+import { VersionHistory } from './VersionHistory';
+import { scope, scopeNames } from '../../model/revision';
+import type { PinPosition, SelectionContext } from '../../model/meeting';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import { Input } from '@/shared/ui/input';
@@ -22,6 +25,11 @@ export function Studio({ m, save, show }: Actions) {
   const [request, ask] = useState('');
   const comments = m.comments.filter((c) => c.version === n);
   const latest = n === m.versions.length;
+  const [context, setContext] = useState<SelectionContext>();
+  const [excluded, exclude] = useState<string[]>([]);
+  const selectedIds = comments
+    .filter((c) => !c.resolved && !excluded.includes(c.id))
+    .map((c) => c.id);
   const [position, place] = useState<PinPosition>();
   const [hidden, hidePins] = useState(false);
   const [active, selectThread] = useState('');
@@ -37,6 +45,7 @@ export function Studio({ m, save, show }: Actions) {
     picking(choose);
     if (choose) hidePins(false);
     place(undefined);
+    setContext(undefined);
     selectThread('');
   }
   function sync() {
@@ -65,6 +74,7 @@ export function Studio({ m, save, show }: Actions) {
       if (pick && e.data.position) {
         picking(false);
         place(e.data.position);
+        setContext(e.data.context);
         target(e.data.area);
         input.current?.focus();
       }
@@ -111,9 +121,14 @@ export function Studio({ m, save, show }: Actions) {
             </SelectTrigger>
             <SelectContent>
               {m.versions.map((_, i) => (
-                <SelectItem key={i} value={i + 1}>
+                <SelectItem
+                  aria-label={i === m.versions.length ? 'v' + (i + 1) + ' · 최신' : 'v' + (i + 1)}
+                  key={i}
+                  value={i + 1}
+                >
                   v{i + 1}
-                  {i === m.versions.length ? ' · 최신' : ''}
+                  {i === m.versions.length ? ' · 최신' : ''} ·{' '}
+                  {m.versions[i]?.summary ?? (i === 0 ? '최초 생성' : '이전 시연')}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -123,7 +138,7 @@ export function Studio({ m, save, show }: Actions) {
             onClick={() =>
               download(
                 v.notes.title + '-v' + n + '.html',
-                prototypeHtml(v),
+                v.source ?? prototypeHtml(v),
                 'text/html;charset=utf-8'
               )
             }
@@ -169,6 +184,7 @@ export function Studio({ m, save, show }: Actions) {
           />
         </div>
         <aside>
+          <VersionHistory m={m} n={n} />
           <h2>요구사항</h2>
           {v.notes.points.map((p, i) => {
             const name =
@@ -200,12 +216,6 @@ export function Studio({ m, save, show }: Actions) {
               회의에서 요구사항 확인
             </Button>
           )}
-          {v.request && (
-            <details>
-              <summary>이 버전의 요청</summary>
-              <p className="original">{v.request}</p>
-            </details>
-          )}
           <div className="tools line">
             <h2>의견 {comments.filter((c) => !c.resolved).length}개</h2>
             {comments.some((c) => c.resolved) && (
@@ -233,7 +243,28 @@ export function Studio({ m, save, show }: Actions) {
               >
                 {comments.indexOf(c) + 1} · {c.target}
               </Button>
+              <small>{scopeNames[scope(c)]}</small>
               <div>{c.text}</div>
+              {c.context?.capture && (
+                <details>
+                  <summary>선택한 화면 보기</summary>
+                  <img alt="의견 작성 당시 화면" src={c.context.capture.png} />
+                </details>
+              )}
+              {latest && !c.resolved && (
+                <label className="tools include">
+                  <Checkbox
+                    aria-label={'의견 ' + (comments.indexOf(c) + 1) + ' 반영'}
+                    checked={!excluded.includes(c.id)}
+                    onCheckedChange={(checked) =>
+                      exclude((prev) =>
+                        checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                      )
+                    }
+                  />
+                  수정 요청에 포함
+                </label>
+              )}
               {c.replies.map((r, i) => (
                 <p className="reply" key={i}>
                   {r}
@@ -290,8 +321,18 @@ export function Studio({ m, save, show }: Actions) {
           ))}
           {latest ? (
             <div className="stack">
+              {position && (
+                <div>
+                  {context?.capture ? (
+                    <img alt="선택한 화면" src={context.capture.png} />
+                  ) : (
+                    <p>이미지 없이 위치 정보만 저장됩니다.</p>
+                  )}
+                  <p>{context?.elements.map((el) => el.label).join(' · ')}</p>
+                </div>
+              )}
               <label>
-                의견 입력 <small>{area}</small>
+                의견 입력 <small>{position ? area : '화면 전체'}</small>
                 <Textarea
                   ref={input}
                   value={draft}
@@ -311,8 +352,9 @@ export function Studio({ m, save, show }: Actions) {
                         {
                           id: crypto.randomUUID(),
                           version: n,
-                          target: area,
+                          target: position ? area : '화면 전체',
                           position,
+                          context,
                           text: draft.trim(),
                           replies: [],
                         },
@@ -334,6 +376,7 @@ export function Studio({ m, save, show }: Actions) {
                   onChange={(e) => ask(e.target.value)}
                 />
               </label>
+              <p>선택한 의견 {selectedIds.length}개와 답글을 포함합니다.</p>
               <Button onClick={() => open(true)}>수정사항 반영</Button>
             </div>
           ) : (
@@ -346,12 +389,8 @@ export function Studio({ m, save, show }: Actions) {
           m={m}
           save={save}
           close={() => open(false)}
-          request={[
-            ...comments.filter((c) => !c.resolved).flatMap((c) => [c.text, ...c.replies]),
-            request,
-          ]
-            .filter(Boolean)
-            .join('\n')}
+          feedbackIds={selectedIds}
+          request={request}
           show={() => {
             select(null);
             focus('화면 전체');
