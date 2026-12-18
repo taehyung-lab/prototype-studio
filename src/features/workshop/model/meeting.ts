@@ -1,5 +1,7 @@
 import type { Design, Layout } from './ai-schema';
+import { keyedPoints, type CheckState } from './requirements';
 export type Source = { name: string; body: string; link?: string };
+/** id는 회의 안에서 다시 쓰지 않는 요구사항 키(R1, R2…)다. */
 export type Point = { id: string; text: string };
 export type Notes = {
   title: string;
@@ -35,6 +37,8 @@ export type Version = {
   summary?: string;
   feedbackIds?: string[];
   source?: string;
+  /** 요구사항 키별 확인 결과. 같은 요구사항도 버전마다 따로 확인한다. */
+  checks?: Record<string, CheckState>;
   notes: Notes;
   request: string;
   kind: 'refund' | 'signup' | 'check';
@@ -68,7 +72,6 @@ export type Meeting = Notes & {
   versions: Version[];
   comments: Comment[];
 };
-export const point = (text = '') => ({ id: crypto.randomUUID(), text });
 export function notesOf({ title, date, summary, tasks, questions, points }: Notes) {
   return { title, date, summary, tasks, questions, points };
 }
@@ -98,7 +101,7 @@ export function makeMeeting(title: string, date: string, sources: Source[]): Mee
     date,
     sources,
     summary: lines.slice(0, 2).join('\n'),
-    points: lines.slice(0, 8).map((line) => point(line)),
+    points: keyedPoints(lines.slice(0, 8), []),
     tasks: lines.filter((l) => /담당|할 일/.test(l)).join('\n'),
     questions: lines.filter((l) => /[?？]$/.test(l)).join('\n'),
     revision: 1,
@@ -117,10 +120,10 @@ export function examples() {
   refund.id = 'refund';
   refund.summary =
     '환불 승인 전에 선택한 금액을 확인해야 합니다. 운영팀과 개발팀이 합계를 표시할 시점을 다르게 이해했습니다.';
-  refund.points = [
-    point('승인 창에서 선택한 환불 금액의 합계를 표시한다.'),
-    point('여러 환불 요청을 한 번에 선택한다.'),
-  ];
+  refund.points = keyedPoints(
+    ['승인 창에서 선택한 환불 금액의 합계를 표시한다.', '여러 환불 요청을 한 번에 선택한다.'],
+    []
+  );
   refund.tasks = '개발팀 · 선택 금액과 승인 창 합계가 일치하는지 확인';
   refund.questions = '선택 직후에도 합계를 보여줘야 하나요?';
   refund.versions = [version(refund, '', 'refund', false)];

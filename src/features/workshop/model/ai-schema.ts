@@ -15,7 +15,8 @@ const item = z.object({
   label: text,
   value: z.string(),
   required: z.boolean(),
-  point: z.number().int().nonnegative(),
+  // 연결한 요구사항 키(R1 형식). 관련 요구사항이 없으면 빈 문자열.
+  point: z.string().regex(/^(R[1-9]\d*)?$/),
 });
 export const design = z
   .object({

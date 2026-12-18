@@ -42,8 +42,8 @@ function draw(){
 }
 addEventListener('message',e=>{
  if(e.source!==parent)return
- if(Number.isInteger(e.data?.point)){
- const el=document.querySelector('[data-point="'+e.data.point+'"]')
+ if(typeof e.data?.point==='string'){
+ const el=document.querySelector('[data-point="'+CSS.escape(e.data.point)+'"]')
  if(el){const section=el.closest('[data-screen]');document.querySelectorAll('[data-screen]').forEach(s=>s.hidden=s!==section);el.scrollIntoView({block:'center'});el.animate([{outline:'3px solid #a95735'},{outline:'0 solid transparent'}],1700);draw()}
  return
  }

@@ -1,5 +1,6 @@
 import { notesOf, version, type Comment, type Meeting, type Version } from './meeting';
 import { prototypeHtml } from './prototype';
+import { openChecks } from './requirements';
 
 export function scope(c: Comment) {
   if (!c.position) return 'screen';
@@ -42,6 +43,7 @@ export function reviewRequest(
       text: c.text,
       replies: c.replies,
     })),
+    checklist: openChecks(m),
     request,
     settings: { kind, live: kind === 'refund' && live },
   };
