@@ -190,3 +190,26 @@ test('마지막 요구사항을 지우고 추가해도 지운 키를 다시 쓰�
   ]);
   expect(second.checklist).toEqual([]);
 });
+
+test('반영됨으로 표시한 요구사항은 수정 요청 창과 AI 요청에 넣지 않는다', async ({ page }) => {
+  const { click, request, row } = await startRefundMeeting(page);
+  await row('R1').getByRole('button', { name: '반영됨' }).click();
+  await expect(row('R1').getByRole('button', { name: '반영됨' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await row('R2').getByRole('button', { name: '빠짐' }).click();
+  await expect(row('R2').getByRole('button', { name: '빠짐' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await click('수정사항 반영');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: /수정 요청에 포함/ })).toHaveCount(1);
+  await expect(dialog.getByRole('checkbox', { name: 'R2 수정 요청에 포함' })).toBeChecked();
+  await click('AI로 수정사항 반영');
+  await expect(page.getByLabel('시연 버전')).toContainText('v2');
+  expect(JSON.parse(await request(1)).input.checklist).toEqual([
+    { id: 'R2', text: '승인 창 합계 표시', state: '빠짐' },
+  ]);
+});
