@@ -20,7 +20,7 @@ export function WorkshopLayout({
           <Layers size={23} />
           Prototype Studio
         </div>
-        <span>로컬 시연 · AI 미연결</span>
+        <span>로컬 시연 · Codex 선택 사용</span>
       </nav>
       <main className={wide ? 'wide' : ''}>
         {back && (

@@ -192,7 +192,9 @@ function Detail({ m, save, show }: Actions) {
               : m.revision > 1
                 ? '수정본'
                 : !['refund', 'signup'].includes(m.id)
-                  ? '원문 기반 초안'
+                  ? m.ai
+                    ? 'Codex 정리본'
+                    : '원문 기반 초안'
                   : '예시 회의'}
           </p>
           <h1>{m.title}</h1>
@@ -278,8 +280,9 @@ function Detail({ m, save, show }: Actions) {
       )}
       {m.points.length > 0 && !['refund', 'signup'].includes(m.id) && m.revision === 1 && (
         <p className="notice noprint">
-          AI 미연결 · 첫 두 줄을 요약으로, 최대 8줄을 요구사항 후보로 옮겼습니다. 원문과 비교한 뒤
-          수정하세요.
+          {m.ai
+            ? 'Codex가 정리한 초안입니다. 원문과 비교해 담당자와 요구사항을 확인하고 내용 수정에서 보완하세요.'
+            : '첫 두 줄과 최대 8줄의 요구사항 후보를 옮겼습니다. 원문과 비교한 뒤 수정하세요.'}
         </p>
       )}
       <div className="reading">

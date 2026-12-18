@@ -1,3 +1,4 @@
+import type { Design } from './ai-schema';
 export type Source = { name: string; body: string; link?: string };
 export type Point = { id: string; text: string };
 export type Notes = {
@@ -28,6 +29,7 @@ export type SelectionContext = {
   };
 };
 export type Version = {
+  design?: Design;
   createdAt?: string;
   summary?: string;
   feedbackIds?: string[];
@@ -38,7 +40,14 @@ export type Version = {
   live: boolean;
   revision: number;
 };
-export type PinPosition = { anchor: string; x: number; y: number; w: number; h: number };
+export type PinPosition = {
+  screen?: string;
+  anchor: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
 export type Comment = {
   position?: PinPosition;
   context?: SelectionContext;
@@ -50,6 +59,7 @@ export type Comment = {
   replies: string[];
 };
 export type Meeting = Notes & {
+  ai?: boolean;
   id: string;
   sources: Source[];
   revision: number;

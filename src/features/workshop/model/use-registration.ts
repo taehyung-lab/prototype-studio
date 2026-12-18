@@ -1,3 +1,4 @@
+import { summarize } from './ai';
 import { readDocument } from './read-document';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
@@ -30,6 +31,8 @@ function draft(): { values: Fields; files: Source[] } {
       };
 }
 export function useRegistration(created: (id: string) => Promise<void>) {
+  const [ai, setAI] = useState(false);
+  const [summarizing, setSummarizing] = useState(false);
   const storeMeeting = useStoreMeeting();
   const saved = useRef(false);
   const [initial] = useState(draft);
@@ -58,8 +61,24 @@ export function useRegistration(created: (id: string) => Promise<void>) {
           [],
           reading ? '파일을 읽고 있습니다.' : '회의 내용, 문서 또는 링크 중 하나를 추가하세요.'
         );
+      let meeting = makeMeeting(data.title, data.date, sources);
+      if (ai) {
+        if (!sources.some((s) => s.body.trim()))
+          throw new FormRejection([], 'AI 정리에는 회의 내용 또는 문서 본문이 필요합니다.');
+        setSummarizing(true);
+        try {
+          meeting = await summarize(meeting, data.title);
+        } catch {
+          throw new FormRejection(
+            [],
+            'AI 정리에 실패했습니다. Codex 로그인과 자료 크기를 확인하고 다시 시도하거나 AI 선택을 해제해 원문을 등록하세요.'
+          );
+        } finally {
+          setSummarizing(false);
+        }
+      }
       try {
-        return await storeMeeting(makeMeeting(data.title, data.date, sources));
+        return await storeMeeting(meeting);
       } catch {
         throw new FormRejection([], '저장하지 못했습니다. 브라우저 저장 공간을 확인하세요.');
       }
@@ -110,5 +129,5 @@ export function useRegistration(created: (id: string) => Promise<void>) {
       setReading(false);
     }
   }
-  return { editor, files, changeFiles, warning, reading, attach };
+  return { ai, setAI, summarizing, editor, files, changeFiles, warning, reading, attach };
 }

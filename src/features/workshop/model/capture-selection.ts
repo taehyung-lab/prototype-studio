@@ -2,8 +2,10 @@
 export const captureSelection = `
 function describeElement(el){
  const css=getComputedStyle(el)
+ const copy=el.cloneNode(true)
+ if(copy.dataset.mask)copy.textContent=copy.dataset.mask
  const keys=['display','position','font-size','color','background-color','margin','padding','gap','width','height']
- return {id:el.id,tag:el.localName,label:el.getAttribute('aria-label')||el.closest('[data-area]')?.dataset.area||el.textContent.trim().slice(0,80),html:el.outerHTML,style:Object.fromEntries(keys.map(k=>[k,css.getPropertyValue(k)]))}
+ return {id:el.id,tag:el.localName,label:el.getAttribute('aria-label')||el.closest('[data-area]')?.dataset.area||el.textContent.trim().slice(0,80),html:copy.outerHTML,style:Object.fromEntries(keys.map(k=>[k,css.getPropertyValue(k)]))}
 }
 async function captureSelection(pos,hit){
  const rect=coordinates(pos)
@@ -22,6 +24,7 @@ async function captureSelection(pos,hit){
  if(width*height>4000000) return context
  const copy=document.body.cloneNode(true)
  copy.removeAttribute('data-pick')
+ copy.querySelectorAll('[data-mask]').forEach(el=>el.textContent=el.dataset.mask)
  copy.querySelectorAll('script,.pin,.region,dialog').forEach(el=>el.remove())
  copy.querySelectorAll('.focus').forEach(el=>el.classList.remove('focus'))
  copy.querySelectorAll('input').forEach(el=>{
