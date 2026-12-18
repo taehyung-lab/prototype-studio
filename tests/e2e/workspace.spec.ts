@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { test, expect, type Page } from '@playwright/test';
 test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 정리에 사용한다', async ({ page }) => {
   await page.addInitScript(() => {
     const original = window.fetch;
@@ -10,15 +11,13 @@ test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 �
     };
   });
   await page.goto('/meetings/new');
-  await page
-    .locator('[type=file]')
-    .setInputFiles({
-      name: 'test.html',
-      mimeType: 'text/html',
-      buffer: Buffer.from(
-        '<style>secret-style</style><h1>신청 순서</h1><script>alert("bad")</script><p>신청서 확인</p>'
-      ),
-    });
+  await page.locator('[type=file]').setInputFiles({
+    name: 'test.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(
+      '<style>secret-style</style><h1>신청 순서</h1><script>alert("bad")</script><p>신청서 확인</p>'
+    ),
+  });
   await expect(page.getByText('test.html', { exact: true })).toBeVisible();
   await page
     .getByLabel(/Notion/)
@@ -71,4 +70,51 @@ test('외부 사이트의 저장 및 노션 조회 거부', async ({ request }) 
     });
     expect(res.status()).toBe(403);
   }
+});
+
+async function openDetailsPreview(page: Page) {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) =>
+      url === '/__studio/ai'
+        ? Response.json({
+            summary: '신청 상세',
+            html: '<section data-screen="start"><input type="email" id="email"><div data-point="1" id="group">신청자 <output data-bind="email"></output></div><button data-set="mode=edit">상세 보기</button><div data-show="mode=edit"><input id="name" required></div><button data-go="end">저장</button></section><section data-screen="end"><p>저장 완료</p></section>',
+            css: '#group{padding:20px}',
+          })
+        : original(url, init);
+  });
+  await page.goto('/meetings/refund/studio');
+  await page.getByText('수정사항 반영').click();
+  await page.getByRole('checkbox', { name: /자유 레이아웃/ }).check();
+  await page.getByText('AI로 시연 생성').click();
+  return page.frameLocator('iframe');
+}
+test('상위 영역에 의견을 남겨도 하위 출력값이 요청에 포함되지 않는다', async ({ page }) => {
+  const f = await openDetailsPreview(page);
+  await f.locator('#email').fill('private@example.test');
+  await expect(f.locator('output')).toHaveText('private@example.test');
+  await page.getByText('의견 남기기').click();
+  await f.locator('#group').click({ position: { x: 5, y: 5 } });
+  await page.getByLabel('의견 입력').fill('여백 넓히기');
+  await page.getByText('의견 등록').click();
+  await expect(page.locator('.thread').getByText('여백 넓히기')).toBeVisible();
+  await page.getByText('수정사항 반영').click();
+  const saved = page.waitForEvent('download');
+  await page.getByText('AI 요청 다운로드').click();
+  const body = await readFile(await (await saved).path(), 'utf8');
+  const feedback = JSON.parse(body).feedback[0];
+  expect(feedback.elements[0].id).toBe('group');
+  expect(feedback.capture.png).toMatch(/^data:image\/png;base64,/);
+  expect(body.includes('private@example.test')).toBe(false);
+});
+test('숨겨진 필수 항목은 상세 보기를 막지 않고 열린 뒤 저장 시 검사한다', async ({ page }) => {
+  const f = await openDetailsPreview(page);
+  await f.getByText('상세 보기').click();
+  await expect(f.locator('#name')).toBeVisible();
+  await f.getByText('저장', { exact: true }).click();
+  await expect(f.locator('#name')).toBeVisible();
+  await f.locator('#name').fill('가상 신청인');
+  await f.getByText('저장', { exact: true }).click();
+  await expect(f.getByText('저장 완료')).toBeVisible();
 });

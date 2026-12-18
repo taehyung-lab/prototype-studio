@@ -681,6 +681,8 @@
     padding: 22px;
   }
   .ws .requirement strong {
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 13px;
     font-weight: 650;
   }

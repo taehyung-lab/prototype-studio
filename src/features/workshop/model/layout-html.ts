@@ -66,7 +66,7 @@ export function layoutHtml(layout: Layout, interactive: boolean) {
   }
   if (reachable.size !== screens.size) reject();
   nodes.forEach((el, i) => {
-    if (!el.matches('input,textarea,button,select,output,[data-point],[id]')) return;
+    if (!el.matches('input,textarea,button,select,output,[data-bind],[data-point],[id]')) return;
     if (!el.id) {
       let id = 'element-' + i;
       while (ids.has(id)) id += 'x';
@@ -100,7 +100,11 @@ main.onclick=e=>{
  const b=e.target.closest('button')
  if(!b)return
  const section=b.closest('[data-screen]')
- for(const control of section.querySelectorAll('input,textarea,select'))if(control.required&&!control.reportValidity())return
+ if(b.dataset.go){
+  for(const control of section.querySelectorAll('input,textarea,select')){
+   if(control.willValidate&&control.getClientRects().length&&!control.closest('[hidden]')&&!control.reportValidity())return
+  }
+ }
  const condition=document.getElementById(b.dataset.if||'')
  const target=condition&&!condition.checked?b.dataset.else:b.dataset.go
  if(b.dataset.set)states.set(...b.dataset.set.split('='))
