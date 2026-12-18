@@ -215,6 +215,7 @@ export function Studio({ m, save, show }: Actions) {
                 className={'requirement ' + (name === area ? 'highlight' : '')}
                 onClick={() => {
                   target(name);
+                  if (v.layout) frame.current?.contentWindow?.postMessage({ point: i + 1 }, '*');
                   selectThread('');
                   picking(false);
                 }}

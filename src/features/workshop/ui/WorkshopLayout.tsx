@@ -1,6 +1,6 @@
 import { Button } from '@/shared/ui/button';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Layers } from 'lucide-react';
+import { ArrowLeft, AudioLines, FolderClosed } from 'lucide-react';
 import './workshop.css';
 export function WorkshopLayout({
   back,
@@ -17,10 +17,13 @@ export function WorkshopLayout({
     <div className="ws">
       <nav>
         <div className="brand">
-          <Layers size={23} />
+          <AudioLines size={29} strokeWidth={2.3} />
           Prototype Studio
         </div>
-        <span>로컬 시연 · Codex 선택 사용</span>
+        <span className="room">
+          <FolderClosed size={15} />
+          회의 작업실
+        </span>
       </nav>
       <main className={wide ? 'wide' : ''}>
         {back && (

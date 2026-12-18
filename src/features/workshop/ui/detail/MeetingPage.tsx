@@ -9,7 +9,18 @@ import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { GenerateDialog } from '../GenerateDialog';
 import { Studio } from '../studio/Studio';
-import { Download, Pencil, Play, Plus, X } from 'lucide-react';
+import {
+  Download,
+  Pencil,
+  Play,
+  Plus,
+  X,
+  AudioLines,
+  ListChecks,
+  Users,
+  CircleHelp,
+  Paperclip,
+} from 'lucide-react';
 
 export type Actions = { m: Meeting; save: (next: Meeting) => Promise<boolean>; show: () => void };
 export function MeetingPage({
@@ -35,7 +46,12 @@ export function MeetingPage({
       {error && <p role="alert">{error}</p>}
       <RecordView
         state={state}
-        missing={<p>회의를 찾을 수 없습니다. 같은 브라우저에서 열어 주세요.</p>}
+        missing={
+          <p>
+            회의를 찾을 수 없습니다. 원래 브라우저의 회의 목록에서 기존 회의를 가져왔는지 확인해
+            주세요.
+          </p>
+        }
       >
         {(m) =>
           !m ? (
@@ -288,11 +304,17 @@ function Detail({ m, save, show }: Actions) {
       <div className="reading">
         <div>
           <section>
-            <h2>핵심 요약</h2>
+            <h2>
+              <AudioLines size={18} />
+              핵심 요약
+            </h2>
             <div className="lead">{m.summary || '내용 필요'}</div>
           </section>
           <section>
-            <h2>요구사항</h2>
+            <h2>
+              <ListChecks size={18} />
+              요구사항
+            </h2>
             {!m.points.length && <p>등록된 요구사항이 없습니다.</p>}
             {m.points.map((p, i) => (
               <div className="requirement" id={'point-' + p.id} key={p.id}>
@@ -302,16 +324,25 @@ function Detail({ m, save, show }: Actions) {
             ))}
           </section>
           <section>
-            <h2>팀별 업무 및 담당자</h2>
+            <h2>
+              <Users size={18} />
+              팀별 업무 및 담당자
+            </h2>
             <div>{m.tasks || '미정'}</div>
           </section>
           <section>
-            <h2>확인할 사항</h2>
+            <h2>
+              <CircleHelp size={18} />
+              확인할 사항
+            </h2>
             <div>{m.questions || '없음'}</div>
           </section>
         </div>
         <aside className="noprint">
-          <h2>원본 및 참고 자료</h2>
+          <h2>
+            <Paperclip size={18} />
+            원본 및 참고 자료
+          </h2>
           {m.sources.map((s, i) =>
             s.link ? (
               <div className="source" key={i}>

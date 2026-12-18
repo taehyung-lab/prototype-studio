@@ -1,3 +1,4 @@
+import { Checkbox } from '@/shared/ui/checkbox';
 import { useGeneration } from '../model/use-generation';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
@@ -30,6 +31,7 @@ export function GenerateDialog({
     if (previous && previous.revision === m.revision) return previous.live;
     return hint.test(m.points.map((p) => p.text).join(' '));
   });
+  const [free, setFree] = useState(!!previous?.layout);
   const [extra, setExtra] = useState(request);
   const unclear =
     needsTarget(extra) ||
@@ -93,6 +95,15 @@ export function GenerateDialog({
           </details>
         )}
         <fieldset disabled={busy} className="stack">
+          <label className="tools">
+            <Checkbox checked={free} onCheckedChange={(v) => setFree(v === true)} />
+            자유 레이아웃으로 생성
+          </label>
+          <p>
+            {free
+              ? '표와 상세 화면, 입력값과 선택에 따른 분기를 요청할 수 있어요.'
+              : '입력 폼과 단계별 화면을 구성합니다.'}
+          </p>
           <label>
             추가 요청 (선택)
             <Textarea value={extra} onChange={(e) => setExtra(e.target.value)} />
@@ -174,7 +185,7 @@ export function GenerateDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             취소
           </Button>
-          <Button disabled={busy || unclear} onClick={() => void submit(true)}>
+          <Button disabled={busy || unclear} onClick={() => void submit(true, free)}>
             {busy ? '생성 중…' : 'AI로 시연 생성'}
           </Button>
         </div>
