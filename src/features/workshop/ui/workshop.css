@@ -460,3 +460,30 @@
 .ws .stage .line h2 {
   margin: 0;
 }
+.ws .history {
+  padding-bottom: 16px;
+  border-bottom: var(--rule);
+  margin-bottom: 18px;
+}
+.ws .history time {
+  display: block;
+  font-size: 13px;
+  color: #535359;
+}
+.ws .history details {
+  border: 0;
+  padding: 8px 0;
+}
+.ws .include {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.ws img {
+  max-width: 100%;
+  height: auto;
+  border: var(--rule);
+}
+.ws .dialog p,
+.ws.dialog p {
+  overflow-wrap: anywhere;
+}

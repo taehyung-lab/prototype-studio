@@ -3,7 +3,16 @@ import { Textarea } from '@/shared/ui/textarea';
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog';
 import { Button } from '@/shared/ui/button';
-import { template, version, type Version } from '../model/meeting';
+import {
+  reviewRequest,
+  selectedFeedback,
+  createRevision,
+  needsTarget,
+  scope,
+  scopeNames,
+} from '../model/revision';
+import { download } from './download';
+import { template, type Version } from '../model/meeting';
 import type { Actions } from './detail/MeetingPage';
 export function GenerateDialog({
   m,
@@ -11,12 +20,27 @@ export function GenerateDialog({
   show,
   close,
   request = '',
-}: Actions & { close: () => void; request?: string }) {
-  const [kind, choose] = useState<Version['kind']>(template(m));
-  const [live, setLive] = useState(
-    /즉시|실시간|선택할 때|옆|전부터/.test([...m.points.map((p) => p.text), request].join(' '))
-  );
+  feedbackIds = [],
+}: Actions & { close: () => void; request?: string; feedbackIds?: string[] }) {
+  const previous = m.versions.at(-1);
+  const feedback = selectedFeedback(m, feedbackIds);
+  const text = feedback
+    .flatMap((c) => [c.text, ...c.replies])
+    .concat(request)
+    .join(' ');
+  const [kind, choose] = useState<Version['kind']>(previous?.kind ?? template(m));
+  const [live, setLive] = useState(() => {
+    const hint = /즉시|실시간|선택할 때|옆|전부터/;
+    if (/승인 창에서만/.test(text)) return false;
+    if (hint.test(text)) return true;
+    if (previous && previous.revision === m.revision) return previous.live;
+    return hint.test(m.points.map((p) => p.text).join(' '));
+  });
   const [extra, setExtra] = useState(request);
+  const unclear =
+    needsTarget(extra) ||
+    (!extra.trim() && feedback.some((c) => !c.position && needsTarget(c.text)));
+  const payload = () => reviewRequest(m, feedbackIds, extra, kind, live);
   const [failed, fail] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -27,7 +51,9 @@ export function GenerateDialog({
       }}
     >
       <DialogContent className="ws dialog">
-        <DialogTitle>시연 만들기</DialogTitle>
+        <DialogTitle>
+          {previous ? 'v' + m.versions.length + '에서 새 시연 만들기' : '시연 만들기'}
+        </DialogTitle>
         <DialogDescription>
           저장한 요구사항으로 예시를 구성합니다. AI 연결 전이라 자유 요청은 기록만 하며, 아래
           설정으로 동작을 조정할 수 있습니다.
@@ -40,6 +66,28 @@ export function GenerateDialog({
             </div>
           ))}
         </div>
+        {previous && (
+          <details>
+            <summary>AI 요청 미리보기 · 선택한 의견 {feedback.length}개</summary>
+            <p>
+              회의 정리, 기존 시연 HTML, 선택한 대화와 위치, 이미지를 파일에 포함합니다. 외부로
+              전송하지 않습니다.
+            </p>
+            {feedback.map((c) => (
+              <div key={c.id} className="source">
+                <b>
+                  {scopeNames[scope(c)]} · {c.target}
+                </b>
+                <div>{c.text}</div>
+                {c.replies.map((r, i) => (
+                  <p key={i}>{r}</p>
+                ))}
+                {c.context?.capture && <img src={c.context.capture.png} alt="의견 영역" />}
+                <p>{c.context?.elements.map((e) => e.id).join(', ')}</p>
+              </div>
+            ))}
+          </details>
+        )}
         <label>
           시연 유형
           <Select
@@ -85,16 +133,34 @@ export function GenerateDialog({
             </Select>
           </label>
         )}
+        {unclear && (
+          <p role="alert">
+            어떤 부분을 바꿀까요? 추가 요청에 제목, 버튼 등 대상과 원하는 동작을 적어 주세요.
+          </p>
+        )}
+        <Button
+          variant="outline"
+          disabled={unclear}
+          onClick={() =>
+            download(
+              m.title + '-request.json',
+              JSON.stringify(payload(), null, 2),
+              'application/json'
+            )
+          }
+        >
+          AI 요청 다운로드
+        </Button>
         {failed && <p role="alert">저장에 실패했습니다. 이전 버전은 유지됩니다.</p>}
         <div className="tools end">
           <Button variant="outline" onClick={close} disabled={busy}>
             취소
           </Button>
           <Button
-            disabled={busy}
+            disabled={busy || unclear}
             onClick={async () => {
               setBusy(true);
-              const v = version(m, extra, kind, live);
+              const v = createRevision(m, feedbackIds, extra, kind, live);
               if (await save({ ...m, versions: [...m.versions, v] })) {
                 close();
                 show();

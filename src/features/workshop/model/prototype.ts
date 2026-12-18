@@ -18,9 +18,13 @@ export function prototypeHtml(v: Version, interactive = false) {
     ? [30000, 50000, 12000]
         .map(
           (amount, i) =>
-            '<label data-area="신청 ' +
+            '<label id="refund-row-' +
             (i + 1) +
-            '"><input type="checkbox" aria-label="신청 ' +
+            '" data-area="신청 ' +
+            (i + 1) +
+            '"><input id="refund-select-' +
+            (i + 1) +
+            '" type="checkbox" aria-label="신청 ' +
             (i + 1) +
             '" value="' +
             amount +
@@ -28,29 +32,35 @@ export function prototypeHtml(v: Version, interactive = false) {
             (i < 2 ? 'checked' : '') +
             '>신청 ' +
             (i + 1) +
-            '<b>' +
+            '<b id="refund-amount-' +
+            (i + 1) +
+            '">' +
             amount.toLocaleString('ko-KR') +
             '원</b></label>'
         )
         .join('')
     : signup
-      ? '<label data-area="이메일">이메일<input required type="email" placeholder="name@example.com"></label><label data-area="약관"><input type="checkbox" required>이용 약관에 동의합니다.</label>'
+      ? '<label id="signup-email" data-area="이메일">이메일<input id="signup-address" required type="email" placeholder="name@example.com"></label><label id="signup-policy" data-area="약관"><input id="signup-agree" type="checkbox" required>이용 약관에 동의합니다.</label>'
       : points
           .map(
             (p, i) =>
-              '<label data-area="요구사항 ' +
+              '<label id="requirement-' +
+              escapeText(p.id) +
+              '" data-area="요구사항 ' +
               (i + 1) +
-              '"><input type="checkbox">' +
+              '"><input id="check-' +
+              escapeText(p.id) +
+              '" type="checkbox">' +
               escapeText(p.text) +
               '</label>'
           )
           .join('');
   const action = refund ? '일괄 승인' : signup ? '가입하기' : '점검 결과';
   const bridge = interactive ? annotationBridge : '';
-  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><title>${escapeText(v.notes.title)}</title>
- <style>${style}</style><main><small>시연용 예시 · 실제 처리 없음</small><h1>${escapeText(v.notes.title)}</h1>
- <form>${items}<div class="bar" data-area="결과"><output></output><button type="button" data-area="${action}">${action}</button></div></form>
- <dialog><h2>${action}</h2><p></p><button type="button">닫기</button></dialog></main>
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; ${interactive ? 'img-src data:;' : ''} form-action 'none'; base-uri 'none'"><title>${escapeText(v.notes.title)}</title>
+ <style>${style}</style><main><small id="demo-notice">시연용 예시 · 실제 처리 없음</small><h1 id="screen-title">${escapeText(v.notes.title)}</h1>
+ <form>${items}<div id="action-bar" class="bar" data-area="결과"><output id="selection-summary"></output><button id="${refund ? 'refund-approve-button' : signup ? 'signup-submit' : 'check-result'}" type="button" data-area="${action}">${action}</button></div></form>
+ <dialog id="confirmation"><h2 id="confirmation-title">${action}</h2><p id="confirmation-text"></p><button id="confirmation-close" type="button">닫기</button></dialog></main>
  <script>
  const form=document.querySelector('form'),out=document.querySelector('output'),modal=document.querySelector('dialog')
  function render(){
@@ -58,7 +68,7 @@ export function prototypeHtml(v: Version, interactive = false) {
  const total=rows.reduce((sum,row)=>sum+Number(row.value),0).toLocaleString('ko-KR')+'원'
  const count=rows.length+'건 선택'
  out.textContent=${signup ? "''" : 'count'}
- if(${refund && v.live}){const b=document.createElement('strong');b.textContent=total;out.append(b)}
+ if(${refund && v.live}){const b=document.createElement('strong');b.id="refund-total";b.textContent=total;out.append(b)}
  form.querySelector('button').disabled=!${signup}&&!rows.length
  modal.querySelector('p').textContent=${refund ? "count+' · '+total" : signup ? "'가입 절차를 확인했습니다.'" : "rows.length+' / '+form.querySelectorAll('input').length+'건 확인'"}
  }
