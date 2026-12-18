@@ -109,6 +109,12 @@ async function startRefundMeeting(page: Page) {
 test('요구사항 순서가 바뀌어도 확인표 연결과 버전별 확인 상태가 유지된다', async ({ page }) => {
   const { click, request, row, mark, stateOf } = await startRefundMeeting(page);
   await expect(row('R1')).toContainText('화면 2곳');
+  // 기본 화면 시연에서도 요구사항을 누르면 그 위치를 표시하고, 원래 화면으로 돌아오면 지운다.
+  await row('R2').locator('.check-title').click();
+  await expect(page.getByRole('status', { name: '보는 중인 요구사항' })).toContainText('R2');
+  await expect(page.frameLocator('iframe').locator('.viewing')).toHaveCount(1);
+  await page.getByRole('button', { name: '원래 화면으로' }).click();
+  await expect(page.frameLocator('iframe').locator('.viewing')).toHaveCount(0);
   await row('R1').getByRole('button', { name: 'R1 자세히' }).click();
   await expect(row('R1').getByRole('button', { name: '일괄 승인', exact: true })).toBeVisible();
   await row('R2').getByRole('button', { name: 'R2 자세히' }).click();

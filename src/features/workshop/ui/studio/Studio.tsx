@@ -11,7 +11,7 @@ import { Button } from '@/shared/ui/button';
 import { download } from '../download';
 import { prototypeHtml } from '../../model/prototype';
 import { Checklist } from './Checklist';
-import { inDemo } from '../../model/requirements';
+import { inDemo, requirementLinks } from '../../model/requirements';
 import { GenerateDialog } from '../GenerateDialog';
 import type { Actions } from '../detail/MeetingPage';
 export function Studio({ m, save, show }: Actions) {
@@ -47,6 +47,21 @@ export function Studio({ m, save, show }: Actions) {
     .filter((c) => c.position)
     .map((c) => ({ id: c.id, number: comments.indexOf(c) + 1, position: c.position }));
   const input = useRef<HTMLTextAreaElement>(null);
+  // 확인표에서 누른 요구사항을 시연에서 보는 중인지. 의견을 남길 위치(area)와는 따로 둔다.
+  const links = requirementLinks(v);
+  const [viewing, setViewing] = useState<{ key: string; index: number }>();
+  const viewed = viewing && v.notes.points.find((p) => p.id === viewing.key);
+  const places = (viewing && links.get(viewing.key)) ?? [];
+  function view(key: string, index: number) {
+    setViewing({ key, index });
+    const place = links.get(key)?.[index] ?? '';
+    frame.current?.contentWindow?.postMessage({ view: place }, '*');
+  }
+  /** 보기를 끝내고 처음 누르기 전 화면으로 돌아간다. */
+  function back() {
+    setViewing(undefined);
+    frame.current?.contentWindow?.postMessage({ view: null }, '*');
+  }
   const reveal = useRef('');
   function focus(name: string, choose = false) {
     target(name);
@@ -77,6 +92,10 @@ export function Studio({ m, save, show }: Actions) {
     sync();
     function receive(e: MessageEvent) {
       if (e.source !== frame.current?.contentWindow || !e.data) return;
+      if (e.data.escape) {
+        if (viewing) back();
+        return;
+      }
       if (e.data.cancel) {
         focus('화면 전체');
         return;
@@ -97,7 +116,10 @@ export function Studio({ m, save, show }: Actions) {
       }
     }
     function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape' && (pick || position)) focus('화면 전체');
+      if (e.key !== 'Escape') return;
+      if (pick || position) focus('화면 전체');
+      // 열린 창이 있으면 Esc는 그 창만 닫는다.
+      else if (viewing && !document.querySelector('[role="dialog"]')) back();
     }
     window.addEventListener('keydown', escape);
     window.addEventListener('message', receive);
@@ -184,12 +206,37 @@ export function Studio({ m, save, show }: Actions) {
       )}
       <div className="stage">
         <div className="canvas">
+          {viewing && viewed && (
+            <div className="viewing-bar" role="status" aria-label="보는 중인 요구사항">
+              <span className="grow">
+                <b>{viewing.key}</b> {viewed.text} · 보는 중
+                {places.length === 0 && ' · 연결된 화면 없음'}
+                {places.length > 1 && ' · 위치 ' + (viewing.index + 1) + '/' + places.length}
+              </span>
+              {places.length > 1 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => view(viewing.key, (viewing.index + 1) % places.length)}
+                >
+                  다음 위치
+                </Button>
+              )}
+              <Button size="sm" onClick={back}>
+                원래 화면으로
+              </Button>
+            </div>
+          )}
           <iframe
             sandbox="allow-scripts"
             title="시연 화면"
             key={n}
             ref={frame}
-            onLoad={sync}
+            onLoad={() => {
+              // 보는 중 표시와 돌아갈 화면은 시연 문서 안에 있다. 시연이 새로 열리면(버전 바뀜·새 버전 생성) 보기도 끝낸다.
+              setViewing(undefined);
+              sync();
+            }}
             srcDoc={prototypeHtml(v, true)}
           />
         </div>
@@ -214,22 +261,9 @@ export function Studio({ m, save, show }: Actions) {
             </Button>
           </div>
           {tab === 'checks' && (
-            <Checklist
-              m={m}
-              v={v}
-              n={n}
-              area={area}
-              save={save}
-              focus={(name, key) => {
-                target(name);
-                if (v.layout && name !== '화면 전체')
-                  frame.current?.contentWindow?.postMessage({ point: key }, '*');
-                selectThread('');
-                picking(false);
-              }}
-            />
+            <Checklist m={m} v={v} n={n} viewing={viewing} view={view} back={back} save={save} />
           )}
-          {tab === 'checks' && area !== '화면 전체' && v.revision === m.revision && (
+          {tab === 'checks' && viewing && v.revision === m.revision && (
             <Button variant="outline" onClick={show}>
               회의에서 요구사항 확인
             </Button>
