@@ -124,7 +124,9 @@ test('시연이 있으면 목록에서 열고 핀을 숨겨 원래 버튼을 누
   await button(p, '수정 저장').click();
   await expect(p.locator('del')).toContainText('승인 창에서');
   await button(p, '변경사항 반영').click();
-  await button(p, '시연 생성').click();
+  await p.getByText('기타 옵션').click();
+  await p.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await button(p, '예시 시연 생성').click();
   await expect(f.locator('output')).toContainText('80,000원');
   await expect(f.getByRole('button', { name: '의견 1' })).toHaveCount(0);
 });

@@ -44,7 +44,9 @@ test('등록 초안과 수정본을 보존하고 내려받은 시연에서도 �
     strFromU8(unzipSync(await readFile(await (await doc).path()))['word/document.xml']!)
   ).toContain('승인 전 확인');
   await click('프로토타입 생성');
-  await click('시연 생성');
+  await page.getByText('기타 옵션').click();
+  await page.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await click('예시 시연 생성');
   const frame = page.frameLocator('iframe');
   await expect(frame.getByText('80,000원', { exact: true })).toBeVisible();
 
@@ -85,7 +87,9 @@ test('검색에서 시연 바로 열기, 위치별 의견과 버전 복원', asy
   await page.getByLabel('의견 입력').fill('합계를 선택 즉시 표시해주세요');
   await click('의견 등록');
   await click('수정사항 반영');
-  await click('시연 생성');
+  await page.getByText('기타 옵션').click();
+  await page.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await click('예시 시연 생성');
   await expect(page.frameLocator('iframe').locator('output')).toContainText('80,000원');
   await page.reload();
   await page.getByLabel('시연 버전').click();
@@ -111,7 +115,9 @@ test('링크와 파일 원문과 사용자 점검표를 분리한다', async ({ 
   await page.getByText('기록.txt', { exact: true }).click();
   await expect(page.locator('.original:visible')).toHaveText('기존 예약은 유지');
   await click('프로토타입 생성');
-  await click('시연 생성');
+  await page.getByText('기타 옵션').click();
+  await page.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await click('예시 시연 생성');
   const frame = page.frameLocator('iframe');
   await frame.getByText('기존 예약은 유지').click();
   await frame.getByRole('button', { name: '점검 결과' }).click();
@@ -127,7 +133,9 @@ test('모바일 목록에서 가입 시연을 만들고 이메일과 약관을 �
   await expect(page.getByRole('button', { name: '프로토타입 생성' })).toHaveCount(0);
   await page.getByText('회원 가입 개선', { exact: true }).click();
   await page.getByRole('button', { name: '프로토타입 생성' }).click();
-  await page.getByRole('button', { name: '시연 생성', exact: true }).click();
+  await page.getByText('기타 옵션').click();
+  await page.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await page.getByRole('button', { name: '예시 시연 생성', exact: true }).click();
   const frame = page.frameLocator('iframe');
   await frame.getByRole('button', { name: '가입하기' }).click();
   await expect(frame.getByRole('dialog')).not.toBeVisible();

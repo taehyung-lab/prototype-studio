@@ -30,7 +30,7 @@ async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
 }
 
 export async function summarize(m: Meeting, title: string) {
-  const sources = m.sources.filter((s) => s.body.trim() && !s.link);
+  const sources = m.sources.filter((s) => s.body.trim()).map(({ name, body }) => ({ name, body }));
   if (!sources.length) throw Error('본문 필요');
   const result = minutes.parse(await run('minutes', { title, date: m.date, sources }));
   return {
