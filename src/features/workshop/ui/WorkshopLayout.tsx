@@ -1,6 +1,7 @@
+import { Link } from '@tanstack/react-router';
 import { Button } from '@/shared/ui/button';
 import type { ReactNode } from 'react';
-import { ArrowLeft, AudioLines, FolderClosed } from 'lucide-react';
+import { ArrowLeft, AudioLines, House } from 'lucide-react';
 import './workshop.css';
 export function WorkshopLayout({
   back,
@@ -16,14 +17,13 @@ export function WorkshopLayout({
   return (
     <div className="ws">
       <nav>
-        <div className="brand">
+        <Link className="brand" to="/meetings" aria-label="Prototype Studio 홈">
           <AudioLines size={29} strokeWidth={2.3} />
           Prototype Studio
-        </div>
-        <span className="room">
-          <FolderClosed size={15} />
-          회의 작업실
-        </span>
+        </Link>
+        <Link className="room" to="/meetings">
+          <House size={15} />홈
+        </Link>
       </nav>
       <main className={wide ? 'wide' : ''}>
         {back && (

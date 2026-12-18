@@ -8,6 +8,7 @@ import { type Meeting, type Notes, notesOf, point } from '../../model/meeting';
 import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { GenerateDialog } from '../GenerateDialog';
+import { MeetingSources } from './MeetingSources';
 import { Studio } from '../studio/Studio';
 import {
   Download,
@@ -19,7 +20,6 @@ import {
   ListChecks,
   Users,
   CircleHelp,
-  Paperclip,
 } from 'lucide-react';
 
 export type Actions = { m: Meeting; save: (next: Meeting) => Promise<boolean>; show: () => void };
@@ -294,13 +294,6 @@ function Detail({ m, save, show }: Actions) {
             ))}
         </div>
       )}
-      {m.points.length > 0 && !['refund', 'signup'].includes(m.id) && m.revision === 1 && (
-        <p className="notice noprint">
-          {m.ai
-            ? 'Codex가 정리한 초안입니다. 원문과 비교해 담당자와 요구사항을 확인하고 내용 수정에서 보완하세요.'
-            : '첫 두 줄과 최대 8줄의 요구사항 후보를 옮겼습니다. 원문과 비교한 뒤 수정하세요.'}
-        </p>
-      )}
       <div className="reading">
         <div>
           <section>
@@ -338,28 +331,7 @@ function Detail({ m, save, show }: Actions) {
             <div>{m.questions || '없음'}</div>
           </section>
         </div>
-        <aside className="noprint">
-          <h2>
-            <Paperclip size={18} />
-            원본 및 참고 자료
-          </h2>
-          {m.sources.map((s, i) =>
-            s.link ? (
-              <div className="source" key={i}>
-                <a href={s.link} title={s.link} target="_blank" rel="noreferrer">
-                  {s.name}
-                  {new URL(s.link).pathname}
-                </a>
-                <p>링크만 저장됨</p>
-              </div>
-            ) : (
-              <details key={i}>
-                <summary>{s.name}</summary>
-                <div className="original">{s.body}</div>
-              </details>
-            )
-          )}
-        </aside>
+        <MeetingSources sources={m.sources} ai={m.ai} />
       </div>
       {generate && (
         <GenerateDialog m={m} save={save} show={show} close={() => setGenerate(false)} />

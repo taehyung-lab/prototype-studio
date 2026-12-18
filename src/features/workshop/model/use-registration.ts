@@ -7,12 +7,17 @@ import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
 import { makeMeeting, type Source } from './meeting';
 import { useStoreMeeting } from './use-workshop';
 
+async function fingerprint(body: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
 const schema = z.object({
   title: z.string().max(160),
   date: z.iso.date('날짜를 YYYY-MM-DD로 입력하세요.'),
   notes: z.string().max(100000),
   reference: z.string().max(100000),
   links: z.string(),
+  notion: z.object({ url: z.string(), digest: z.string() }).optional(),
 });
 export type Fields = z.infer<typeof schema>;
 const key = 'studio:registration';
@@ -47,7 +52,9 @@ export function useRegistration(created: (id: string) => Promise<void>) {
     save: async (data: Fields) => {
       const sources: Source[] = [];
       if (data.notes.trim()) sources.push({ name: '회의 내용', body: data.notes });
-      if (data.reference.trim()) sources.push({ name: '참고 문서 본문', body: data.reference });
+      const notion = data.notion;
+      const reference: Source = { name: '참고 문서 본문', body: data.reference };
+      if (data.reference.trim()) sources.push(reference);
       sources.push(...files);
       for (const link of data.links
         .split('\n')
@@ -55,6 +62,14 @@ export function useRegistration(created: (id: string) => Promise<void>) {
         .filter(Boolean)) {
         if (!z.url({ protocol: /^https?$/ }).safeParse(link).success)
           throw new FormRejection([], 'http 또는 https 주소를 한 줄에 하나씩 입력하세요.');
+        if (notion?.url === link && data.reference.trim()) {
+          reference.name =
+            notion.digest === (await fingerprint(data.reference))
+              ? 'Notion 본문'
+              : 'Notion 본문 · 편집본';
+          reference.link = link;
+          continue;
+        }
         sources.push({ name: new URL(link).hostname, link, body: '' });
       }
       if (reading || !sources.length)
@@ -150,8 +165,10 @@ export function useRegistration(created: (id: string) => Promise<void>) {
     setImporting(true);
     try {
       const { body } = await importNotion(url);
+      const digest = await fingerprint(body);
       const before = store.state.values.reference;
       if (!body || before.length + body.length + 2 > 100000) throw Error();
+      editor.form.setFieldValue('notion', { url, digest });
       editor.form.setFieldValue('reference', [before, body].filter(Boolean).join('\n\n'));
       mark('노션에서 본문을 가져왔습니다. AI 정리 전에 아래 내용을 검토하세요.');
     } catch {

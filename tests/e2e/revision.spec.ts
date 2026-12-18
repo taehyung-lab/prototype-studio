@@ -7,6 +7,7 @@ async function comment(p: Page, text: string) {
   await expect(p.locator('.thread').getByText(text, { exact: true })).toBeVisible();
 }
 async function packet(p: Page) {
+  await p.getByText('기타 옵션').click();
   const saved = p.waitForEvent('download');
   await click(p, 'AI 요청 다운로드');
   return JSON.parse(await readFile(await (await saved).path(), 'utf8'));
@@ -36,7 +37,8 @@ test('위치·답글을 선택한 경우에만 요청과 버전 근거로 보존
   expect(feedback.elements.map((el: { id: string }) => el.id)).toContain('refund-approve-button');
   expect(feedback.capture.png).toMatch(/^data:image\/png;base64,/);
   expect(feedback.position.anchor).toBe('일괄 승인');
-  await click(p, '시연 생성');
+  await p.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await click(p, '예시 시연 생성');
   await expect(f.locator('output')).toContainText('80,000원');
   await p.reload();
   await expect(p.locator('time')).toBeVisible();
@@ -49,8 +51,12 @@ test('전체 의견은 임의의 위치를 붙이지 않고 모호한 문장을 
   await comment(p, '이거 좀 크게 해주세요');
   await click(p, '수정사항 반영');
   await expect(p.getByRole('dialog')).toContainText('어떤 부분');
-  await expect(p.getByRole('button', { name: '시연 생성', exact: true })).toBeDisabled();
-  await expect(p.getByRole('button', { name: 'AI로 시연 생성', exact: true })).toBeDisabled();
+  await p.getByText('기타 옵션').click();
+  await p.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await expect(p.getByRole('button', { name: '예시 시연 생성', exact: true })).toBeDisabled();
+  await p.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).uncheck();
+  await p.getByText('기타 옵션').click();
+  await expect(p.getByRole('button', { name: 'AI로 수정사항 반영', exact: true })).toBeDisabled();
   await p.getByLabel('추가 요청 (선택)').fill('일괄 승인 버튼의 글자 크기');
   const req = await packet(p);
   expect(req.feedback[0].scope).toBe('screen');
@@ -101,7 +107,8 @@ test('새 의견을 쓰다 다른 대화를 열어도 요청과 기록에서 선
   expect(item.position.anchor).toBe('신청 1');
   expect(item.elements[0].id).toBe('refund-select-1');
   expect(item.capture.png).toBe(png);
-  await click(p, '시연 생성');
+  await p.getByRole('checkbox', { name: 'AI 없이 예시 사용' }).check();
+  await click(p, '예시 시연 생성');
   await expect(p.locator('time')).toBeVisible();
   await p.getByText('버전 기록').click();
   await expect(p.locator('.history .source').filter({ hasText: '체크박스 크기' })).toContainText(

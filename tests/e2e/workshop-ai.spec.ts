@@ -78,6 +78,11 @@ test('AI 정리 → 수정한 요구사항 → 동작하는 시연 → 위치 �
   await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
   await click('회의 등록하기');
   await expect(page.getByText('개발팀 · 민지 · 화면 제작')).toBeVisible();
+  await expect(page.getByText(/Codex가 정리한 초안/)).toHaveCount(0);
+  const sources = page.getByRole('complementary', { name: '원본 및 참고 자료' });
+  await expect(sources.getByText('AI 정리에 사용한 본문 1건')).toBeVisible();
+  await expect(sources.getByText('링크만 저장 · 본문 미포함')).toBeVisible();
+  await expect(sources.locator('summary').getByText('운영팀 공간 예약 제안')).toBeVisible();
   expect(await request(0)).toContain('운영팀 공간 예약 제안');
   expect(await request(0)).not.toContain('example.com');
   await click('내용 수정');
@@ -104,7 +109,14 @@ test('AI 정리 → 수정한 요구사항 → 동작하는 시연 → 위치 �
   await page.getByLabel(/의견 입력/).fill('예약 확정으로 변경');
   await click('의견 등록');
   await click('수정사항 반영');
-  await click('AI로 시연 생성');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('시연 유형')).toBeHidden();
+  await expect(dialog.getByText('AI 요청 다운로드')).toBeHidden();
+  await expect(dialog.getByRole('button', { name: '시연 생성', exact: true })).toHaveCount(0);
+  await dialog.getByLabel('추가 요청 (선택)').fill('예약 버튼을 강조해주세요');
+  await click('AI로 수정사항 반영');
+  await expect(frame.getByText('예약 확정')).toBeVisible();
+  expect(await request(2)).toContain('예약 버튼을 강조해주세요');
   await expect(frame.getByText('예약 확정')).toBeVisible();
   expect(await request(2)).not.toContain('sample@example.test');
   expect(await request(2)).toContain('예약 확정으로 변경');
@@ -131,7 +143,7 @@ test('AI 응답 오류가 나면 기존 시연 유지', async ({ page }) => {
   });
   await page.goto('/meetings/refund/studio');
   await page.getByText('수정사항 반영').click();
-  await page.getByText('AI로 시연 생성').click();
+  await page.getByText('AI로 수정사항 반영').click();
   await expect(page.getByRole('alert')).toContainText('AI');
   await page.reload();
   await expect(page.getByLabel('시연 버전')).toContainText('v1');
@@ -200,7 +212,7 @@ for (const id of ['count', 'total']) {
     }, id);
     await page.goto('/meetings/refund/studio');
     await page.getByText('수정사항 반영').click();
-    await page.getByText('AI로 시연 생성').click();
+    await page.getByText('AI로 수정사항 반영').click();
     await expect(page.getByRole('alert')).toContainText('AI');
     await page.reload();
     await expect(page.getByLabel('시연 버전')).toContainText('v1');

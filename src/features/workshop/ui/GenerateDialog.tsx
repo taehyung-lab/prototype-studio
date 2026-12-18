@@ -31,6 +31,7 @@ export function GenerateDialog({
     if (previous && previous.revision === m.revision) return previous.live;
     return hint.test(m.points.map((p) => p.text).join(' '));
   });
+  const [example, setExample] = useState(false);
   const [free, setFree] = useState(!!previous?.layout);
   const [extra, setExtra] = useState(request);
   const unclear =
@@ -57,136 +58,165 @@ export function GenerateDialog({
       }}
     >
       <DialogContent className="ws dialog">
-        <DialogTitle>
-          {previous ? 'v' + m.versions.length + '에서 새 시연 만들기' : '시연 만들기'}
-        </DialogTitle>
+        <DialogTitle>{previous ? '수정사항 반영' : '시연 만들기'}</DialogTitle>
         <DialogDescription>
-          AI 생성 시 저장한 회의 정리, 이전 시연, 선택한 대화와 이미지, 추가 요청을 Codex에
-          전송합니다. 가상 자료를 사용하세요.
+          {previous
+            ? 'v' + m.versions.length + ' 유지 · 새 버전 v' + (m.versions.length + 1) + ' 생성'
+            : '저장한 회의 정리로 첫 시연을 만듭니다.'}
         </DialogDescription>
-        <div className="max-h-36 overflow-auto">
-          {m.points.map((p, i) => (
-            <div className="requirement" key={p.id}>
-              <strong>{i + 1}</strong>
-              {p.text}
+        <details className="request-review">
+          <summary>
+            요구사항 {m.points.length}개{previous ? ' · 선택한 의견 ' + feedback.length + '개' : ''}{' '}
+            확인
+          </summary>
+          {feedback.map((c) => (
+            <div key={c.id} className="source">
+              <b>
+                {scopeNames[scope(c)]} · {c.target}
+              </b>
+              <div>{c.text}</div>
+              {c.replies.map((r, i) => (
+                <p key={i}>{r}</p>
+              ))}
+              {c.context?.capture && <img src={c.context.capture.png} alt="의견 영역" />}
+              <p>{c.context?.elements.map((e) => e.id).join(', ')}</p>
             </div>
           ))}
-        </div>
-        {previous && (
-          <details>
-            <summary>AI 요청 미리보기 · 선택한 의견 {feedback.length}개</summary>
-            <p>
-              회의 정리, 기존 시연 HTML, 선택한 대화와 위치, 이미지를 파일에 포함합니다. 다운로드만
-              하면 외부로 전송하지 않습니다.
-            </p>
-            {feedback.map((c) => (
-              <div key={c.id} className="source">
-                <b>
-                  {scopeNames[scope(c)]} · {c.target}
-                </b>
-                <div>{c.text}</div>
-                {c.replies.map((r, i) => (
-                  <p key={i}>{r}</p>
-                ))}
-                {c.context?.capture && <img src={c.context.capture.png} alt="의견 영역" />}
-                <p>{c.context?.elements.map((e) => e.id).join(', ')}</p>
+          <div className="max-h-36 overflow-auto">
+            {m.points.map((p, i) => (
+              <div className="requirement" key={p.id}>
+                <strong>{i + 1}</strong>
+                {p.text}
               </div>
             ))}
-          </details>
-        )}
+          </div>
+        </details>
         <fieldset disabled={busy} className="stack">
-          <label className="tools">
-            <Checkbox checked={free} onCheckedChange={(v) => setFree(v === true)} />
-            자유 레이아웃으로 생성
-          </label>
-          <p>
-            {free
-              ? '표와 상세 화면, 입력값과 선택에 따른 분기를 요청할 수 있어요.'
-              : '입력 폼과 단계별 화면을 구성합니다.'}
-          </p>
           <label>
             추가 요청 (선택)
-            <Textarea value={extra} onChange={(e) => setExtra(e.target.value)} />
+            <Textarea
+              value={extra}
+              onChange={(e) => setExtra(e.target.value)}
+              placeholder="예) 선택한 항목 수를 확인 버튼 옆에 표시해 주세요."
+            />
           </label>
-          <div className="stack">
-            <b>AI 없이 예시로 만들기</b>
-            <p>설정으로만 동작을 조정합니다. 추가 요청은 기록됩니다.</p>
-            <label>
-              시연 유형
-              <Select
-                value={kind}
-                onValueChange={(value) => {
-                  if (value) choose(value);
-                }}
-              >
-                <SelectTrigger aria-label="시연 유형">
-                  <SelectValue>
-                    {
-                      {
-                        refund: '환불 관리 예시',
-                        signup: '회원 가입 예시',
-                        check: '요구사항 점검표',
-                      }[kind]
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="refund">환불 관리 예시</SelectItem>
-                  <SelectItem value="signup">회원 가입 예시</SelectItem>
-                  <SelectItem value="check">요구사항 점검표</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            {kind === 'refund' && (
+          {example ? (
+            <div className="stack">
+              <p>예시에서는 선택한 설정만 적용합니다. 추가 요청과 의견은 기록으로 남습니다.</p>
               <label>
-                합계 표시 시점
+                시연 유형
                 <Select
-                  value={live ? 'live' : 'modal'}
-                  onValueChange={(value) => setLive(value === 'live')}
+                  value={kind}
+                  onValueChange={(value) => {
+                    if (value) choose(value);
+                  }}
                 >
-                  <SelectTrigger aria-label="합계 표시 시점">
+                  <SelectTrigger aria-label="시연 유형">
                     <SelectValue>
-                      {live ? '선택 즉시 버튼 옆과 승인 창' : '승인 창에서만'}
+                      {
+                        {
+                          refund: '환불 관리 예시',
+                          signup: '회원 가입 예시',
+                          check: '요구사항 점검표',
+                        }[kind]
+                      }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="live">선택 즉시 버튼 옆과 승인 창</SelectItem>
-                    <SelectItem value="modal">승인 창에서만</SelectItem>
+                    <SelectItem value="refund">환불 관리 예시</SelectItem>
+                    <SelectItem value="signup">회원 가입 예시</SelectItem>
+                    <SelectItem value="check">요구사항 점검표</SelectItem>
                   </SelectContent>
                 </Select>
               </label>
-            )}
-            <Button disabled={busy || unclear} variant="outline" onClick={() => void submit(false)}>
-              시연 생성
-            </Button>
-          </div>
+              {kind === 'refund' && (
+                <label>
+                  합계 표시 시점
+                  <Select
+                    value={live ? 'live' : 'modal'}
+                    onValueChange={(value) => setLive(value === 'live')}
+                  >
+                    <SelectTrigger aria-label="합계 표시 시점">
+                      <SelectValue>
+                        {live ? '선택 즉시 버튼 옆과 승인 창' : '승인 창에서만'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="live">선택 즉시 버튼 옆과 승인 창</SelectItem>
+                      <SelectItem value="modal">승인 창에서만</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
+            </div>
+          ) : (
+            <div>
+              <label className="tools">
+                <Checkbox checked={free} onCheckedChange={(v) => setFree(v === true)} />
+                자유 레이아웃으로 생성
+              </label>
+              <p>
+                {free
+                  ? '표와 상세 화면, 선택에 따른 화면 전환을 지원합니다.'
+                  : '입력 폼과 단계별 화면을 구성합니다.'}
+              </p>
+            </div>
+          )}
+          <details className="request-options">
+            <summary>기타 옵션</summary>
+            <div className="stack">
+              <label className="tools">
+                <Checkbox checked={example} onCheckedChange={(v) => setExample(v === true)} />
+                AI 없이 예시 사용
+              </label>
+              <div>
+                <Button
+                  variant="outline"
+                  disabled={unclear}
+                  onClick={() =>
+                    download(
+                      m.title + '-request.json',
+                      JSON.stringify(payload(), null, 2),
+                      'application/json'
+                    )
+                  }
+                >
+                  AI 요청 다운로드
+                </Button>
+
+                <p>
+                  요청 내용과 캡처를 JSON 파일로만 저장합니다. 시연을 만들거나 외부에 전송하지
+                  않습니다.
+                </p>
+              </div>
+            </div>
+          </details>
         </fieldset>
+        {!example && (
+          <p>
+            회의 정리, 기존 시연, 선택한 의견과 이미지, 추가 요청을 Codex에 보냅니다. 가상 자료를
+            사용하세요.
+          </p>
+        )}
         {unclear && (
           <p role="alert">
             어떤 부분을 바꿀까요? 추가 요청에 제목, 버튼 등 대상과 원하는 동작을 적어 주세요.
           </p>
         )}
-        <Button
-          variant="outline"
-          disabled={unclear}
-          onClick={() =>
-            download(
-              m.title + '-request.json',
-              JSON.stringify(payload(), null, 2),
-              'application/json'
-            )
-          }
-        >
-          AI 요청 다운로드
-        </Button>
         {busy && <p role="status">시연을 만들고 있습니다. 잠시 기다려 주세요.</p>}
         {failed && <p role="alert">{failed}</p>}
         <div className="tools end">
           <Button variant="outline" onClick={close} disabled={busy}>
             취소
           </Button>
-          <Button disabled={busy || unclear} onClick={() => void submit(true, free)}>
-            {busy ? '생성 중…' : 'AI로 시연 생성'}
+          <Button disabled={busy || unclear} onClick={() => void submit(!example, free)}>
+            {busy
+              ? '생성 중…'
+              : example
+                ? '예시 시연 생성'
+                : previous
+                  ? 'AI로 수정사항 반영'
+                  : 'AI로 시연 생성'}
           </Button>
         </div>
       </DialogContent>

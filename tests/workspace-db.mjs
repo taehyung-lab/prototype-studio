@@ -24,7 +24,9 @@ test('브라우저 간 회의와 버전 공유, 이전 편집 충돌 보호',asy
  await b.getByText('내용 수정').click();
  await b.getByLabel('회의 제목').fill(title+' 수정');
  await a.getByText('프로토타입 생성').click();
- await a.getByRole('button',{name:'시연 생성',exact:true}).click();
+  await a.getByText('기타 옵션').click();
+  await a.getByRole('checkbox',{name:'AI 없이 예시 사용'}).check();
+ await a.getByRole('button',{name:'예시 시연 생성',exact:true}).click();
  await a.getByText('HTML 다운로드').waitFor();
  await b.getByText('수정 저장').click();
  await b.getByText(/다른 창에서 변경/).first().waitFor();
