@@ -1,17 +1,10 @@
-import { generate } from '../model/ai';
+import { useGeneration } from '../model/use-generation';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog';
 import { Button } from '@/shared/ui/button';
-import {
-  reviewRequest,
-  selectedFeedback,
-  createRevision,
-  needsTarget,
-  scope,
-  scopeNames,
-} from '../model/revision';
+import { reviewRequest, selectedFeedback, needsTarget, scope, scopeNames } from '../model/revision';
 import { download } from './download';
 import { template, type Version } from '../model/meeting';
 import type { Actions } from './detail/MeetingPage';
@@ -42,27 +35,18 @@ export function GenerateDialog({
     needsTarget(extra) ||
     (!extra.trim() && feedback.some((c) => !c.position && needsTarget(c.text)));
   const payload = () => reviewRequest(m, feedbackIds, extra, kind, live);
-  const [failed, fail] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(ai: boolean) {
-    setBusy(true);
-    fail('');
-    try {
-      const v = ai
-        ? await generate(m, feedbackIds, extra)
-        : createRevision(m, feedbackIds, extra, kind, live);
-      if (await save({ ...m, versions: [...m.versions, v] })) {
-        close();
-        show();
-      } else fail('저장에 실패했습니다. 이전 버전은 유지됩니다.');
-    } catch {
-      fail(
-        'AI 생성에 실패했습니다. Codex 로그인과 요청 크기를 확인하고 다시 시도하세요. 이전 버전은 유지됩니다.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { failed, busy, submit } = useGeneration(
+    m,
+    save,
+    () => {
+      close();
+      show();
+    },
+    feedbackIds,
+    extra,
+    kind,
+    live
+  );
   return (
     <Dialog
       open

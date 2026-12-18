@@ -33,7 +33,7 @@ export const design = z
       const screen = screens[index - 1];
       if (!screen) return false;
       for (const control of screen.items) {
-        if (ids.has(control.id)) return false;
+        if (control.id === 'total' || control.id === 'count' || ids.has(control.id)) return false;
         ids.add(control.id);
         if (control.type === 'button') {
           if (!/^[1-9]\d*$/.test(control.value)) return false;

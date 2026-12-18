@@ -1,7 +1,7 @@
-import { minutes, design } from './ai-schema';
-import { point, type Meeting, type Version, version } from './meeting';
-import { prototypeHtml } from './prototype';
-import { reviewRequest } from './revision';
+import { minutes, design } from '../model/ai-schema';
+import { point, type Meeting, type Version, version } from '../model/meeting';
+import { prototypeHtml } from '../model/prototype';
+import { reviewRequest } from '../model/revision';
 
 async function run(task: 'minutes' | 'design', input: unknown) {
   const response = await fetch('/__studio/ai', {

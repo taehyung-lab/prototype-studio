@@ -162,3 +162,47 @@ test('AI 요약 실패 시 입력을 유지하고 원문 등록을 계속한다'
   await page.getByText('회의 등록하기').click();
   await expect(page.getByRole('heading', { name: '복구할 회의 내용' })).toBeVisible();
 });
+
+for (const id of ['count', 'total']) {
+  test('합계 계산 이름을 입력란에 사용한 AI 응답 거절 ' + id, async ({ page }) => {
+    await page.addInitScript((id) => {
+      const original = window.fetch;
+      window.fetch = async (url, init) =>
+        url === '/__studio/ai'
+          ? Response.json({
+              summary: '인원',
+              accent: '#115599',
+              screens: [
+                {
+                  title: '예약',
+                  items: [
+                    {
+                      id,
+                      type: 'number',
+                      label: '예약 인원',
+                      value: '',
+                      required: false,
+                      point: 1,
+                    },
+                    {
+                      id: 'guests',
+                      type: 'output',
+                      label: '예약 인원 {{' + id + '}}명',
+                      value: '',
+                      required: false,
+                      point: 1,
+                    },
+                  ],
+                },
+              ],
+            })
+          : original(url, init);
+    }, id);
+    await page.goto('/meetings/refund/studio');
+    await page.getByText('수정사항 반영').click();
+    await page.getByText('AI로 시연 생성').click();
+    await expect(page.getByRole('alert')).toContainText('AI');
+    await page.reload();
+    await expect(page.getByLabel('시연 버전')).toContainText('v1');
+  });
+}

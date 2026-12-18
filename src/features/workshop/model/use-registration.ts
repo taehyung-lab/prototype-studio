@@ -1,4 +1,4 @@
-import { summarize } from './ai';
+import { summarize } from '../api/ai';
 import { readDocument } from './read-document';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
