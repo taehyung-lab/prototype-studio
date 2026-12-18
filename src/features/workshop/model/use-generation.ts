@@ -9,7 +9,8 @@ export function useGeneration(
   feedbackIds: string[],
   extra: string,
   kind: Version['kind'],
-  live: boolean
+  live: boolean,
+  checkIds: string[]
 ) {
   const [failed, fail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,7 @@ export function useGeneration(
     fail('');
     try {
       const v = ai
-        ? await generate(m, feedbackIds, extra, free)
+        ? await generate(m, feedbackIds, extra, free, checkIds)
         : createRevision(m, feedbackIds, extra, kind, live);
       if (await save({ ...m, versions: [...m.versions, v] })) {
         onSaved();

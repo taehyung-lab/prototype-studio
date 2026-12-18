@@ -47,8 +47,21 @@ export async function summarize(m: Meeting, title: string) {
   };
 }
 
-export async function generate(m: Meeting, ids: string[], request: string, free = false) {
-  const { meeting, base, feedback, checklist } = reviewRequest(m, ids, request, 'check', false);
+export async function generate(
+  m: Meeting,
+  ids: string[],
+  request: string,
+  free = false,
+  checkIds: string[] = []
+) {
+  const { meeting, base, feedback, checklist } = reviewRequest(
+    m,
+    ids,
+    request,
+    'check',
+    false,
+    checkIds
+  );
   const previous = m.versions.at(-1)?.design;
   const raw = await run(free ? 'layout' : 'design', {
     meeting,

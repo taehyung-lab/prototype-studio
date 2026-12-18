@@ -79,17 +79,13 @@ export function requirementLinks(v: Version): Map<string, string[]> {
     const doc = new DOMParser().parseFromString(layoutHtml(v.layout, false), 'text/html');
     for (const el of doc.querySelectorAll<HTMLElement>('[data-point]'))
       add(el.dataset.point!, el.dataset.area!);
-  } else {
-    v.notes.points.forEach((p, i) => add(p.id, exampleArea(v, p.text, i)));
+  } else if (v.kind === 'check') {
+    // 점검표 예시는 요구사항마다 한 줄을 그리므로 그 줄이 연결 대상이다.
+    v.notes.points.forEach((p, i) => add(p.id, '요구사항 ' + (i + 1)));
   }
+  // 환불·가입 예시는 고정된 화면이라 어떤 요구사항을 구현했는지 알 수 없다. 연결을 짐작하지 않고
+  // 모든 요구사항을 '연결된 화면 없음'으로 두어 개발자가 확인표에서 직접 판단하게 한다.
   return links;
-}
-// 미리 만든 예시 화면(환불, 가입, 점검표)은 요구사항 문구로 대상 영역을 정한다.
-function exampleArea(v: Version, text: string, index: number) {
-  if (v.kind === 'check') return '요구사항 ' + (index + 1);
-  if (v.kind === 'signup') return /약관/.test(text) ? '약관' : '이메일';
-  if (/합계|금액/.test(text) && v.live) return '결과';
-  return /승인/.test(text) ? '일괄 승인' : '신청 1';
 }
 
 /** AI가 돌려준 화면이 현재 요구사항 목록에 없는 키를 쓰면 그 키를 돌려준다. */
@@ -97,7 +93,7 @@ export function unknownKeys(v: Version, points: Point[]) {
   return [...requirementLinks(v).keys()].filter((key) => !points.some((p) => p.id === key));
 }
 
-/** 최신 버전 확인표에서 반영되지 않은 현재 요구사항. 다음 수정 요청에 함께 보낸다. */
+/** 최신 버전 확인표에서 반영되지 않은 현재 요구사항. 수정사항 반영에서 골라 요청에 넣는다. */
 export function openChecks(m: Meeting) {
   const checks = m.versions.at(-1)?.checks ?? {};
   return m.points

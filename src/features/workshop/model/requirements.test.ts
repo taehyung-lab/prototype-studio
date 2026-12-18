@@ -114,10 +114,17 @@ describe('요구사항 고정 키', () => {
     expect(unknownKeys(v, v.notes.points)).toEqual(['R9']);
   });
 
-  it('기본 예시 시연도 요구사항 키로 연결된 영역을 찾는다', () => {
-    const base = notes(['승인 창 합계 표시', '선택한 건 일괄 승인'], ['R1', 'R2']);
-    const refund = { notes: base, request: '', kind: 'refund', live: true, revision: 1 } as Version;
-    expect(requirementLinks(refund).get('R1')).toEqual(['결과']);
-    expect(requirementLinks(refund).get('R2')).toEqual(['일괄 승인']);
+  it('고정된 예시 화면은 연결을 짐작하지 않고, 점검표 예시는 요구사항마다 한 줄과 연결한다', () => {
+    const base = notes(['승인 창 합계 표시', '선택 즉시 합계 표시'], ['R1', 'R2']);
+    const refund = {
+      notes: base,
+      request: '',
+      kind: 'refund',
+      live: false,
+      revision: 1,
+    } as Version;
+    expect(requirementLinks(refund).size).toBe(0);
+    const check = { ...refund, kind: 'check' } as Version;
+    expect(requirementLinks(check).get('R2')).toEqual(['요구사항 2']);
   });
 });
