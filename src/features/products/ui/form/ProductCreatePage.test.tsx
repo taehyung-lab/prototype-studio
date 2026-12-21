@@ -20,7 +20,9 @@ describe('product create', () => {
     expect(await screen.findByRole('heading', { name: 'Desk Organizer' })).toBeTruthy();
     const created = mockDb.products.find((product) => product.code === 'SKU-9001');
     expect(created?.options).toEqual([{ name: 'Large', extraPrice: 0 }]);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/products/${created?.productId}`));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/products/${created?.productId}`)
+    );
     expect(requests.filter((request) => request.line === 'POST /api/products')).toHaveLength(1);
   });
 
@@ -41,9 +43,12 @@ describe('product create', () => {
     const user = userEvent.setup();
     const { requests } = renderApp('/products/new');
 
-    for (let row = 1; row < 5; row += 1) await user.click(await screen.findByRole('button', { name: '옵션 추가' }));
+    for (let row = 1; row < 5; row += 1)
+      await user.click(await screen.findByRole('button', { name: '옵션 추가' }));
     expect(screen.getByLabelText(/옵션명 5/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: '옵션 추가' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '옵션 추가' }) as HTMLButtonElement).disabled).toBe(
+      true
+    );
 
     await user.click(screen.getByRole('button', { name: '등록' }));
     expect((await screen.findAllByText('옵션명을 입력하세요.')).length).toBeGreaterThan(0);

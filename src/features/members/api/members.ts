@@ -44,7 +44,13 @@ export function memberListQuery(params: MemberListParams) {
 /** 고른 회원들의 계정 상태를 한 값으로 바꾼다. 끝나면 회원 목록을 다시 조회한다. 바꾼 건수를 돌려준다. */
 export function useChangeMemberStatus() {
   return useMutation({
-    mutationFn: async ({ ids, status }: { readonly ids: readonly string[]; readonly status: MemberAccountStatus }) =>
+    mutationFn: async ({
+      ids,
+      status,
+    }: {
+      readonly ids: readonly string[];
+      readonly status: MemberAccountStatus;
+    }) =>
       (
         await apiRequest<{ changedCount: number }>({
           url: '/api/members/status',

@@ -5,14 +5,17 @@ import { Button } from '@/shared/ui/button';
 import { RecordView } from '@/shared/ui/web-kit/detail';
 import { useMeeting } from '../../model/use-workshop';
 import { type Meeting, type Notes, notesOf } from '../../model/meeting';
-import { inDemo } from '../../model/requirements';
+import { shownByDefault, agreementStates, type AgreementState } from '../../model/agreement';
+import { meetingRows } from '../../model/tracking';
+import { statusOf } from '../../model/requirements';
 import { addPoint, keyedPoints, usedPoints } from '../../model/requirements';
 import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { GenerateDialog } from '../GenerateDialog';
 import { MeetingSources } from './MeetingSources';
 import { AppendSourceDialog } from './AppendSourceDialog';
-import { Evidence, TeamNotes } from './TeamNotes';
+import { TeamNotes } from './TeamNotes';
+import { AgreementTable } from './AgreementTable';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Studio } from '../studio/Studio';
@@ -156,23 +159,65 @@ function Detail({ m, save, show }: Actions) {
                 }
               />
             </label>
-            {p.candidate && (
-              <label className="tools include">
-                <Checkbox
-                  aria-label={'요구사항 ' + (i + 1) + ' 시연에 포함'}
-                  checked={p.included === true}
-                  onCheckedChange={(on) =>
-                    edit({
-                      ...draft,
-                      points: draft.points.map((x) =>
-                        x.id === p.id ? { ...x, included: on === true } : x
-                      ),
-                    })
-                  }
-                />
-                합의서 근거 없음 · 시연에 포함
-              </label>
-            )}
+            <div className="stack point-meta">
+              <Select
+                value={statusOf(p)}
+                onValueChange={(status) =>
+                  status &&
+                  edit({
+                    ...draft,
+                    points: draft.points.map((x) =>
+                      x.id === p.id
+                        ? { ...x, status: status as AgreementState, decidedByDeveloper: true }
+                        : x
+                    ),
+                  })
+                }
+              >
+                <SelectTrigger aria-label={'요구사항 ' + (i + 1) + ' 합의 상태'}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {agreementStates.map((state) => (
+                    <SelectItem key={state} value={state}>
+                      {state}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                aria-label={'요구사항 ' + (i + 1) + ' 다음 담당'}
+                placeholder="다음 담당"
+                value={p.owner ?? ''}
+                onChange={(e) =>
+                  edit({
+                    ...draft,
+                    points: draft.points.map((x) =>
+                      x.id === p.id
+                        ? { ...x, owner: e.target.value || undefined, decidedByDeveloper: true }
+                        : x
+                    ),
+                  })
+                }
+              />
+              {!shownByDefault(statusOf(p)) && (
+                <label className="tools include">
+                  <Checkbox
+                    aria-label={'요구사항 ' + (i + 1) + ' 시연에 포함'}
+                    checked={p.included === true}
+                    onCheckedChange={(on) =>
+                      edit({
+                        ...draft,
+                        points: draft.points.map((x) =>
+                          x.id === p.id ? { ...x, included: on === true } : x
+                        ),
+                      })
+                    }
+                  />
+                  {statusOf(p)} · 시연에 포함
+                </label>
+              )}
+            </div>
             <Button
               variant="ghost"
               type="button"
@@ -388,29 +433,13 @@ function Detail({ m, save, show }: Actions) {
           <section>
             <h2>
               <ListChecks size={18} />
-              요구사항
+              합의 추적표
             </h2>
-            {!m.points.length && <p>등록된 요구사항이 없습니다.</p>}
-            {m.points.map((p) => (
-              <div
-                className={'requirement ' + (inDemo(p) ? '' : 'candidate')}
-                id={'point-' + p.id}
-                key={p.id}
-              >
-                <strong>{p.id}</strong>
-                <div>
-                  {p.text}
-                  {p.candidate && (
-                    <span className="badge">
-                      {p.included
-                        ? '후보 · 합의서 근거 없음 · 직접 포함'
-                        : '후보 · 합의서 근거 없음 · 시연 제외'}
-                    </span>
-                  )}
-                  <Evidence refs={p.refs} sources={m.sources} />
-                </div>
-              </div>
-            ))}
+            {!m.points.length ? (
+              <p>등록된 요구사항이 없습니다.</p>
+            ) : (
+              <AgreementTable rows={meetingRows(m)} />
+            )}
           </section>
           <section>
             <h2>

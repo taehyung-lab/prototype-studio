@@ -8,31 +8,31 @@
 import type { ProductStatus } from './productStatus';
 
 export type ListProductsParams = {
-/**
- * 이름·코드 부분 일치
- */
-keyword?: string;
-/**
- * 반복 키(status=A&status=B)
- */
-status?: ProductStatus[];
-/**
- * 분류 ID(GET /api/categories의 categoryId)
- */
-categoryId?: string;
-createdFrom?: string;
-createdTo?: string;
-/**
- * 0부터 시작
- * @minimum 0
- */
-page?: number;
-/**
- * @minimum 1
- */
-size?: number;
-/**
- * Spring 형식 "필드,asc|desc"
- */
-sort?: string;
+  /**
+   * 이름·코드 부분 일치
+   */
+  keyword?: string;
+  /**
+   * 반복 키(status=A&status=B)
+   */
+  status?: ProductStatus[];
+  /**
+   * 분류 ID(GET /api/categories의 categoryId)
+   */
+  categoryId?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  /**
+   * 0부터 시작
+   * @minimum 0
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   */
+  size?: number;
+  /**
+   * Spring 형식 "필드,asc|desc"
+   */
+  sort?: string;
 };

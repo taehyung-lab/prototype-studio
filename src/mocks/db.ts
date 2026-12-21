@@ -9,10 +9,38 @@ import { seedMembers } from './members';
 const TOKEN_TTL_MS = 2 * 60 * 1000;
 
 const NAMES = [
-  'Notebook A5', 'Desk Lamp', 'Ceramic Mug', 'Wireless Mouse', 'Water Bottle', 'Canvas Tote', 'Pencil Set', 'Wall Clock',
-  'Phone Stand', 'Cotton Towel', 'Glass Vase', 'Travel Pouch', 'Sticky Notes', 'USB-C Cable', 'Plant Pot', 'Keyboard Cover',
-  'Bookend Pair', 'Lunch Box', 'Coaster Set', 'Mini Speaker', 'Umbrella', 'Photo Frame', 'Desk Mat', 'Scented Candle',
-  'Hand Cream', 'Sketchbook', 'Tumbler', 'Key Ring', 'Cable Clip', 'Note Holder', 'Shoe Bag', 'Mouse Pad',
+  'Notebook A5',
+  'Desk Lamp',
+  'Ceramic Mug',
+  'Wireless Mouse',
+  'Water Bottle',
+  'Canvas Tote',
+  'Pencil Set',
+  'Wall Clock',
+  'Phone Stand',
+  'Cotton Towel',
+  'Glass Vase',
+  'Travel Pouch',
+  'Sticky Notes',
+  'USB-C Cable',
+  'Plant Pot',
+  'Keyboard Cover',
+  'Bookend Pair',
+  'Lunch Box',
+  'Coaster Set',
+  'Mini Speaker',
+  'Umbrella',
+  'Photo Frame',
+  'Desk Mat',
+  'Scented Candle',
+  'Hand Cream',
+  'Sketchbook',
+  'Tumbler',
+  'Key Ring',
+  'Cable Clip',
+  'Note Holder',
+  'Shoe Bag',
+  'Mouse Pad',
 ];
 const STATUSES: readonly ProductStatus[] = ['ACTIVE', 'ACTIVE', 'DRAFT', 'ACTIVE', 'INACTIVE'];
 const CATEGORIES: readonly Category[] = [
@@ -62,7 +90,15 @@ interface State {
   issued: number;
 }
 
-const state: State = { products: seed(), members: seedMembers(), terms: [], workflows: [], tokens: new Map(), refreshValid: true, issued: 0 };
+const state: State = {
+  products: seed(),
+  members: seedMembers(),
+  terms: [],
+  workflows: [],
+  tokens: new Map(),
+  refreshValid: true,
+  issued: 0,
+};
 
 /** 서버 상태를 JSON으로 옮길 수 있는 모양. 브라우저 mock이 새로 고침 뒤에도 같은 서버로 보이게 저장·복원한다. */
 export interface MockSnapshot {

@@ -25,16 +25,25 @@ test('reference cleanup and draft save share the form lifecycle', async ({ page 
   await expect(page.getByLabel('항목 1 이름')).toHaveCount(0);
   await page.getByRole('button', { name: '게시', exact: true }).click();
   await expect(page.getByText('제목을 입력해 주세요.')).toBeVisible();
-  const request = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/form-workflows'));
+  const request = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/form-workflows')
+  );
   await page.getByRole('button', { name: '임시 저장' }).click();
-  expect((await request).postDataJSON()).toEqual({ mode: 'draft', values: { title: '', hasNote: false, note: '', items: [], selected: '' } });
-  await expect(page.getByRole('status').filter({ hasText: '임시 저장했습니다.' })).toHaveText('임시 저장했습니다.');
+  expect((await request).postDataJSON()).toEqual({
+    mode: 'draft',
+    values: { title: '', hasNote: false, note: '', items: [], selected: '' },
+  });
+  await expect(page.getByRole('status').filter({ hasText: '임시 저장했습니다.' })).toHaveText(
+    '임시 저장했습니다.'
+  );
   await page.getByRole('link', { name: '상품', exact: true }).click();
   await expect(page).toHaveURL(/\/products$/);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await page.getByRole('link', { name: '작성 예제' }).click();
   await page.getByRole('button', { name: '임시 저장' }).click();
-  await expect(page.getByRole('status').filter({ hasText: '임시 저장했습니다.' })).toHaveText('임시 저장했습니다.');
+  await expect(page.getByRole('status').filter({ hasText: '임시 저장했습니다.' })).toHaveText(
+    '임시 저장했습니다.'
+  );
   await page.getByLabel('제목').fill('저장 뒤 새 입력');
   await page.getByRole('link', { name: '상품', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toContainText('저장하지 않은 변경이 있습니다');
@@ -60,19 +69,25 @@ test('publishing completes after the project follow-up request', async ({ page }
     if (path.startsWith('/api/form-workflows')) sent.push(`${request.method()} ${path}`);
   });
   await page.getByLabel('제목').fill('게시 후 조회');
-  const followUp = page.waitForRequest((request) => request.method() === 'GET' && request.url().includes('/api/form-workflows/'));
+  const followUp = page.waitForRequest(
+    (request) => request.method() === 'GET' && request.url().includes('/api/form-workflows/')
+  );
   await page.getByRole('button', { name: '게시', exact: true }).click();
   await followUp;
   await expect(page.getByText('게시했습니다.', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '게시', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('button', { name: '게시', exact: true })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  );
   await expect(page.getByText('게시했습니다.', { exact: true })).toBeVisible();
   expect(sent).toHaveLength(2);
   expect(sent[0]).toBe('POST /api/form-workflows');
   expect(sent[1]).toMatch(/^GET \/api\/form-workflows\/w-/);
 });
 
-
-test('conditional description restores the baseline and hidden save sends the declared empty value', async ({ page }) => {
+test('conditional description restores the baseline and hidden save sends the declared empty value', async ({
+  page,
+}) => {
   await page.goto('/login');
   await page.getByLabel('아이디').fill('admin');
   await page.getByLabel('비밀번호').fill('password');
@@ -102,7 +117,9 @@ test('conditional description restores the baseline and hidden save sends the de
   await toggle.check();
   await expect(note).toHaveValue('저장할 값');
   await toggle.uncheck();
-  const request = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/form-workflows'));
+  const request = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/form-workflows')
+  );
   await page.getByRole('button', { name: '게시', exact: true }).click();
   expect((await request).postDataJSON().values).toMatchObject({ hasNote: false, note: '' });
   await expect(page.getByText('게시했습니다.', { exact: true })).toBeVisible();

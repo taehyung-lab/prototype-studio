@@ -2,7 +2,10 @@
 import { apiRequest } from '@/runtime/web-kit';
 import type { WorkflowValues } from '../model/form/workflow-form';
 /** 작성 예제 mock 서버가 확인한 저장 결과를 받는다. */
-export function saveWorkflow(values: WorkflowValues, mode: 'draft' | 'publish'): Promise<{ saved: WorkflowValues; id: string }> {
+export function saveWorkflow(
+  values: WorkflowValues,
+  mode: 'draft' | 'publish'
+): Promise<{ saved: WorkflowValues; id: string }> {
   return apiRequest({ url: '/api/form-workflows', method: 'POST', data: { mode, values } });
 }
 

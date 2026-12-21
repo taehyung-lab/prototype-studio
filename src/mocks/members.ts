@@ -3,7 +3,18 @@ import type { MemberSummary } from '@/features/members/model/member';
 
 /** 60명의 처음 회원. 한 페이지(100건)에 가상화 기준(50행)을 넘게 담겨 머리글 고정 표를 보여 준다. */
 export function seedMembers(): MemberSummary[] {
-  const names = ['Kim Minji', 'Lee Jun', 'Park Sora', 'Choi Hana', 'Jung Woo', 'Kang Yuri', 'Yoon Ho', 'Han Bit', 'Seo Jin', 'Lim Dan'];
+  const names = [
+    'Kim Minji',
+    'Lee Jun',
+    'Park Sora',
+    'Choi Hana',
+    'Jung Woo',
+    'Kang Yuri',
+    'Yoon Ho',
+    'Han Bit',
+    'Seo Jin',
+    'Lim Dan',
+  ];
   const base = Date.UTC(2026, 0, 3);
   return Array.from({ length: 60 }, (_, index) => ({
     id: `m-${String(index + 1).padStart(3, '0')}`,

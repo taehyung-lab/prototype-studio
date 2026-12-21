@@ -12,7 +12,11 @@ export function ProductCreatePage() {
     <div className="flex flex-col gap-5">
       <h1>{t('products.form.createTitle')}</h1>
       <Form editor={editor}>
-        <ProductFields submitLabel={t('products.form.submitCreate')} cancelTo={{ to: '/products' }} categories={categories} />
+        <ProductFields
+          submitLabel={t('products.form.submitCreate')}
+          cancelTo={{ to: '/products' }}
+          categories={categories}
+        />
       </Form>
     </div>
   );

@@ -1,10 +1,10 @@
 import type { Design } from './ai-schema';
-import { annotationBridge } from './annotation-bridge';
+import { bridgeScript, type Bridge } from './annotation-bridge';
 
 // AI 값은 문자열과 제한된 속성으로만 사용한다. 실행 코드는 내려받은 파일과 시연이 공유한다.
-export function designedHtml(design: Design, interactive: boolean) {
+export function designedHtml(design: Design, bridge: Bridge) {
   const screens = JSON.stringify(design.screens).replaceAll('<', '\\u003c');
-  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; ${interactive ? 'img-src data:;' : ''} form-action 'none'; base-uri 'none'"><title>시연</title>
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; ${bridge === 'annotate' ? 'img-src data:;' : ''} form-action 'none'; base-uri 'none'"><title>시연</title>
 <style>
 *{box-sizing:border-box}body{--accent:${design.accent};font:16px/1.6 system-ui,sans-serif;background:#f5f6f9;color:#182233;margin:0;padding:clamp(14px,4vw,48px);overflow-wrap:anywhere}
 main{max-width:720px;margin:auto}small{color:#536078}h1{font-size:26px;margin:8px 0 24px}form{padding:clamp(16px,4vw,32px);background:white;border-radius:14px;border:1px solid #e1e5ed}form>*{display:block;margin:0 0 16px;white-space:pre-line}form>:last-child{margin-bottom:0}input,button,select{font:inherit;accent-color:var(--accent)}input:not([type=checkbox]),select{display:block;width:100%;border:1px solid #bbc4d3;padding:10px;border-radius:6px;margin-top:6px;background:white}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:12px}label:has(input[type=checkbox]){padding:12px 0;border-bottom:1px solid #eee;cursor:pointer}output{background:#f3f5fa;font-weight:700;padding:14px;border-radius:8px}form button{background:var(--accent);color:white;width:100%;border:none;border-radius:8px;padding:12px;font-weight:650;cursor:pointer}form button:hover{filter:brightness(.9)}.focus,[data-pick] [data-area]:hover{outline:2px solid #002fa7;outline-offset:4px}
@@ -66,6 +66,6 @@ if(el.parentElement.tagName==='LABEL')el.parentElement.dataset.control=el.datase
 })
 render()
 })()
-;${interactive ? annotationBridge : ''}
+;${bridgeScript(bridge)}
 </script></html>`;
 }

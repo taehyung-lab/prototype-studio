@@ -12,14 +12,24 @@ import { ProductFields } from './ProductForm';
 const F = Form.of<ProductFormValues>();
 
 /** 준비된 단건 상태만 수정 폼으로 보낸다. */
-export function ProductEditPage({ productId, onBack }: { readonly productId: string; readonly onBack: () => void }) {
+export function ProductEditPage({
+  productId,
+  onBack,
+}: {
+  readonly productId: string;
+  readonly onBack: () => void;
+}) {
   const { t } = useTranslation();
   const state = useProductEditSource(productId);
   return (
     <div>
       <h1>{t('products.form.editTitle')}</h1>
       <RecordView
-        messages={{ loading: t('common.loading'), retry: t('common.retry'), refreshFailed: t('common.refreshFailed') }}
+        messages={{
+          loading: t('common.loading'),
+          retry: t('common.retry'),
+          refreshFailed: t('common.refreshFailed'),
+        }}
         state={state}
         renderFailure={(failure) => t(failureCopyKey(failure))}
         missing={
@@ -62,7 +72,11 @@ function ProductEditForm({ product }: { readonly product: Product }) {
         ),
       }}
     >
-      <ProductFields submitLabel={t('products.form.submitEdit')} cancelTo={detail} categories={categories} />
+      <ProductFields
+        submitLabel={t('products.form.submitEdit')}
+        cancelTo={detail}
+        categories={categories}
+      />
     </F>
   );
 }

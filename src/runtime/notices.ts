@@ -38,6 +38,6 @@ export function useNotices(): readonly Notice[] {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => items,
+    () => items
   );
 }

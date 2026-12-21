@@ -26,11 +26,18 @@ export function ProductFields({
       <F.Failure />
       <div className="grid gap-5 md:grid-cols-2">
         <F.Text name="name" label={t('products.fields.name')} />
-        <F.Text name="code" label={t('products.fields.code')} description={t('products.form.codeDescription')} />
+        <F.Text
+          name="code"
+          label={t('products.fields.code')}
+          description={t('products.form.codeDescription')}
+        />
         <F.Select
           name="status"
           label={t('products.fields.status')}
-          options={PRODUCT_STATUSES.map((value) => ({ value, label: t(`products.status.${value}`) }))}
+          options={PRODUCT_STATUSES.map((value) => ({
+            value,
+            label: t(`products.status.${value}`),
+          }))}
         />
         <F.Select
           name="categoryId"

@@ -9,7 +9,9 @@ describe('product detail', () => {
     const user = userEvent.setup();
     const { router, requests } = renderApp('/products/p-unknown');
 
-    expect((await screen.findByText('요청한 대상이 존재하지 않습니다.')).closest('[role="status"]')).toBeTruthy();
+    expect(
+      (await screen.findByText('요청한 대상이 존재하지 않습니다.')).closest('[role="status"]')
+    ).toBeTruthy();
     // loader는 기다리지 않고 미리 받기만 하므로 화면과 같은 요청을 이어 받는다: GET 정확히 1건.
     expect(requests.map((request) => request.line)).toEqual(['GET /api/products/p-unknown']);
 

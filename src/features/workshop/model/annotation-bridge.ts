@@ -1,30 +1,45 @@
 import { captureSelection } from './capture-selection';
-// 시연 전용 iframe 안에서만 실행한다. 다운로드 파일에는 이 코드나 댓글을 넣지 않는다.
-export const annotationBridge = `
-const sheet=document.createElement('style')
-sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#a95735;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #a95735;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #a95735;background:#a9573518}.region.active{background:#a9573535}.pin.pending{pointer-events:none}.viewing{outline:3px solid #a95735!important;outline-offset:-3px;box-shadow:inset 0 0 0 999px #a9573522!important}'
-document.head.append(sheet)
-let state={pins:[]}, start=null, suppress=false
+// 시연 iframe 안에서 실행하는 연결 코드. 바깥 화면(Studio 또는 내려받은 합의 시연본)이 postMessage로 조작한다.
+// 'view'는 요구사항 위치 보기만, 'annotate'는 보기와 의견 핀·위치 지정까지 한다. 'none'은 시연만 담는다.
+export type Bridge = 'none' | 'view' | 'annotate';
+
 // 요구사항 보기: 처음 볼 때 화면 표시와 스크롤을 기억했다가 보기를 끝내면 그대로 되돌린다.
+// 의견 핀을 함께 쓰면 redraw가 핀을 다시 그린다.
+const viewBridge = `
+const viewSheet=document.createElement('style')
+viewSheet.textContent='.viewing{outline:3px solid #a95735!important;outline-offset:-3px;box-shadow:inset 0 0 0 999px #a9573522!important}'
+document.head.append(viewSheet)
+let redraw=()=>{}
 let before=null
+const anchor=name=>[...document.querySelectorAll('[data-area]')].find(el=>el.dataset.area===name)||document.body
 function view(area){
  document.querySelectorAll('.viewing').forEach(el=>el.classList.remove('viewing'))
  if(area===null){
   if(before){document.querySelectorAll('[data-screen]').forEach((s,i)=>s.hidden=before.hidden[i]);scrollTo(0,before.y);before=null}
-  draw();return
+  redraw();return
  }
  if(!before)before={hidden:[...document.querySelectorAll('[data-screen]')].map(s=>s.hidden),y:scrollY}
  const el=anchor(area)
- if(el===document.body){draw();return}
+ if(el===document.body){redraw();return}
  const section=el.closest('[data-screen]')
  if(section)document.querySelectorAll('[data-screen]').forEach(s=>s.hidden=s!==section)
  el.classList.add('viewing')
  el.scrollIntoView({block:'center'})
- draw()
+ redraw()
 }
+addEventListener('message',e=>{if(e.source===parent&&e.data&&'view' in e.data)view(e.data.view)})
+`;
+// 다운로드 파일에는 의견 핀 코드와 댓글을 넣지 않는다.
+const annotationBridge =
+  viewBridge +
+  `
+const sheet=document.createElement('style')
+sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#a95735;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #a95735;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #a95735;background:#a9573518}.region.active{background:#a9573535}.pin.pending{pointer-events:none}'
+document.head.append(sheet)
+let state={pins:[]}, start=null, suppress=false
+redraw=()=>draw()
 const send=data=>parent.postMessage(data,'*')
 const clamp=(val,limit)=>Math.max(0,Math.min(val,limit))
-const anchor=name=>[...document.querySelectorAll('[data-area]')].find(el=>el.dataset.area===name)||document.body
 function coordinates(position){
  const rect=anchor(position.anchor).getBoundingClientRect()
  return {x:rect.left+scrollX+position.x*rect.width,y:rect.top+scrollY+position.y*rect.height,w:position.w*rect.width,h:position.h*rect.height}
@@ -59,7 +74,6 @@ function draw(){
 }
 addEventListener('message',e=>{
  if(e.source!==parent)return
- if(e.data&&'view' in e.data){view(e.data.view);return}
  if(!Array.isArray(e.data?.pins))return
  const next=e.data
  const screen=next.pins.find(p=>p.id&&p.id===next.reveal)?.position.screen
@@ -116,3 +130,5 @@ document.addEventListener('keydown',e=>{
  else send({escape:true})
 },true)
 `;
+export const bridgeScript = (bridge: Bridge) =>
+  bridge === 'annotate' ? annotationBridge : bridge === 'view' ? viewBridge : '';

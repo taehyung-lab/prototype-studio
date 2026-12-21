@@ -20,7 +20,10 @@ export function ProductListPage({
   readonly onCreate: () => void;
 }) {
   const { t } = useTranslation();
-  const { list, categoryName, deactivateSelected, deactivated } = useProductList({ urlSearch, navigate });
+  const { list, categoryName, deactivateSelected, deactivated } = useProductList({
+    urlSearch,
+    navigate,
+  });
   const columns = useProductColumns(categoryName);
   return (
     <div className="flex flex-col gap-5">
@@ -43,9 +46,19 @@ export function ProductListPage({
         }}
       >
         <ProductFilters />
-        <ProductActions total={list.total} selectedCount={list.selection.selectedIds.length} deactivateSelected={deactivateSelected} done={deactivated} />
+        <ProductActions
+          total={list.total}
+          selectedCount={list.selection.selectedIds.length}
+          deactivateSelected={deactivateSelected}
+          done={deactivated}
+        />
         <ListResult>
-          <ResultTable columns={columns} rowId={(row) => row.id} selectionColumn onOpen={(row) => onOpen(row.id)} />
+          <ResultTable
+            columns={columns}
+            rowId={(row) => row.id}
+            selectionColumn
+            onOpen={(row) => onOpen(row.id)}
+          />
         </ListResult>
         <Pagination />
       </ListProvider>

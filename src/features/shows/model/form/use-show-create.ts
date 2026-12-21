@@ -2,7 +2,14 @@
 import { useSaveForm } from '@boosterlab/web-kit/form';
 import { useNavigate } from '@tanstack/react-router';
 import { createShow, uploadFile } from '../../api/shows';
-import { EMPTY_SHOW_FORM, selectedFile, showFieldError, showFormSchema, toShowRequest, type ShowFormInput } from './show-form';
+import {
+  EMPTY_SHOW_FORM,
+  selectedFile,
+  showFieldError,
+  showFormSchema,
+  toShowRequest,
+  type ShowFormInput,
+} from './show-form';
 
 const SOURCE = { id: 'new', values: EMPTY_SHOW_FORM } as const;
 

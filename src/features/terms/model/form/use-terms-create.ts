@@ -2,7 +2,12 @@
 import { useSaveForm } from '@boosterlab/web-kit/form';
 import { useNavigate } from '@tanstack/react-router';
 import { useCreateTerms } from '../../api/terms';
-import { EMPTY_TERMS_FORM, termsFieldError, termsFormSchema, type TermsFormValues } from './terms-form';
+import {
+  EMPTY_TERMS_FORM,
+  termsFieldError,
+  termsFormSchema,
+  type TermsFormValues,
+} from './terms-form';
 
 const SOURCE = { id: 'new', values: EMPTY_TERMS_FORM } as const;
 

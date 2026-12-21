@@ -29,7 +29,7 @@ export function reviewRequest(
   const base = m.versions.at(-1);
   return {
     meetingId: m.id,
-    // 합의서 근거가 없는 후보 요구사항은 시연 대상에서 뺀다.
+    // 미확정·요청 기록·확인·공유 항목은 개발자가 넣지 않는 한 시연 대상에서 뺀다.
     meeting: { ...notesOf(m), points: m.points.filter(inDemo) },
     revision: m.revision,
     base: base

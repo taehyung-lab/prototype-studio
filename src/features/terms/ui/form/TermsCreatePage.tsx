@@ -13,7 +13,11 @@ export function TermsCreatePage() {
   return (
     <div className="flex flex-col gap-5">
       <h1>{t('terms.createTitle')}</h1>
-      <F editor={editor} confirm={{ body: () => <p>{t('terms.confirmBody')}</p> }} saved={{ body: t('terms.savedBody') }}>
+      <F
+        editor={editor}
+        confirm={{ body: () => <p>{t('terms.confirmBody')}</p> }}
+        saved={{ body: t('terms.savedBody') }}
+      >
         <F.Failure />
         <F.Section title={t('terms.section')}>
           <div className="grid gap-5 md:grid-cols-2">
@@ -22,7 +26,10 @@ export function TermsCreatePage() {
             <F.Select
               name="status"
               label={t('terms.fields.status')}
-              options={TERMS_STATUSES.map((value) => ({ value, label: t(`terms.status.${value}`) }))}
+              options={TERMS_STATUSES.map((value) => ({
+                value,
+                label: t(`terms.status.${value}`),
+              }))}
             />
             <F.Text name="publishedAt" type="date" label={t('terms.fields.publishedAt')} />
           </div>

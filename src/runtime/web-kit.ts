@@ -2,7 +2,12 @@
 // 생성 endpoint(orval)는 여기의 apiRequest(= http.requestData) 하나로 호출된다. adapter 구현(저장소·재발급·서버 로그아웃)은 짧아서 이 파일에 함께 둔다.
 // runtime은 feature·화면·앱 조립을 모른다. 세션 변화에 따른 화면 이동은 app/session/SessionNavigation.tsx가 구독해 정한다.
 import { createResultCodeTable, isRequestFailure, RequestFailure } from '@boosterlab/web-kit';
-import { createHttp, springEnvelope, type Http, type SpringEnvelopeData } from '@boosterlab/web-kit/http';
+import {
+  createHttp,
+  springEnvelope,
+  type Http,
+  type SpringEnvelopeData,
+} from '@boosterlab/web-kit/http';
 import { createQueryClient } from '@boosterlab/web-kit/query';
 import { createSession, type Credentials } from '@boosterlab/web-kit/session';
 import { createBrowserSessionStore } from '@boosterlab/web-kit/session/browser';
@@ -40,7 +45,13 @@ const SIGN_OUT_PATH = '/api/auth/sign-out';
 
 /** 재발급 응답 data에서 access 토큰을 읽는다. 없으면 계약 불일치(contract)다. */
 function readAccessToken(data: unknown): string {
-  if (typeof data === 'object' && data !== null && 'accessToken' in data && typeof data.accessToken === 'string' && data.accessToken !== '')
+  if (
+    typeof data === 'object' &&
+    data !== null &&
+    'accessToken' in data &&
+    typeof data.accessToken === 'string' &&
+    data.accessToken !== ''
+  )
     return data.accessToken;
   throw new RequestFailure({ kind: 'contract', status: 200 });
 }
@@ -48,11 +59,19 @@ function readAccessToken(data: unknown): string {
 export const session = createSession<Credentials>({
   store,
   // refresh 토큰은 httpOnly 쿠키(서버 계약)라 본문이 없다. 공개 요청으로 보낸다.
-  reissue: async () => ({ accessToken: readAccessToken(await http.requestData<unknown>({ url: REISSUE_PATH, method: 'POST' })) }),
+  reissue: async () => ({
+    accessToken: readAccessToken(
+      await http.requestData<unknown>({ url: REISSUE_PATH, method: 'POST' })
+    ),
+  }),
   // 로그아웃·유휴 종료 뒤 키트가 잡아 둔 토큰으로 한 번 보낸다. 공개 요청이라 토큰이 자동으로 실리지 않으므로 직접 싣는다.
   // 실패해도 로컬 종료는 그대로다.
   signOut: async (credentials) => {
-    await http.requestData<unknown>({ url: SIGN_OUT_PATH, method: 'POST', headers: { Authorization: `Bearer ${credentials.accessToken}` } });
+    await http.requestData<unknown>({
+      url: SIGN_OUT_PATH,
+      method: 'POST',
+      headers: { Authorization: `Bearer ${credentials.accessToken}` },
+    });
   },
 });
 
@@ -75,8 +94,10 @@ export const http: Http = createHttp({
 });
 
 /** orval mutator. 생성된 endpoint 함수는 모두 이 함수(= http.requestData)로 나간다. */
-export const apiRequest = <T>(config: AxiosRequestConfig, options?: AxiosRequestConfig): Promise<SpringEnvelopeData<T>> =>
-  http.requestData<SpringEnvelopeData<T>>(config, options);
+export const apiRequest = <T>(
+  config: AxiosRequestConfig,
+  options?: AxiosRequestConfig
+): Promise<SpringEnvelopeData<T>> => http.requestData<SpringEnvelopeData<T>>(config, options);
 
 export const queryClient = createQueryClient({
   session,
@@ -84,6 +105,7 @@ export const queryClient = createQueryClient({
   queries: { staleTime: 30_000, refetchOnWindowFocus: false },
   // 알림 예시: 화면이 자기 자리에 보이는 실패(목록·상세·폼)와 겹치지 않게, 권한 거절만 전역 안내로 띄운다.
   notify: (failure) => {
-    if (isRequestFailure(failure) && failure.kind === 'forbidden') notices.push('failure.kind.forbidden');
+    if (isRequestFailure(failure) && failure.kind === 'forbidden')
+      notices.push('failure.kind.forbidden');
   },
 });

@@ -10,7 +10,13 @@ export const appResources = {
       goHome: '처음으로',
       crashed: '화면을 그리는 중 문제가 발생했습니다.',
       dismiss: '닫기',
-      progress: { loading: '데이터를 불러오는 중입니다.', create: '등록 중입니다.', edit: '수정 중입니다.', delete: '삭제 중입니다.', wait: '잠시만 기다려 주세요.' },
+      progress: {
+        loading: '데이터를 불러오는 중입니다.',
+        create: '등록 중입니다.',
+        edit: '수정 중입니다.',
+        delete: '삭제 중입니다.',
+        wait: '잠시만 기다려 주세요.',
+      },
     },
   },
   en: {
@@ -23,7 +29,13 @@ export const appResources = {
       goHome: 'Go home',
       crashed: 'Something went wrong while showing this page.',
       dismiss: 'Dismiss',
-      progress: { loading: 'Loading data.', create: 'Registering.', edit: 'Updating.', delete: 'Deleting.', wait: 'Please wait a moment.' },
+      progress: {
+        loading: 'Loading data.',
+        create: 'Registering.',
+        edit: 'Updating.',
+        delete: 'Deleting.',
+        wait: 'Please wait a moment.',
+      },
     },
   },
 } as const;

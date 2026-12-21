@@ -15,7 +15,13 @@ export function AppCopyDefaults({ children }: { readonly children: ReactNode }) 
   const { t } = useTranslation();
   const formatError = useFieldMessage();
   return (
-    <DialogDefaults labels={{ close: t('common.close'), confirm: t('common.confirm'), cancel: t('common.cancel') }}>
+    <DialogDefaults
+      labels={{
+        close: t('common.close'),
+        confirm: t('common.confirm'),
+        cancel: t('common.cancel'),
+      }}
+    >
       <FormDefaults
         messages={{
           saveFailed: t('failure.unknown'),
@@ -41,7 +47,9 @@ export function AppCopyDefaults({ children }: { readonly children: ReactNode }) 
         formatError={formatError}
         // 완료 처리 실패와 화면 절차가 정한 폼 한 줄(FormRejection root)은 키트 문구·그 문구를 그대로 쓰고, 그 밖의 저장 실패는 실패 종류별 문구로 바꾼다.
         renderFailure={(failure, place) =>
-          place === 'completion' || (failure instanceof FormRejection && failure.root !== undefined) ? undefined : t(failureCopyKey(failure))
+          place === 'completion' || (failure instanceof FormRejection && failure.root !== undefined)
+            ? undefined
+            : t(failureCopyKey(failure))
         }
       >
         <ListDefaults
@@ -56,10 +64,17 @@ export function AppCopyDefaults({ children }: { readonly children: ReactNode }) 
             chooseValue: t('common.chooseValue'),
           }}
           // 이전 결과를 보이는 중의 실패는 원인 없이 안내(refreshFailed)만 보이고, 그 밖의 실패는 실패 종류별 문구로 바꾼다.
-          renderFailure={(failure, place) => (place === 'refresh' ? '' : t(failureCopyKey(failure)))}
+          renderFailure={(failure, place) =>
+            place === 'refresh' ? '' : t(failureCopyKey(failure))
+          }
         >
           <RecordViewDefaults
-            messages={{ loading: t('common.loading'), retry: t('common.retry'), refreshFailed: t('common.refreshFailed'), empty: t('common.empty') }}
+            messages={{
+              loading: t('common.loading'),
+              retry: t('common.retry'),
+              refreshFailed: t('common.refreshFailed'),
+              empty: t('common.empty'),
+            }}
             renderFailure={(failure) => t(failureCopyKey(failure))}
           >
             {children}

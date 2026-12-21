@@ -11,5 +11,9 @@ const TONE: Record<ProductStatus, string> = {
 /** 상태 하나를 번역된 이름과 색으로 보인다. */
 export function StatusBadge({ status }: { readonly status: ProductStatus }) {
   const { t } = useTranslation();
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${TONE[status]}`}>{t(`products.status.${status}`)}</span>;
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${TONE[status]}`}>
+      {t(`products.status.${status}`)}
+    </span>
+  );
 }

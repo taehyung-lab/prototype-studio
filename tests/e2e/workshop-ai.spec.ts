@@ -21,7 +21,16 @@ test('AI 정리 → 수정한 요구사항 → 동작하는 시연 → 위치 �
           ? {
               title: '공간 예약',
               summary: '운영팀이 예약을 요청함',
-              points: [{ id: '', text: '예약 버튼', refs: [] }],
+              points: [
+                {
+                  id: '',
+                  text: '예약 버튼',
+                  refs: ['S1:1'],
+                  status: '합의',
+                  owner: '',
+                  plan: { state: '', note: '', refs: [] },
+                },
+              ],
               teams: [],
               tasks: '개발팀 · 민지 · 화면 제작',
               questions: '마감 시간 미정',

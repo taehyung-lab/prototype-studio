@@ -33,14 +33,23 @@ export function FormWorkflowPage() {
             <div className="flex flex-col gap-3">
               {rows.items.map((item, index) => (
                 <div className="flex flex-wrap items-center gap-2" key={item.id}>
-                  <F.Text name={`items[${index}].name`} label={t('workflows.item', { count: index + 1 })} />
+                  <F.Text
+                    name={`items[${index}].name`}
+                    label={t('workflows.item', { count: index + 1 })}
+                  />
                   <Button variant="outline" onClick={() => rows.remove(index)}>
                     {t('workflows.remove', { count: index + 1 })}
                   </Button>
                 </div>
               ))}
-              <Button variant="outline"
-                onClick={() => rows.append({ id: crypto.randomUUID(), name: t('workflows.newItem', { count: rows.items.length + 1 }) })}
+              <Button
+                variant="outline"
+                onClick={() =>
+                  rows.append({
+                    id: crypto.randomUUID(),
+                    name: t('workflows.newItem', { count: rows.items.length + 1 }),
+                  })
+                }
               >
                 {t('workflows.add')}
               </Button>

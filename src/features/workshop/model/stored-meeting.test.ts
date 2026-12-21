@@ -14,8 +14,8 @@ describe('로컬 DB 저장 형태', () => {
       stamp: 3,
       teams: [{ name: '운영팀', people: ['김가상'] }],
       points: [
-        { id: 'R1', text: '여러 건 일괄 승인', refs: ['S2:1'], candidate: false },
-        { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'], candidate: true, included: true },
+        { id: 'R1', text: '여러 건 일괄 승인', refs: ['S2:1'], status: '합의' },
+        { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'], status: '미확정', included: true },
       ],
       teamNotes: [{ team: '운영팀', items: [{ text: '합계를 보고 싶음', refs: ['S1:1'] }] }],
     };

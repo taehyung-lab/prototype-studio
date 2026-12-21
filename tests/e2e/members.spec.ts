@@ -10,7 +10,9 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/products$/);
 }
 
-test('virtualized member table keeps an opaque header on top while rows scroll under it', async ({ page }) => {
+test('virtualized member table keeps an opaque header on top while rows scroll under it', async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto('/members?searched=true');
   const viewport = page.locator('[data-virtual]');
@@ -30,16 +32,22 @@ test('virtualized member table keeps an opaque header on top while rows scroll u
   // 스크롤한 뒤에도 머리글이 스크롤 영역 맨 위(테두리 1px 안쪽)에 붙어 있다.
   expect(Math.abs(headBox!.y - viewBox!.y)).toBeLessThanOrEqual(2);
   // 머리글 자리에서 맨 위 요소는 머리글이다(행이 위로 비치거나 덮지 않는다).
-  const topmost = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('thead, tbody')?.tagName, { x: headBox!.x + headBox!.width / 2, y: headBox!.y + headBox!.height / 2 });
+  const topmost = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('thead, tbody')?.tagName,
+    { x: headBox!.x + headBox!.width / 2, y: headBox!.y + headBox!.height / 2 }
+  );
   expect(topmost).toBe('THEAD');
 });
 
-test('bulk status change runs once with the value fixed at confirmation and keeps the choice', async ({ page }) => {
+test('bulk status change runs once with the value fixed at confirmation and keeps the choice', async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto('/members?searched=true&accountStatuses=%5B%22DORMANT%22%5D');
   const posts: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/members/status') posts.push(request.postData() ?? '');
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/members/status')
+      posts.push(request.postData() ?? '');
   });
   const first = page.getByRole('checkbox', { name: /\d$/ }).first();
   await first.click();

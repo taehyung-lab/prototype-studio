@@ -8,11 +8,19 @@ import type { Terms } from '../model/terms';
 export function termsQuery(termsId: string) {
   return queryOptions({
     queryKey: ['terms', termsId] as const,
-    queryFn: ({ signal }) => apiRequest<Terms>({ url: `/api/terms/${encodeURIComponent(termsId)}`, method: 'GET', signal }),
+    queryFn: ({ signal }) =>
+      apiRequest<Terms>({
+        url: `/api/terms/${encodeURIComponent(termsId)}`,
+        method: 'GET',
+        signal,
+      }),
   });
 }
 
 /** 약관 등록. */
 export function useCreateTerms() {
-  return useMutation({ mutationFn: (values: TermsFormValues) => apiRequest<Terms>({ url: '/api/terms', method: 'POST', data: values }) });
+  return useMutation({
+    mutationFn: (values: TermsFormValues) =>
+      apiRequest<Terms>({ url: '/api/terms', method: 'POST', data: values }),
+  });
 }

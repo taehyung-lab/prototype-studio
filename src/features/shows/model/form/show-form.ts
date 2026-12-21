@@ -27,13 +27,20 @@ export type ShowRound = ShowFormInput['rounds'][number];
 
 /** 대화창 하위 폼: 판매처 키 한 줄 이상, 각 줄은 비어 있으면 안 된다. */
 export const vendorKeysSchema = z.object({
-  keys: z.array(z.object({ key: z.string(), value: z.string().trim().min(1, m('vendorKey')) })).min(1),
+  keys: z
+    .array(z.object({ key: z.string(), value: z.string().trim().min(1, m('vendorKey')) }))
+    .min(1),
 });
 export type VendorKeysInput = z.input<typeof vendorKeysSchema>;
 
 export const newRound = (): ShowRound => ({ key: crypto.randomUUID(), date: '', time: '' });
 
-export const EMPTY_SHOW_FORM: ShowFormInput = { title: '', rounds: [newRound()], seat: { kind: 'empty' }, vendorKeys: [] };
+export const EMPTY_SHOW_FORM: ShowFormInput = {
+  title: '',
+  rounds: [newRound()],
+  seat: { kind: 'empty' },
+  vendorKeys: [],
+};
 
 /** 고른 좌석도 파일. schema가 고른 파일·기존 파일만 받으므로, 저장 단계에서 고른 파일이 아니면 잘못 연결된 것이다. */
 export function selectedFile(seat: FormFileValue): File {
@@ -52,7 +59,9 @@ export function toShowRequest(values: ShowFormInput, seatFileId: string) {
 }
 
 /** 서버 필드 오류 → 폼 경로. 요청 회차는 폼 회차와 같은 순서라 번호가 같다(`rounds[i].startAt` → 그 줄의 시각 칸). */
-export function showFieldError(error: FieldError): { readonly field: `rounds[${number}].time` | 'title'; readonly message: string } | undefined {
+export function showFieldError(
+  error: FieldError
+): { readonly field: `rounds[${number}].time` | 'title'; readonly message: string } | undefined {
   const round = /^rounds\[(\d+)\]\.startAt$/.exec(error.field);
   if (round) return { field: `rounds[${Number(round[1])}].time`, message: m('duplicateRound') };
   if (error.field === 'title') return { field: 'title', message: m('invalid') };

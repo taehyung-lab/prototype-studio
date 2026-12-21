@@ -2,7 +2,14 @@
 import { useSaveForm } from '@boosterlab/web-kit/form';
 import { useNavigate } from '@tanstack/react-router';
 import { useCreateProduct } from '../../api/products';
-import { emptyProductForm, productFieldError, productFormSchema, toProductFormValues, toProductUpsertRequest, type ProductFormOutput } from './product-form';
+import {
+  emptyProductForm,
+  productFieldError,
+  productFormSchema,
+  toProductFormValues,
+  toProductUpsertRequest,
+  type ProductFormOutput,
+} from './product-form';
 import { useCategoryOptions } from '../use-category-options';
 
 const SOURCE = { id: 'new', values: emptyProductForm } as const;

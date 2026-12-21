@@ -46,12 +46,21 @@ describe('terms create (reference reproduction)', () => {
   });
 
   it('puts a duplicate version rejection on the version field and stays', async () => {
-    mockDb.terms.push({ termsId: 't-000', version: '2.0', effectiveAt: '2026-01-01', status: 'PUBLISHED', publishedAt: '2026-01-01', body: 'x' });
+    mockDb.terms.push({
+      termsId: 't-000',
+      version: '2.0',
+      effectiveAt: '2026-01-01',
+      status: 'PUBLISHED',
+      publishedAt: '2026-01-01',
+      body: 'x',
+    });
     const user = userEvent.setup();
     const { router } = renderApp('/terms/new');
     await fill(user, '2.0');
     await user.click(screen.getByRole('button', { name: '저장' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '저장' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: '저장' })
+    );
     expect(await screen.findByText('이미 등록된 버전입니다.')).toBeTruthy();
     const version = screen.getByLabelText(/버전/);
     await waitFor(() => expect(document.activeElement).toBe(version));

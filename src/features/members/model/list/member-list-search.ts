@@ -3,7 +3,12 @@
 import { defineSearch, type FullSearch } from '@boosterlab/web-kit/search';
 import { z } from 'zod';
 import type { MemberListParams } from '../../api/members';
-import { MEMBER_ACCOUNT_STATUSES, MEMBER_KEYWORD_FIELDS, MEMBER_PERIOD_TYPES, MEMBER_SIGNUP_METHODS } from '../member';
+import {
+  MEMBER_ACCOUNT_STATUSES,
+  MEMBER_KEYWORD_FIELDS,
+  MEMBER_PERIOD_TYPES,
+  MEMBER_SIGNUP_METHODS,
+} from '../member';
 import { MEMBER_PAGE_SIZES, MEMBER_SORT_KEYS } from '../member-list-policy';
 
 const isoDate = z.iso.date();
@@ -16,21 +21,45 @@ const periodFields = ['startDate', 'endDate'] as const;
 export const memberListSearch = defineSearch({
   fields: {
     page: { schema: z.number().int().min(1), default: 1 },
-    pageSize: { schema: z.literal(MEMBER_PAGE_SIZES), default: 100 as (typeof MEMBER_PAGE_SIZES)[number] },
-    sortType: { schema: z.enum(MEMBER_SORT_KEYS), default: 'joinedAt' as (typeof MEMBER_SORT_KEYS)[number] },
+    pageSize: {
+      schema: z.literal(MEMBER_PAGE_SIZES),
+      default: 100 as (typeof MEMBER_PAGE_SIZES)[number],
+    },
+    sortType: {
+      schema: z.enum(MEMBER_SORT_KEYS),
+      default: 'joinedAt' as (typeof MEMBER_SORT_KEYS)[number],
+    },
     sortDirection: { schema: z.enum(['asc', 'desc']), default: 'desc' as 'asc' | 'desc' },
-    periodType: { schema: z.enum(MEMBER_PERIOD_TYPES), default: 'joinedAt' as (typeof MEMBER_PERIOD_TYPES)[number] },
+    periodType: {
+      schema: z.enum(MEMBER_PERIOD_TYPES),
+      default: 'joinedAt' as (typeof MEMBER_PERIOD_TYPES)[number],
+    },
     startDate: { schema: isoDate, default: undefined },
     endDate: { schema: isoDate, default: undefined },
     keywords: {
-      schema: z.array(z.object({ field: z.enum(MEMBER_KEYWORD_FIELDS), value: z.string().trim().min(1) })),
+      schema: z.array(
+        z.object({ field: z.enum(MEMBER_KEYWORD_FIELDS), value: z.string().trim().min(1) })
+      ),
       default: [] as readonly { field: (typeof MEMBER_KEYWORD_FIELDS)[number]; value: string }[],
     },
-    signupMethods: { schema: z.array(z.enum(MEMBER_SIGNUP_METHODS)), default: [] as readonly (typeof MEMBER_SIGNUP_METHODS)[number][] },
-    accountStatuses: { schema: z.array(z.enum(MEMBER_ACCOUNT_STATUSES)), default: [] as readonly (typeof MEMBER_ACCOUNT_STATUSES)[number][] },
+    signupMethods: {
+      schema: z.array(z.enum(MEMBER_SIGNUP_METHODS)),
+      default: [] as readonly (typeof MEMBER_SIGNUP_METHODS)[number][],
+    },
+    accountStatuses: {
+      schema: z.array(z.enum(MEMBER_ACCOUNT_STATUSES)),
+      default: [] as readonly (typeof MEMBER_ACCOUNT_STATUSES)[number][],
+    },
   },
   periods: [periodFields],
-  groups: [{ fields: periodFields, valid: ({ startDate, endDate }) => (startDate === undefined) === (endDate === undefined) && (startDate === undefined || String(startDate) <= String(endDate)) }],
+  groups: [
+    {
+      fields: periodFields,
+      valid: ({ startDate, endDate }) =>
+        (startDate === undefined) === (endDate === undefined) &&
+        (startDate === undefined || String(startDate) <= String(endDate)),
+    },
+  ],
   gated: true,
   view: { size: 'pageSize', sort: 'sortType', order: 'sortDirection' },
   sortFirst: 'desc',
@@ -47,7 +76,10 @@ export function toMemberListParams(search: MemberListSearch): MemberListParams {
     periodType: search.periodType,
     from: search.startDate,
     to: search.endDate,
-    keyword: search.keywords.length === 0 ? undefined : search.keywords.map((item) => `${item.field}:${item.value}`),
+    keyword:
+      search.keywords.length === 0
+        ? undefined
+        : search.keywords.map((item) => `${item.field}:${item.value}`),
     signupMethod: search.signupMethods.length === 0 ? undefined : [...search.signupMethods],
     accountStatus: search.accountStatuses.length === 0 ? undefined : [...search.accountStatuses],
   };

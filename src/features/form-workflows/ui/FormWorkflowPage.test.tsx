@@ -32,14 +32,25 @@ it('게시 후 조회가 끝나야 완료를 알리고, 후속 실패 재시도�
   const user = userEvent.setup();
   let finish!: () => void;
   let fail = true;
-  server.use(http.get('*/api/form-workflows/:id', async () => {
-    await new Promise<void>((resolve) => { finish = resolve; });
-    return fail ? HttpResponse.json({}, { status: 503 }) : HttpResponse.json({ header: { resultCode: 200, resultMessage: 'OK' }, data: mockDb.workflows[0] });
-  }));
+  server.use(
+    http.get('*/api/form-workflows/:id', async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return fail
+        ? HttpResponse.json({}, { status: 503 })
+        : HttpResponse.json({
+            header: { resultCode: 200, resultMessage: 'OK' },
+            data: mockDb.workflows[0],
+          });
+    })
+  );
   const { requests } = renderApp('/form-workflows');
   await user.type(await screen.findByLabelText(/제목/), '후속 조회 예제');
   await user.click(screen.getByRole('button', { name: '게시' }));
-  await waitFor(() => expect(requests.filter((r) => r.line.startsWith('GET /api/form-workflows/'))).toHaveLength(1));
+  await waitFor(() =>
+    expect(requests.filter((r) => r.line.startsWith('GET /api/form-workflows/'))).toHaveLength(1)
+  );
   expect(screen.queryByText('게시했습니다.')).toBeNull();
   expect(screen.getByRole('button', { name: '게시' }).getAttribute('aria-disabled')).toBe('true');
   finish();
@@ -49,7 +60,9 @@ it('게시 후 조회가 끝나야 완료를 알리고, 후속 실패 재시도�
   expect(requests.filter((r) => r.line === 'POST /api/form-workflows')).toHaveLength(1);
   fail = false;
   await user.dblClick(screen.getByRole('button', { name: '다시 시도' }));
-  await waitFor(() => expect(requests.filter((r) => r.line.startsWith('GET /api/form-workflows/'))).toHaveLength(2));
+  await waitFor(() =>
+    expect(requests.filter((r) => r.line.startsWith('GET /api/form-workflows/'))).toHaveLength(2)
+  );
   expect(screen.queryByText('게시했습니다.')).toBeNull();
   finish();
   await screen.findByText('게시했습니다.');

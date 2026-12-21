@@ -46,13 +46,11 @@ test('링크만으로 정리하지 않고 문서 본문으로 직접 시연을 �
   await page.getByLabel('참고 링크').fill('https://example.org/');
   await click('등록하고 팀별 정리');
   await expect(page.getByRole('alert')).toContainText('참조 문서 본문');
-  await page
-    .locator('#file')
-    .setInputFiles({
-      name: '회의.md',
-      mimeType: 'text/markdown',
-      buffer: Buffer.from('기획팀: 가입 후 메일 안내'),
-    });
+  await page.locator('#file').setInputFiles({
+    name: '회의.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('기획팀: 가입 후 메일 안내'),
+  });
   await expect(page.getByLabel('참조 문서 본문')).toHaveValue(/메일 안내/);
   await click('등록하고 팀별 정리');
   await click('시연 준비');

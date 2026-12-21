@@ -13,7 +13,9 @@ import { SessionNavigation } from './session/SessionNavigation';
 /** 앱 전체. router는 호출부가 만든다(브라우저 history 또는 테스트 memory history). */
 export function App({ router }: { readonly router: ReturnType<typeof createAppRouter> }) {
   return (
-    <AppErrorBoundary fallback={<p className="p-8 text-center text-sm text-slate-600">{i18n.t('app.crashed')}</p>}>
+    <AppErrorBoundary
+      fallback={<p className="p-8 text-center text-sm text-slate-600">{i18n.t('app.crashed')}</p>}
+    >
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
           <AppCopyDefaults>

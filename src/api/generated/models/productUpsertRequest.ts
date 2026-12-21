@@ -10,14 +10,14 @@ import type { ProductStatus } from './productStatus';
 
 export interface ProductUpsertRequest {
   /**
-     * @minLength 1
-     * @maxLength 100
-     */
+   * @minLength 1
+   * @maxLength 100
+   */
   name: string;
   /**
-     * 중복 불가(400 field=code, validCode=DUPLICATE)
-     * @pattern ^[A-Z0-9-]{3,20}$
-     */
+   * 중복 불가(400 field=code, validCode=DUPLICATE)
+   * @pattern ^[A-Z0-9-]{3,20}$
+   */
   code: string;
   status: ProductStatus;
   /** @minimum 0 */
@@ -25,14 +25,14 @@ export interface ProductUpsertRequest {
   /** @minimum 0 */
   stock: number;
   /**
-     * @maxLength 500
-     * @nullable
-     */
+   * @maxLength 500
+   * @nullable
+   */
   description?: string | null;
   categoryId: string;
   /**
-     * @minItems 1
-     * @maxItems 5
-     */
+   * @minItems 1
+   * @maxItems 5
+   */
   options: ProductOption[];
 }

@@ -37,16 +37,26 @@ export function ShowCreatePage() {
                   aria-label={t('shows.round', { index: index + 1 })}
                   className="grid gap-3 md:grid-cols-[1fr_1fr_auto]"
                 >
-                  <F.Text name={`rounds[${index}].date`} type="date" label={t('shows.fields.date', { index: index + 1 })} />
-                  <F.Text name={`rounds[${index}].time`} type="time" label={t('shows.fields.time', { index: index + 1 })} />
+                  <F.Text
+                    name={`rounds[${index}].date`}
+                    type="date"
+                    label={t('shows.fields.date', { index: index + 1 })}
+                  />
+                  <F.Text
+                    name={`rounds[${index}].time`}
+                    type="time"
+                    label={t('shows.fields.time', { index: index + 1 })}
+                  />
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline"
+                    <Button
+                      variant="outline"
                       disabled={index === 0}
                       onClick={() => rows.move(index, index - 1)}
                     >
                       {t('shows.moveUp', { index: index + 1 })}
                     </Button>
-                    <Button variant="outline"
+                    <Button
+                      variant="outline"
                       disabled={index === rows.items.length - 1}
                       onClick={() => rows.move(index, index + 1)}
                     >
@@ -70,7 +80,11 @@ export function ShowCreatePage() {
         </F.Array>
         <F.File name="seat" label={t('shows.fields.seat')} accept="image/*,.pdf" />
         <F.Section title={t('shows.fields.vendorKeys')} fields={['vendorKeys']}>
-          <p>{vendorKeys.length === 0 ? t('shows.noVendorKeys') : vendorKeys.map((item) => item.value).join(', ')}</p>
+          <p>
+            {vendorKeys.length === 0
+              ? t('shows.noVendorKeys')
+              : vendorKeys.map((item) => item.value).join(', ')}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={() => setKeysOpen(true)}>
               {t('shows.editVendorKeys')}
@@ -114,7 +128,10 @@ function VendorKeysForm({
           <>
             {rows.items.map((item, index) => (
               <div key={item.key} className="flex flex-wrap items-center gap-2">
-                <K.Text name={`keys[${index}].value`} label={t('shows.fields.vendorKey', { index: index + 1 })} />
+                <K.Text
+                  name={`keys[${index}].value`}
+                  label={t('shows.fields.vendorKey', { index: index + 1 })}
+                />
                 {rows.canRemove ? (
                   <Button variant="outline" onClick={() => rows.remove(index)}>
                     {t('shows.removeVendorKey', { index: index + 1 })}
@@ -123,7 +140,8 @@ function VendorKeysForm({
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 onClick={() => rows.append({ key: crypto.randomUUID(), value: '' })}
               >
                 {t('shows.addVendorKey')}
