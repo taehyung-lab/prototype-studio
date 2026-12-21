@@ -1,4 +1,4 @@
-import { annotationBridge } from './annotation-bridge';
+import { bridgeScript, type Bridge } from './annotation-bridge';
 import type { Layout } from './ai-schema';
 
 // Inert template parsing. Reject unexpected nodes and attributes before serializing.
@@ -13,7 +13,7 @@ const attrs = new Set(
   )
 );
 const key = /^[a-zA-Z0-9_-]{1,64}$/;
-export function layoutHtml(layout: Layout, interactive: boolean) {
+export function layoutHtml(layout: Layout, bridge: Bridge) {
   const t = new DOMParser().parseFromString('', 'text/html').createElement('template');
   t.innerHTML = layout.html;
   const root = t.content;
@@ -114,6 +114,6 @@ main.onclick=e=>{
 }
 update()
 })()
-;${interactive ? annotationBridge : ''}
+;${bridgeScript(bridge)}
 </script></html>`;
 }

@@ -90,7 +90,7 @@ export function GenerateDialog({
           <div className="max-h-36 overflow-auto">
             {m.points.some((p) => !inDemo(p)) && (
               <p>
-                합의서 근거가 없는 후보 {m.points.filter((p) => !inDemo(p)).length}개는 시연에서
+                미확정·요청 기록·확인·공유 {m.points.filter((p) => !inDemo(p)).length}개는 시연에서
                 뺍니다. 회의 조회의 내용 수정에서 포함할 수 있습니다.
               </p>
             )}

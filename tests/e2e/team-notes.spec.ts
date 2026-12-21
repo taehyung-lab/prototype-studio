@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // 가상 환불 회의: 회의록과 합의서를 함께 등록하고 참석 팀을 적는다.
-// 정리는 팀별 칸과 원문 근거 줄로 나오고, 합의서 근거가 없는 요구사항은 후보로 시연에서 빠진다.
+// 정리는 팀별 칸과 원문 근거 줄, 합의 추적표로 나온다. 합의·방향만 합의가 아닌 항목은 시연에서 빠진다.
 test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 보여 주고 다음 회의 자료를 덧붙인다', async ({
   page,
 }) => {
@@ -15,6 +15,7 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
       requests.push(body);
       sessionStorage.setItem('requests', JSON.stringify(requests));
       const { task, input } = JSON.parse(body);
+      const noPlan = { state: '', note: '', refs: [] };
       if (task === 'minutes' && !input.existing.length)
         return Response.json({
           title: '환불 합계',
@@ -22,9 +23,31 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
           tasks: '',
           questions: '합계 표시 시점',
           points: [
-            { id: '', text: '선택한 건 일괄 승인', refs: ['S2:1'] },
-            { id: '', text: '고를 때 합계 표시', refs: ['S1:1'] },
-            { id: '', text: '승인 후 알림', refs: ['S9:1'] },
+            {
+              id: '',
+              text: '선택한 건 일괄 승인',
+              refs: ['S2:1'],
+              status: '합의',
+              owner: '',
+              plan: noPlan,
+            },
+            {
+              id: '',
+              text: '고를 때 합계 표시',
+              refs: ['S1:1'],
+              status: '요청 기록',
+              owner: '운영팀·개발팀',
+              plan: noPlan,
+            },
+            // 원문에 없는 줄만 근거로 든 합의는 앱이 미확정으로 낮춘다.
+            {
+              id: '',
+              text: '승인 후 알림',
+              refs: ['S9:1'],
+              status: '합의',
+              owner: '마케팅팀',
+              plan: noPlan,
+            },
           ],
           teams: [
             { team: '운영팀', items: [{ text: '고를 때 합계를 보고 싶음', refs: ['S1:1'] }] },
@@ -38,9 +61,30 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
           tasks: '',
           questions: '',
           points: [
-            { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'] },
-            { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'] },
-            { id: '', text: '승인 사유 입력', refs: ['S3:1', 'S4:1'] },
+            {
+              id: 'R1',
+              text: '선택한 건 일괄 승인',
+              refs: ['S2:1'],
+              status: '합의',
+              owner: '',
+              plan: noPlan,
+            },
+            {
+              id: 'R2',
+              text: '고를 때 합계 표시',
+              refs: ['S1:1'],
+              status: '요청 기록',
+              owner: '',
+              plan: noPlan,
+            },
+            {
+              id: '',
+              text: '승인 사유 입력',
+              refs: ['S3:1', 'S4:1'],
+              status: '합의',
+              owner: '',
+              plan: noPlan,
+            },
           ],
           teams: [{ team: '운영팀', items: [{ text: '승인 사유 입력', refs: ['S3:1'] }] }],
         });
@@ -105,15 +149,30 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await expect(team('팀 확인 필요')).toContainText('마케팅팀 · 알림 요청');
   const requirement = (key: string) => page.locator('#point-' + key);
   await expect(requirement('R1')).toContainText('S2:1 1. 선택한 건을 한 번에 승인한다.');
-  await expect(requirement('R1')).not.toContainText('후보');
-  await expect(requirement('R2')).toContainText('후보 · 합의서 근거 없음');
+  await expect(requirement('R1')).toContainText('합의서 확인');
+  await expect(requirement('R1').locator('[data-status]')).toHaveText('합의');
+  await expect(requirement('R2').locator('[data-status]')).toHaveText('요청 기록');
+  await expect(requirement('R2')).toContainText('시연 제외');
+  await expect(requirement('R2')).toContainText('운영팀·개발팀');
+  await expect(requirement('R3').locator('[data-status]')).toHaveText('미확정');
   await expect(requirement('R3')).toContainText('근거 확인 안 됨');
+  await expect(requirement('R3')).toContainText('팀 확인 필요');
+  // 상태별로 거르고, 결정 필요 항목은 다음 담당별로 묶는다.
+  await click('요청 기록 1');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await click('결정 필요 1');
+  await expect(page.getByRole('region', { name: '팀 확인 필요 결정 필요' })).toContainText(
+    'R3 [미확정] 승인 후 알림'
+  );
+  await click('전체 3');
   const sources = page.getByRole('complementary', { name: '원본 및 참고 자료' });
   await expect(sources).toContainText('S2 · 합의서 · 1차');
 
-  // 후보는 시연 요청에서 빠진다.
+  // 합의가 아닌 항목은 시연 요청에서 빠진다.
   await click('프로토타입 생성');
-  await expect(page.getByRole('dialog')).toContainText('후보 2개는 시연에서 뺍니다');
+  await expect(page.getByRole('dialog')).toContainText(
+    '미확정·요청 기록·확인·공유 2개는 시연에서 뺍니다'
+  );
   await click('AI로 시연 생성');
   await expect(page.getByLabel('시연 버전')).toContainText('v1');
   expect((await request(1)).meeting.points.map((p: { id: string }) => p.id)).toEqual(['R1']);
@@ -121,12 +180,12 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await expect(page.getByRole('group', { name: /^R1 / })).toBeVisible();
   await expect(page.getByRole('group', { name: /^R2 / })).toHaveCount(0);
 
-  // 개발자가 후보를 시연에 포함한다.
+  // 개발자가 요청 기록 항목을 시연에 포함한다.
   await page.goBack();
   await click('내용 수정');
   await page.getByRole('checkbox', { name: '요구사항 2 시연에 포함' }).check();
   await click('수정 저장');
-  await expect(requirement('R2')).toContainText('후보 · 합의서 근거 없음 · 직접 포함');
+  await expect(requirement('R2')).not.toContainText('시연 제외');
 
   // 1차 시연 회의록을 2차 자료로 덧붙이고 다시 정리한다. 같은 요구사항은 같은 키를 유지한다.
   await click('자료 덧붙이기');
@@ -153,10 +212,10 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   expect(again.sources).toContain('S3 · 회의록 · 2차');
   expect(again.sources).toContain('S4 · 합의서 · 2차 · 2차 정리본.txt');
   await expect(requirement('R2')).toContainText('고를 때 합계 표시');
-  // 다시 정리해도 개발자가 넣은 후보는 같은 키로 남아 있으면 포함을 유지한다.
-  await expect(requirement('R2')).toContainText('직접 포함');
+  // 다시 정리해도 개발자가 넣은 항목은 같은 키로 남아 있으면 포함을 유지한다.
+  await expect(requirement('R2')).not.toContainText('시연 제외');
   await expect(requirement('R4')).toContainText('승인 사유 입력');
-  await expect(requirement('R4')).not.toContainText('후보');
+  await expect(requirement('R4')).toContainText('합의서 확인');
   await expect(requirement('R4')).toContainText(
     'S4:1 5. 일괄 승인 창에서 공통 승인 사유를 입력한다.'
   );

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agreementStates, planStates } from './agreement';
 
 const text = z.string().trim().min(1);
 // refs는 'S2:14' 형식의 원문 줄 번호다. 형식이 틀린 근거는 앱이 '근거 확인 안 됨'으로 처리한다.
@@ -9,9 +10,20 @@ export const minutes = z.object({
   tasks: z.string(),
   questions: z.string(),
   points: z
-    .array(z.object({ id: z.string().regex(/^(R[1-9]\d*)?$/), text, refs }))
+    .array(
+      z.object({
+        id: z.string().regex(/^(R[1-9]\d*)?$/),
+        text,
+        refs,
+        status: z.enum(agreementStates),
+        // 다음에 이 항목을 정하거나 처리할 팀. 없으면 빈 문자열.
+        owner: z.string().max(40),
+        // 개발 기획 자료와의 대조. 개발 기획 자료가 없으면 state는 빈 문자열.
+        plan: z.object({ state: z.enum([...planStates, '']), note: z.string().max(400), refs }),
+      })
+    )
     .min(1)
-    .max(40),
+    .max(150),
   teams: z
     .array(z.object({ team: text.max(40), items: z.array(z.object({ text, refs })).max(30) }))
     .max(20),

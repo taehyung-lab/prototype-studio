@@ -1,6 +1,7 @@
 import type { Design, Layout } from './ai-schema';
 import { keyedPoints, type Check } from './requirements';
-export const sourceKinds = ['회의록', '요청서', 'Q&A', '합의서', '기타'] as const;
+import type { AgreementState, PlanCheck } from './agreement';
+export const sourceKinds = ['회의록', '요청서', 'Q&A', '합의서', '개발 기획', '기타'] as const;
 export type SourceKind = (typeof sourceKinds)[number];
 /** round는 몇 차 회의에서 받은 자료인지, added는 이 회의에 넣은 날(YYYY-MM-DD)이다. 처음 등록한 자료는 1차다. */
 export type Source = {
@@ -17,6 +18,7 @@ export const today = () => new Date().toLocaleDateString('sv-SE');
 export function guessKind(name: string): SourceKind {
   if (/합의/.test(name)) return '합의서';
   if (/요청/.test(name)) return '요청서';
+  if (/기획|기능\s*정의/.test(name)) return '개발 기획';
   if (/Q&A|QnA|질의|문의/i.test(name)) return 'Q&A';
   if (/회의|minutes/i.test(name)) return '회의록';
   return '기타';
@@ -27,14 +29,17 @@ export type TeamNote = { team: string; items: { text: string; refs: string[] }[]
 /**
  * id는 회의 안에서 다시 쓰지 않는 요구사항 키(R1, R2…)다.
  * refs는 AI 정리의 근거 줄(직접 쓴 요구사항은 없음)이다.
- * candidate는 앱의 판정(합의서 근거 없음)으로, 다시 정리할 때마다 근거로 새로 계산한다.
- * included는 개발자가 후보를 시연에 넣기로 한 선택으로, 같은 키가 남아 있는 동안 유지한다.
+ * status는 합의 상태다. 없으면 직접 쓴 요구사항이므로 합의로 본다.
+ * owner는 다음에 정하거나 처리할 팀, plan은 개발 기획 자료와의 대조 결과다.
+ * included는 개발자가 기본 제외 상태(미확정 등)의 항목을 시연에 넣기로 한 선택으로, 같은 키가 남아 있는 동안 유지한다.
  */
 export type Point = {
   id: string;
   text: string;
   refs?: string[];
-  candidate?: boolean;
+  status?: AgreementState;
+  owner?: string;
+  plan?: PlanCheck;
   included?: boolean;
 };
 export type Notes = {

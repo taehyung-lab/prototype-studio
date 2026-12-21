@@ -10,6 +10,7 @@ import { Download, MessageSquarePlus } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { download } from '../download';
 import { prototypeHtml } from '../../model/prototype';
+import { trackingHtml } from '../../model/tracking-html';
 import { Checklist } from './Checklist';
 import { inDemo, requirementLinks } from '../../model/requirements';
 import { GenerateDialog } from '../GenerateDialog';
@@ -178,6 +179,19 @@ export function Studio({ m, save, show }: Actions) {
             <Download />
             HTML 다운로드
           </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              download(
+                v.notes.title + '-합의 시연본-v' + n + '.html',
+                trackingHtml(m, n),
+                'text/html;charset=utf-8'
+              )
+            }
+          >
+            <Download />
+            합의 시연본 다운로드
+          </Button>
           {pins.length > 0 && !pick && (
             <Button variant="outline" onClick={() => hidePins(!hidden)}>
               {hidden ? '핀 보기' : '핀 숨기기'}
@@ -237,7 +251,7 @@ export function Studio({ m, save, show }: Actions) {
               setViewing(undefined);
               sync();
             }}
-            srcDoc={prototypeHtml(v, true)}
+            srcDoc={prototypeHtml(v, 'annotate')}
           />
         </div>
         <aside>

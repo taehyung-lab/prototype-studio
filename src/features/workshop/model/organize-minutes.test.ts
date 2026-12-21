@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { inDemo, keyedPoints } from './requirements';
+import { inDemo, keyedPoints, upgradeMeeting } from './requirements';
 import { makeMeeting, type Meeting, type Source } from './meeting';
-import { evidenceLine, numberedSources, organizeMinutes, parseTeams } from './organize-minutes';
+import type { AgreementState } from './agreement';
+import type { z } from 'zod';
+import type { minutes } from './ai-schema';
+type Minutes = z.infer<typeof minutes>;
+import {
+  evidenceLine,
+  inAgreementDoc,
+  numberedSources,
+  organizeMinutes,
+  parseTeams,
+  sessionOf,
+} from './organize-minutes';
 
 // 가상 환불 회의: 1번 자료는 회의록, 2번 자료는 합의서.
 const sources: Source[] = [
@@ -20,15 +31,24 @@ function meeting(extra: Partial<Meeting> = {}): Meeting {
     ...extra,
   };
 }
-const result = {
+const noPlan = { state: '' as const, note: '', refs: [] };
+function point(
+  text: string,
+  refs: string[],
+  status: AgreementState,
+  extra: { id?: string; owner?: string; plan?: Minutes['points'][number]['plan'] } = {}
+) {
+  return { id: '', text, refs, status, owner: '', plan: noPlan, ...extra };
+}
+const result: Minutes = {
   title: '환불',
   summary: '요약',
   tasks: '',
   questions: '',
   points: [
-    { id: '', text: '선택한 건 일괄 승인', refs: ['S2:1'] },
-    { id: '', text: '고를 때 합계 표시', refs: ['S1:1'] },
-    { id: '', text: '승인 후 알림', refs: ['S1:9'] },
+    point('선택한 건 일괄 승인', ['S2:1'], '합의'),
+    point('고를 때 합계 표시', ['S1:1'], '요청 기록'),
+    point('승인 후 알림', ['S1:9'], '합의'),
   ],
   teams: [
     { team: '운영팀', items: [{ text: '고를 때 합계', refs: ['S1:1'] }] },
@@ -64,19 +84,111 @@ describe('AI 회의 정리 반영', () => {
     expect(evidenceLine(sources, 'S1:9')).toBeUndefined();
   });
 
-  it('없는 줄을 가리키는 근거는 버리고, 합의서 줄이 없는 요구사항은 후보로 표시한다', () => {
+  it('없는 줄을 가리키는 근거는 버리고, 근거 줄이 남지 않은 합의는 미확정으로 낮춘다', () => {
     const notes = organizeMinutes(meeting(), result, false);
     expect(notes.points).toEqual([
-      { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'], candidate: false },
-      { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'], candidate: true },
-      { id: 'R3', text: '승인 후 알림', refs: [], candidate: true },
+      { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'], status: '합의' },
+      { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'], status: '요청 기록' },
+      { id: 'R3', text: '승인 후 알림', refs: [], status: '미확정' },
     ]);
   });
 
-  it('합의서가 없으면 합의 여부를 판정하지 않는다', () => {
-    const m = meeting({ sources: [sources[0]!] });
-    const notes = organizeMinutes(m, { ...result, points: result.points.slice(1, 2) }, false);
-    expect(notes.points[0]!.candidate).toBe(false);
+  it('합의와 방향만 합의만 시연에 기본으로 넣고, 나머지는 개발자가 넣을 때만 넣는다', () => {
+    const states: AgreementState[] = ['합의', '방향만 합의', '미확정', '요청 기록', '확인·공유'];
+    const points = states.map((status) => ({ id: 'R1', text: status, status }));
+    expect(points.filter(inDemo).map((p) => p.status)).toEqual(['합의', '방향만 합의']);
+    expect(inDemo({ id: 'R1', text: '', status: '미확정', included: true })).toBe(true);
+    // 직접 쓴 요구사항은 상태가 없고 합의로 본다.
+    expect(inDemo({ id: 'R1', text: '직접 쓴 항목' })).toBe(true);
+  });
+
+  it('다음 담당은 참석 팀이거나 참석 팀끼리의 조합만 쓰고, 그 밖의 이름은 팀 확인 필요로 둔다', () => {
+    const owners = ['개발팀', '운영팀·개발팀', '운영팀, 개발팀', '조가상 매니저', '임원', ''];
+    const notes = organizeMinutes(
+      meeting(),
+      { ...result, points: owners.map((owner) => point('항목', ['S1:1'], '미확정', { owner })) },
+      false
+    );
+    expect(notes.points.map((p) => p.owner)).toEqual([
+      '개발팀',
+      '운영팀·개발팀',
+      '운영팀·개발팀',
+      '팀 확인 필요',
+      '팀 확인 필요',
+      undefined,
+    ]);
+    const open = organizeMinutes(
+      meeting({ teams: [] }),
+      { ...result, points: [point('항목', ['S1:1'], '미확정', { owner: '임원' })] },
+      false
+    );
+    expect(open.points[0]!.owner).toBe('임원');
+  });
+
+  it('개발 기획 대조는 개발 기획 자료가 있을 때만 남기고, 기획 줄을 근거로 대지 못하면 확인 안 됨으로 둔다', () => {
+    const plan = (state: '반영' | '일부·차이', refs: string[]) => ({ state, note: '메모', refs });
+    const points = [
+      point('일괄 승인', ['S2:1'], '합의', { plan: plan('반영', ['S3:1']) }),
+      point('합계 표시', ['S1:1'], '합의', { plan: plan('일부·차이', ['S1:1']) }),
+      point('알림', ['S1:1'], '합의'),
+    ];
+    const withoutPlan = organizeMinutes(meeting(), { ...result, points }, false);
+    expect(withoutPlan.points.map((p) => p.plan)).toEqual([undefined, undefined, undefined]);
+    const planned = organizeMinutes(
+      meeting({
+        sources: [
+          ...sources,
+          { name: '기능 정의', kind: '개발 기획', round: 1, body: '일괄 승인 버튼을 둔다.' },
+        ],
+      }),
+      { ...result, points },
+      false
+    );
+    expect(planned.points.map((p) => p.plan)).toEqual([
+      { state: '반영', note: '메모', refs: ['S3:1'] },
+      { state: '확인 안 됨', note: '메모', refs: [] },
+      undefined,
+    ]);
+  });
+
+  it('근거 줄의 회차는 위쪽의 가장 가까운 회차 제목에서 찾고, 문장 속 공연 회차는 제목으로 보지 않는다', () => {
+    const workshop: Source = {
+      name: '워크숍 회의록',
+      kind: '회의록',
+      round: 1,
+      body: [
+        '10월 14일(수) - 워크샵 1회차 (주제: 메뉴)',
+        '합의 사항: 메뉴를 공연 중심으로 바꾼다.',
+        '10월 16일(금) - 워크샵 3회차 (주제: 관리)',
+        '3회차 회의 종합',
+        '10월 19일(월) 4회차 워크샵에서는 남은 내용을 이어서 본다.',
+        '1일 2회차 공연은 1회차 종료 후 수동으로 종료한다.',
+      ].join('\n'),
+    };
+    const list = [workshop, sources[1]!, { ...sources[0]!, round: 2 }];
+    expect(sessionOf(list, 'S1:2')).toBe('1회차');
+    expect(sessionOf(list, 'S1:5')).toBe('3회차');
+    expect(sessionOf(list, 'S1:6')).toBe('3회차');
+    expect(sessionOf(list, 'S2:1')).toBe('합의서');
+    expect(sessionOf(list, 'S3:1')).toBe('2차');
+    expect(sessionOf(list, 'S9:1')).toBeUndefined();
+    expect(inAgreementDoc(list, ['S1:2', 'S2:1'])).toBe(true);
+    expect(inAgreementDoc(list, ['S1:2'])).toBe(false);
+  });
+
+  it('이전 형식의 후보 표시(candidate)는 합의 상태로 읽는다', () => {
+    const legacy = meeting({
+      points: [
+        { id: 'R1', text: '일괄 승인', candidate: false },
+        { id: 'R2', text: '합계 표시', candidate: true, included: true },
+      ] as unknown as Meeting['points'],
+    });
+    const upgraded = upgradeMeeting(legacy);
+    expect(upgraded.points).toEqual([
+      { id: 'R1', text: '일괄 승인', status: '합의' },
+      { id: 'R2', text: '합계 표시', status: '미확정', included: true },
+    ]);
+    expect(upgraded.points.filter(inDemo).map((p) => p.id)).toEqual(['R1', 'R2']);
   });
 
   it('등록한 참석 팀 순서로 칸을 만들고, 등록하지 않은 팀은 팀 확인 필요로 옮긴다', () => {
@@ -134,9 +246,9 @@ describe('AI 회의 정리 반영', () => {
       {
         ...result,
         points: [
-          { id: 'R2', text: '선택 즉시 합계 표시', refs: ['S1:1'] },
-          { id: 'R9', text: '없는 키', refs: [] },
-          { id: '', text: '승인 후 알림', refs: [] },
+          point('선택 즉시 합계 표시', ['S1:1'], '합의', { id: 'R2' }),
+          point('없는 키', [], '미확정', { id: 'R9' }),
+          point('승인 후 알림', [], '미확정'),
         ],
       },
       true
@@ -148,23 +260,29 @@ describe('AI 회의 정리 반영', () => {
     ]);
   });
 
-  it('개발자가 시연에 넣은 후보는 다시 정리해도 같은 키로 남으면 포함을 유지한다', () => {
+  it('개발자가 시연에 넣은 기본 제외 항목은 다시 정리해도 같은 키로 남으면 포함을 유지한다', () => {
     const m = meeting({
       points: [
-        { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'], candidate: false },
-        { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'], candidate: true, included: true },
+        { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'], status: '합의' },
+        {
+          id: 'R2',
+          text: '고를 때 합계 표시',
+          refs: ['S1:1'],
+          status: '요청 기록',
+          included: true,
+        },
       ],
     });
     const points = [
-      { id: 'R1', text: '선택한 건 일괄 승인', refs: ['S2:1'] },
-      { id: 'R2', text: '고를 때 합계 표시', refs: ['S1:1'] },
+      point('선택한 건 일괄 승인', ['S2:1'], '합의', { id: 'R1' }),
+      point('고를 때 합계 표시', ['S1:1'], '요청 기록', { id: 'R2' }),
     ];
     const again = organizeMinutes(m, { ...result, points }, true);
     expect(again.points[1]).toEqual({
       id: 'R2',
       text: '고를 때 합계 표시',
       refs: ['S1:1'],
-      candidate: true,
+      status: '요청 기록',
       included: true,
     });
     expect(again.points.filter(inDemo).map((p) => p.id)).toEqual(['R1', 'R2']);

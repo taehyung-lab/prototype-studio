@@ -1,8 +1,11 @@
 import { layoutHtml } from './layout-html';
 import type { Meeting, Point, Version } from './meeting';
+import { shownByDefault, type AgreementState } from './agreement';
 
-/** 시연과 확인표, 수정 요청에 들어가는 요구사항: 합의했거나 개발자가 직접 넣은 것. */
-export const inDemo = (p: Point) => !p.candidate || p.included === true;
+/** 합의 상태. 직접 쓴 요구사항은 상태가 없으며 합의로 본다. */
+export const statusOf = (p: Point): AgreementState => p.status ?? '합의';
+/** 시연과 확인표, 수정 요청에 들어가는 요구사항: 합의·방향만 합의이거나 개발자가 직접 넣은 것. */
+export const inDemo = (p: Point) => shownByDefault(statusOf(p)) || p.included === true;
 
 // 요구사항은 회의 안에서 다시 쓰지 않는 키(R1, R2…)로 화면 요소와 연결한다.
 // 순번으로 연결하면 요구사항을 지우거나 추가했을 때 이전 화면 요소가 다른 요구사항을 가리킨다.
@@ -36,7 +39,9 @@ export function upgradeMeeting(m: Meeting): Meeting {
     v.design?.screens.some((s) => s.items.some((i) => typeof i.point === 'number')) ||
     /data-point="\d+"/.test(v.layout?.html ?? '') ||
     Object.values(v.checks ?? {}).some((c) => typeof c === 'string');
-  if (all.every((p) => pointKey.test(p.id)) && !m.versions.some(legacy)) return m;
+  // 이전 형식은 합의서 근거가 없는 요구사항을 candidate로 표시했다. 지금은 합의 상태로 읽는다.
+  const candidate = (p: Point) => 'candidate' in p;
+  if (all.every((p) => pointKey.test(p.id) && !candidate(p)) && !m.versions.some(legacy)) return m;
   let last = lastKey(all);
   const keys = new Map<string, string>();
   const keyOf = (id: string) => {
@@ -44,7 +49,16 @@ export function upgradeMeeting(m: Meeting): Meeting {
     if (!keys.has(id)) keys.set(id, 'R' + ++last);
     return keys.get(id)!;
   };
-  const rekey = (points: Point[]) => points.map((p) => ({ ...p, id: keyOf(p.id) }));
+  const rekey = (points: Point[]) =>
+    points.map((p) => {
+      const { candidate: wasCandidate, ...rest } = p as Point & { candidate?: boolean };
+      return {
+        ...rest,
+        id: keyOf(p.id),
+        ...(wasCandidate !== undefined &&
+          !p.status && { status: wasCandidate ? '미확정' : '합의' }),
+      } as Point;
+    });
   const versions = m.versions.map((v) => {
     const points = rekey(v.notes.points);
     const byOrder = (n: number) => points[n - 1]?.id ?? '';
@@ -96,7 +110,7 @@ export function requirementLinks(v: Version): Map<string, string[]> {
     for (const item of v.design.screens.flatMap((s) => s.items))
       add(String(item.point), item.id + ' · ' + item.label);
   } else if (v.layout) {
-    const doc = new DOMParser().parseFromString(layoutHtml(v.layout, false), 'text/html');
+    const doc = new DOMParser().parseFromString(layoutHtml(v.layout, 'none'), 'text/html');
     for (const el of doc.querySelectorAll<HTMLElement>('[data-point]'))
       add(el.dataset.point!, el.dataset.area!);
   } else if (v.kind === 'check') {

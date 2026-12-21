@@ -1121,3 +1121,57 @@
   color: var(--accent-ink);
   font-weight: 600;
 }
+/* 합의 추적표: 항목이 100개를 넘을 수 있어 표로 보여 주고 근거는 접어 둔다. */
+.ws .agreement-table {
+  display: grid;
+  gap: 12px;
+}
+.ws .agreement-table .wrap {
+  flex-wrap: wrap;
+}
+.ws .agreement-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.ws .agreement-table th,
+.ws .agreement-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.ws .agreement-table thead th {
+  font-size: 12px;
+  color: #6f6259;
+  white-space: nowrap;
+}
+.ws .agreement-table tr.candidate {
+  opacity: 0.75;
+}
+.ws .agreement-table details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #6f6259;
+}
+.ws .agreement-table .status {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ws .agreement-table .status[data-status='합의'] {
+  color: #245c2f;
+}
+.ws .agreement-table .status[data-status='방향만 합의'] {
+  color: #1f4f8a;
+}
+.ws .agreement-table .status[data-status='미확정'] {
+  color: #b42318;
+}
+.ws .decision-group h3 {
+  margin: 8px 0 4px;
+  font-size: 15px;
+}
+.ws .point-meta {
+  min-width: 160px;
+  gap: 6px;
+}
