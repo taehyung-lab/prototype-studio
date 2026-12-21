@@ -75,3 +75,6 @@ export const layout = z.object({
   css: z.string().max(35000),
 });
 export type Layout = z.infer<typeof layout>;
+
+/** AI 실행 제한 시간(밀리초). 회의 정리는 여러 회차 자료를 한 번에 읽어 오래 걸린다. 서버 제한과 화면 안내가 함께 쓴다. */
+export const timeLimits = { minutes: 600000, design: 180000, layout: 180000 };

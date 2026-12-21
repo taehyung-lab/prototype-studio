@@ -4,8 +4,10 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-const posts = (requests: readonly { line: string }[], path: string) => requests.filter((request) => request.line === `POST ${path}`);
-const invalid = (label: RegExp) => screen.getByLabelText(label).getAttribute('aria-invalid') === 'true';
+const posts = (requests: readonly { line: string }[], path: string) =>
+  requests.filter((request) => request.line === `POST ${path}`);
+const invalid = (label: RegExp) =>
+  screen.getByLabelText(label).getAttribute('aria-invalid') === 'true';
 
 /** 공연명·두 회차(같은 일시)·좌석도를 채운다. */
 async function fill(user: ReturnType<typeof userEvent.setup>, title: string) {
@@ -15,7 +17,10 @@ async function fill(user: ReturnType<typeof userEvent.setup>, title: string) {
   await user.click(screen.getByRole('button', { name: '회차 추가' }));
   await user.type(screen.getByLabelText(/^2회차 날짜/), '2026-11-01');
   await user.type(screen.getByLabelText(/^2회차 시각/), '19:00');
-  await user.upload(screen.getByLabelText(/좌석배치도/), new File(['map'], 'seat-map.png', { type: 'image/png' }));
+  await user.upload(
+    screen.getByLabelText(/좌석배치도/),
+    new File(['map'], 'seat-map.png', { type: 'image/png' })
+  );
 }
 
 describe('show example (performance form fit)', () => {
@@ -43,7 +48,9 @@ describe('show example (performance form fit)', () => {
     await user.click(await screen.findByRole('button', { name: '판매처 키 입력' }));
     const dialog = await screen.findByRole('dialog', { name: '판매처 키 입력' });
     await user.type(within(dialog).getByLabelText(/판매처 키 1/), 'YES24-K1{Enter}');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '판매처 키 입력' })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '판매처 키 입력' })).toBeNull()
+    );
     expect(screen.getByText('YES24-K1')).toBeTruthy();
     // 바깥 폼(공연명 비어 있음)은 검증되지 않았고 요청도 없다.
     expect(invalid(/공연명/)).toBe(false);
@@ -60,8 +67,14 @@ describe('show example (performance form fit)', () => {
     await screen.findByText('서버에서 오류가 발생했습니다. 잠시 뒤 다시 시도하세요.');
     expect(screen.getByText('seat-map.png')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '판매처 키 입력' }));
-    await user.click(within(await screen.findByRole('dialog', { name: '판매처 키 입력' })).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '판매처 키 입력' })).toBeNull());
+    await user.click(
+      within(await screen.findByRole('dialog', { name: '판매처 키 입력' })).getByRole('button', {
+        name: '취소',
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '판매처 키 입력' })).toBeNull()
+    );
     expect(screen.getByText('seat-map.png')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(posts(requests, '/api/files')).toHaveLength(2));

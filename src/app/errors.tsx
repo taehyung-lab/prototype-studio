@@ -10,7 +10,10 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   const { t } = useTranslation();
   const router = useRouter();
   return (
-    <section role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 py-24 text-center">
+    <section
+      role="alert"
+      className="mx-auto flex max-w-md flex-col items-center gap-4 py-24 text-center"
+    >
       <p className="text-base font-medium text-slate-800">{t(failureCopyKey(error))}</p>
       <Button
         variant="outline"

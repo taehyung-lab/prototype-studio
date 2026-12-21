@@ -34,7 +34,12 @@ export const productListSearch = defineSearch({
     categoryId: {
       schema: z.string().min(1),
       default: undefined,
-      check: { options: () => categoryOptionsQuery(), allowed: (categories: readonly Category[]) => categories.map((category) => category.id), tree: (categories: readonly Category[]) => categories.map((category) => ({value: category.id, label: category.name})) },
+      check: {
+        options: () => categoryOptionsQuery(),
+        allowed: (categories: readonly Category[]) => categories.map((category) => category.id),
+        tree: (categories: readonly Category[]) =>
+          categories.map((category) => ({ value: category.id, label: category.name })),
+      },
     },
     from: { schema: isoDate, default: undefined },
     to: { schema: isoDate, default: undefined },
@@ -44,7 +49,13 @@ export const productListSearch = defineSearch({
     order: { schema: z.enum(['asc', 'desc']), default: 'desc' as 'asc' | 'desc' },
   },
   periods: [periodFields],
-  groups: [{ fields: periodFields, valid: ({ from, to }) => validateDateRange(from as string | undefined, to as string | undefined) !== 'reversed' }],
+  groups: [
+    {
+      fields: periodFields,
+      valid: ({ from, to }) =>
+        validateDateRange(from as string | undefined, to as string | undefined) !== 'reversed',
+    },
+  ],
   view: { size: 'pageSize' },
   sortFirst: 'desc',
 });

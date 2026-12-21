@@ -25,7 +25,7 @@ for (const lng of LANGUAGES) {
       ...workflowResources[lng],
     },
     true,
-    true,
+    true
   );
 }
 

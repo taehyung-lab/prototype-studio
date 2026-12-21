@@ -9,21 +9,35 @@ export function SessionWarning({ idle }: { readonly idle: IdleTimer }) {
   const state = useSyncExternalStore(idle.subscribe, idle.state);
   const [dismissed, setDismissed] = useState(false);
   const [seconds, setSeconds] = useState(() => Math.ceil((idle.remaining() ?? 0) / 1000));
-  useEffect(() => idle.subscribeTick(() => setSeconds(Math.ceil((idle.remaining() ?? 0) / 1000))), [idle]);
+  useEffect(
+    () => idle.subscribeTick(() => setSeconds(Math.ceil((idle.remaining() ?? 0) / 1000))),
+    [idle]
+  );
   useEffect(() => {
     // 경고 상태·보이기·계정의 변화를 구독하되 매초 tick은 닫음을 바꾸지 않는다.
     const reset = () => setDismissed(false);
     let previous = idle.state();
     return idle.subscribe(() => {
       const next = idle.state();
-      if (next.phase !== 'warning' || (!previous.visible && next.visible) || previous.sessionId !== next.sessionId) reset();
+      if (
+        next.phase !== 'warning' ||
+        (!previous.visible && next.visible) ||
+        previous.sessionId !== next.sessionId
+      )
+        reset();
       previous = next;
     });
   }, [idle]);
   return (
-    <Dialog open={state.phase === 'warning' && state.leader && !dismissed} title="세션 만료 안내" onClose={() => setDismissed(true)}>
+    <Dialog
+      open={state.phase === 'warning' && state.leader && !dismissed}
+      title="세션 만료 안내"
+      onClose={() => setDismissed(true)}
+    >
       <p>남은 시간: {seconds}초</p>
-      <Button disabled={state.extending} onClick={() => void idle.extend()}>연장</Button>
+      <Button disabled={state.extending} onClick={() => void idle.extend()}>
+        연장
+      </Button>
     </Dialog>
   );
 }

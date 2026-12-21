@@ -4,10 +4,15 @@ import { useState } from 'react';
 import { vendorKeysSchema, type VendorKeysInput } from './show-form';
 
 /** initial은 바깥 폼의 현재 키, onConfirm은 확인한 키를 바깥 폼에 넣는 동작이다. */
-export function useVendorKeysForm(initial: VendorKeysInput['keys'], onConfirm: (keys: VendorKeysInput['keys']) => void) {
+export function useVendorKeysForm(
+  initial: VendorKeysInput['keys'],
+  onConfirm: (keys: VendorKeysInput['keys']) => void
+) {
   const [source] = useState(() => ({
     id: 'vendor-keys',
-    values: { keys: initial.length === 0 ? [{ key: crypto.randomUUID(), value: '' }] : [...initial] },
+    values: {
+      keys: initial.length === 0 ? [{ key: crypto.randomUUID(), value: '' }] : [...initial],
+    },
   }));
   const editor = useSaveForm({
     schema: vendorKeysSchema,

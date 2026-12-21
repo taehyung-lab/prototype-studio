@@ -3,7 +3,14 @@ import { useSaveForm } from '@boosterlab/web-kit/form';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readSavedWorkflow, saveWorkflow } from '../../api/workflows';
-import { draftSchema, initialWorkflow, publishSchema, workflowConditionalFields, workflowReferences, type WorkflowValues } from './workflow-form';
+import {
+  draftSchema,
+  initialWorkflow,
+  publishSchema,
+  workflowConditionalFields,
+  workflowReferences,
+  type WorkflowValues,
+} from './workflow-form';
 
 const SOURCE = { id: 'example', values: initialWorkflow };
 
@@ -29,7 +36,11 @@ export function useWorkflowForm() {
       await readSavedWorkflow(result.id);
       setNotice(t('workflows.published'));
     },
-    secondary: { schema: draftSchema, save: saveDraft, onSaved: () => setNotice(t('workflows.draftSaved')) },
+    secondary: {
+      schema: draftSchema,
+      save: saveDraft,
+      onSaved: () => setNotice(t('workflows.draftSaved')),
+    },
   });
   return { editor, notice };
 }

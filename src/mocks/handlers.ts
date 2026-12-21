@@ -11,10 +11,16 @@ const BULK_LIMIT = 5;
 
 /** 브라우저 mock에서만 응답을 조금 늦춰 대기 상태를 볼 수 있게 한다. */
 async function latency() {
-  if (typeof window !== 'undefined' && import.meta.env.MODE === 'mock') await delay(mockDb.latencyMs);
+  if (typeof window !== 'undefined' && import.meta.env.MODE === 'mock')
+    await delay(mockDb.latencyMs);
 }
 
-function envelope(status: number, resultCode: number, resultMessage: string, data: DefaultBodyType) {
+function envelope(
+  status: number,
+  resultCode: number,
+  resultMessage: string,
+  data: DefaultBodyType
+) {
   return HttpResponse.json({ header: { resultCode, resultMessage }, data }, { status });
 }
 const ok = (data: DefaultBodyType) => envelope(200, 200, 'OK', data);
@@ -25,7 +31,9 @@ function bearer(request: Request): string | undefined {
 
 /** 보호 경로 공통: 토큰이 없거나 만료면 401. */
 function unauthorized(request: Request) {
-  return mockDb.isValidToken(bearer(request)) ? undefined : envelope(401, 4010, 'Access token expired', null);
+  return mockDb.isValidToken(bearer(request))
+    ? undefined
+    : envelope(401, 4010, 'Access token expired', null);
 }
 
 function findProduct(id: string | readonly string[] | undefined): Product | undefined {
@@ -34,8 +42,12 @@ function findProduct(id: string | readonly string[] | undefined): Product | unde
 
 /** 코드 중복이면 Spring 형식의 필드 오류(400, data 배열)를 돌려준다. */
 function duplicateCode(body: ProductUpsertRequest, selfId?: string) {
-  const taken = mockDb.products.some((product) => product.code === body.code && product.productId !== selfId);
-  return taken ? envelope(400, 4000, 'Invalid input', [{ field: 'code', validCode: 'DUPLICATE' }]) : undefined;
+  const taken = mockDb.products.some(
+    (product) => product.code === body.code && product.productId !== selfId
+  );
+  return taken
+    ? envelope(400, 4000, 'Invalid input', [{ field: 'code', validCode: 'DUPLICATE' }])
+    : undefined;
 }
 
 /** 공연 예시 mock: 올린 파일 수(파일 id). 새로 고침 뒤 기억할 필요가 없는 예시 값이다. */
@@ -48,10 +60,14 @@ export const handlers = [
     if (denied) return denied;
     await latency();
     const body = (await request.json()) as { mode?: string; values?: unknown };
-    if (body.mode !== 'draft' && body.mode !== 'publish') return envelope(400, 4000, 'Invalid mode', null);
+    if (body.mode !== 'draft' && body.mode !== 'publish')
+      return envelope(400, 4000, 'Invalid mode', null);
     const parsed = (body.mode === 'draft' ? draftSchema : publishSchema).safeParse(body.values);
     if (!parsed.success) return envelope(400, 4000, 'Invalid values', null);
-    if (parsed.data.selected !== '' && !parsed.data.items.some((item) => item.id === parsed.data.selected))
+    if (
+      parsed.data.selected !== '' &&
+      !parsed.data.items.some((item) => item.id === parsed.data.selected)
+    )
       return envelope(400, 4000, 'Invalid reference', null);
     const saved = { saved: parsed.data, id: `w-${mockDb.workflows.length + 1}` };
     mockDb.workflows.push(saved);
@@ -81,11 +97,16 @@ export const handlers = [
     const denied = unauthorized(request);
     if (denied) return denied;
     await latency();
-    const body = (await request.json()) as { title: string; rounds: { startAt: string }[]; seatFileId?: string };
+    const body = (await request.json()) as {
+      title: string;
+      rounds: { startAt: string }[];
+      seatFileId?: string;
+    };
     if (body.title.startsWith('E2E-실패')) return envelope(500, 5000, 'Server error', null);
     const seen = new Set<string>();
     const duplicates = body.rounds.flatMap((round, index) => {
-      if (seen.has(round.startAt)) return [{ field: `rounds[${index}].startAt`, validCode: 'DUPLICATE' }];
+      if (seen.has(round.startAt))
+        return [{ field: `rounds[${index}].startAt`, validCode: 'DUPLICATE' }];
       seen.add(round.startAt);
       return [];
     });
@@ -100,7 +121,10 @@ export const handlers = [
     const body = (await request.json()) as Omit<MockTerms, 'termsId'>;
     if (mockDb.terms.some((terms) => terms.version === body.version))
       return envelope(400, 4000, 'Invalid input', [{ field: 'version', validCode: 'DUPLICATE' }]);
-    const created: MockTerms = { ...body, termsId: `t-${String(mockDb.terms.length + 1).padStart(3, '0')}` };
+    const created: MockTerms = {
+      ...body,
+      termsId: `t-${String(mockDb.terms.length + 1).padStart(3, '0')}`,
+    };
     mockDb.terms.push(created);
     return ok(created);
   }),
@@ -114,7 +138,8 @@ export const handlers = [
   http.post(`${API}/auth/sign-in`, async ({ request }) => {
     await latency();
     const body = (await request.json()) as { loginId?: string; password?: string };
-    if (body.loginId !== 'admin' || body.password !== 'password') return envelope(401, 4011, 'Bad credentials', null);
+    if (body.loginId !== 'admin' || body.password !== 'password')
+      return envelope(401, 4011, 'Bad credentials', null);
     return ok({ accessToken: mockDb.issueToken() });
   }),
 
@@ -153,7 +178,10 @@ export const handlers = [
     const size = Number(query.get('size') ?? 20);
     const rows = mockDb.products
       .filter(
-        (product) => keyword === undefined || product.name.toLowerCase().includes(keyword) || product.code.toLowerCase().includes(keyword),
+        (product) =>
+          keyword === undefined ||
+          product.name.toLowerCase().includes(keyword) ||
+          product.code.toLowerCase().includes(keyword)
       )
       .filter((product) => statuses.length === 0 || statuses.includes(product.status))
       .filter((product) => categoryId === null || product.categoryId === categoryId)
@@ -167,7 +195,15 @@ export const handlers = [
       });
     const content = rows
       .slice(page * size, page * size + size)
-      .map(({ stock: _stock, description: _description, options: _options, updatedAt: _updatedAt, ...summary }) => summary);
+      .map(
+        ({
+          stock: _stock,
+          description: _description,
+          options: _options,
+          updatedAt: _updatedAt,
+          ...summary
+        }) => summary
+      );
     return ok({ content, totalElements: rows.length });
   }),
 
@@ -176,7 +212,9 @@ export const handlers = [
     const denied = unauthorized(request);
     if (denied) return denied;
     const query = new URL(request.url).searchParams;
-    const keywords = query.getAll('keyword').map((item) => item.split(':') as [keyof MemberSummary, string]);
+    const keywords = query
+      .getAll('keyword')
+      .map((item) => item.split(':') as [keyof MemberSummary, string]);
     const methods = query.getAll('signupMethod');
     const statuses = query.getAll('accountStatus');
     const periodType = (query.get('periodType') ?? 'joinedAt') as 'joinedAt' | 'lastLoginAt';
@@ -185,9 +223,12 @@ export const handlers = [
     const [sortKey = 'joinedAt', direction = 'desc'] = (query.get('sort') ?? '').split(',');
     const page = Number(query.get('page') ?? 0);
     const size = Number(query.get('size') ?? 100);
-    const rows = mockDb.members.filter((member) =>
-      keywords.every(([field, value]) => String(member[field]).toLowerCase().includes(value.toLowerCase())),
-    )
+    const rows = mockDb.members
+      .filter((member) =>
+        keywords.every(([field, value]) =>
+          String(member[field]).toLowerCase().includes(value.toLowerCase())
+        )
+      )
       .filter((member) => methods.length === 0 || methods.includes(member.signupMethod))
       .filter((member) => statuses.length === 0 || statuses.includes(member.accountStatus))
       .filter((member) => from === null || member[periodType].slice(0, 10) >= from)
@@ -206,9 +247,14 @@ export const handlers = [
     await latency();
     const denied = unauthorized(request);
     if (denied) return denied;
-    const { memberIds, accountStatus } = (await request.json()) as { memberIds: string[]; accountStatus: MemberSummary['accountStatus'] };
+    const { memberIds, accountStatus } = (await request.json()) as {
+      memberIds: string[];
+      accountStatus: MemberSummary['accountStatus'];
+    };
     if (memberIds.length > BULK_LIMIT) return envelope(200, 3001, 'Too many items at once', null);
-    mockDb.members = mockDb.members.map((member) => (memberIds.includes(member.id) ? { ...member, accountStatus } : member));
+    mockDb.members = mockDb.members.map((member) =>
+      memberIds.includes(member.id) ? { ...member, accountStatus } : member
+    );
     return ok({ changedCount: memberIds.length });
   }),
 
@@ -238,7 +284,7 @@ export const handlers = [
     const { productIds } = (await request.json()) as { productIds: string[] };
     if (productIds.length > BULK_LIMIT) return envelope(200, 3001, 'Too many items at once', null);
     mockDb.products = mockDb.products.map((product) =>
-      productIds.includes(product.productId) ? { ...product, status: 'INACTIVE' } : product,
+      productIds.includes(product.productId) ? { ...product, status: 'INACTIVE' } : product
     );
     return ok({ deactivatedCount: productIds.length });
   }),
@@ -260,8 +306,15 @@ export const handlers = [
     const body = (await request.json()) as ProductUpsertRequest;
     const duplicate = duplicateCode(body, product.productId);
     if (duplicate) return duplicate;
-    const updated: Product = { ...product, ...body, description: body.description ?? null, updatedAt: new Date().toISOString() };
-    mockDb.products = mockDb.products.map((item) => (item.productId === product.productId ? updated : item));
+    const updated: Product = {
+      ...product,
+      ...body,
+      description: body.description ?? null,
+      updatedAt: new Date().toISOString(),
+    };
+    mockDb.products = mockDb.products.map((item) =>
+      item.productId === product.productId ? updated : item
+    );
     return ok(updated);
   }),
 ];

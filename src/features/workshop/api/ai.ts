@@ -1,4 +1,4 @@
-import { minutes, design, layout } from '../model/ai-schema';
+import { minutes, design, layout, timeLimits } from '../model/ai-schema';
 import { type Meeting, type Version, version } from '../model/meeting';
 import { prototypeHtml } from '../model/prototype';
 import { reviewRequest } from '../model/revision';
@@ -15,7 +15,11 @@ async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
     const { code } = (await response.json().catch(() => ({ code: '' }))) as { code: string };
     const messages: Record<string, string> = {
       busy: '다른 AI 요청이 실행 중입니다. 완료 후 다시 시도하세요.',
-      timeout: 'AI 실행이 3분 제한 시간을 초과했습니다. 요청할 화면 수를 줄여 보세요.',
+      timeout:
+        `AI 실행이 ${timeLimits[task] / 60000}분 제한 시간을 초과했습니다. ` +
+        (task === 'minutes'
+          ? '자료를 나누어 덧붙이거나 필요한 부분만 남겨 보세요.'
+          : '요청할 화면 수를 줄여 보세요.'),
       login: 'Codex 로그인이 필요합니다. 이 컴퓨터에서 로그인하세요.',
       missing: '서버에서 Codex 실행 파일을 찾지 못했습니다. 설치와 실행 경로를 확인하세요.',
       quota: 'Codex 사용 한도에 도달했습니다. 사용량을 확인하세요.',

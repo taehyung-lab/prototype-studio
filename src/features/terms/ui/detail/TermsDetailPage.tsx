@@ -24,7 +24,9 @@ export function TermsDetailPage({ termsId }: { readonly termsId: string }) {
           <Detail.Fields>
             <Detail.Field label={t('terms.fields.version')}>{terms.version}</Detail.Field>
             <Detail.Field label={t('terms.fields.effectiveAt')}>{terms.effectiveAt}</Detail.Field>
-            <Detail.Field label={t('terms.fields.status')}>{t(`terms.status.${terms.status}`)}</Detail.Field>
+            <Detail.Field label={t('terms.fields.status')}>
+              {t(`terms.status.${terms.status}`)}
+            </Detail.Field>
             <Detail.Field label={t('terms.fields.publishedAt')}>{terms.publishedAt}</Detail.Field>
             <Detail.Field label={t('terms.fields.body')}>{terms.body}</Detail.Field>
           </Detail.Fields>

@@ -12,7 +12,9 @@ export function ProductActions({
 }: {
   readonly total: number;
   readonly selectedCount: number;
-  readonly deactivateSelected: (ids: readonly string[]) => Promise<{ readonly completedIds: readonly string[]; readonly details: number }>;
+  readonly deactivateSelected: (
+    ids: readonly string[]
+  ) => Promise<{ readonly completedIds: readonly string[]; readonly details: number }>;
   readonly done: number | undefined;
 }) {
   const { t } = useTranslation();

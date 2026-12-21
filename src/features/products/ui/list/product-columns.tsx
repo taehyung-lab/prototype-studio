@@ -10,13 +10,22 @@ export function useProductColumns(categoryName: (id: string) => string | undefin
   const columns: readonly ListColumn<ProductSummary>[] = [
     { key: 'name', header: t('products.fields.name'), sort: 'name', cell: (row) => row.name },
     { key: 'code', header: t('products.fields.code'), cell: (row) => row.code },
-    { key: 'status', header: t('products.fields.status'), cell: (row) => <StatusBadge status={row.status} /> },
+    {
+      key: 'status',
+      header: t('products.fields.status'),
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
     {
       key: 'categoryId',
       header: t('products.fields.category'),
       cell: (row) => categoryName(row.categoryId) ?? t('common.empty'),
     },
-    { key: 'price', header: t('products.fields.price'), sort: 'price', cell: (row) => formatPrice(row.price, i18n.language) },
+    {
+      key: 'price',
+      header: t('products.fields.price'),
+      sort: 'price',
+      cell: (row) => formatPrice(row.price, i18n.language),
+    },
     {
       key: 'createdAt',
       header: t('products.fields.createdAt'),

@@ -45,11 +45,19 @@ export function ProductDetailPage({
 }
 
 /** 준비된 상품 내용. */
-function ProductDetail({ product, onEdit }: { readonly product: Product; readonly onEdit: () => void }) {
+function ProductDetail({
+  product,
+  onEdit,
+}: {
+  readonly product: Product;
+  readonly onEdit: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const categories = useCategoryOptions();
   const categoryName = categories.nameOf(product.categoryId) ?? t('common.empty');
-  const item = (label: string, value: ReactNode) => <Detail.Field label={label}>{value}</Detail.Field>;
+  const item = (label: string, value: ReactNode) => (
+    <Detail.Field label={label}>{value}</Detail.Field>
+  );
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-6">
       <header className="mb-4 flex items-start justify-between gap-4">
@@ -59,9 +67,7 @@ function ProductDetail({ product, onEdit }: { readonly product: Product; readonl
             <code>{product.code}</code>
           </p>
         </div>
-        <Button onClick={onEdit}>
-          {t('products.edit')}
-        </Button>
+        <Button onClick={onEdit}>{t('products.edit')}</Button>
       </header>
       <Detail.Fields>
         {item(t('products.fields.status'), <StatusBadge status={product.status} />)}
@@ -76,11 +82,13 @@ function ProductDetail({ product, onEdit }: { readonly product: Product; readonl
                 {option.name} (+{formatPrice(option.extraPrice, i18n.language)})
               </li>
             ))}
-          </ul>,
+          </ul>
         )}
         {item(
           t('products.fields.description'),
-          product.description === '' ? null : <span className="whitespace-pre-wrap">{product.description}</span>,
+          product.description === '' ? null : (
+            <span className="whitespace-pre-wrap">{product.description}</span>
+          )
         )}
         {item(t('products.fields.createdAt'), formatDate(product.createdAt, i18n.language))}
         {item(t('products.fields.updatedAt'), formatDate(product.updatedAt, i18n.language))}

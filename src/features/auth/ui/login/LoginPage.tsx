@@ -30,9 +30,18 @@ export function LoginPage({
             {notice}
           </p>
         )}
-        <Form editor={editor} protect={false} renderFailure={(failure) => t(loginFailureCopyKey(failure) ?? failureCopyKey(failure))}>
+        <Form
+          editor={editor}
+          protect={false}
+          renderFailure={(failure) => t(loginFailureCopyKey(failure) ?? failureCopyKey(failure))}
+        >
           <F.Text name="loginId" label={t('auth.loginId')} autoFocus autoComplete="username" />
-          <F.Text name="password" label={t('auth.password')} type="password" autoComplete="current-password" />
+          <F.Text
+            name="password"
+            label={t('auth.password')}
+            type="password"
+            autoComplete="current-password"
+          />
           <F.Failure />
           <F.Submit>{t('auth.submit')}</F.Submit>
           {showMockHint && <p>{t('auth.mockHint')}</p>}

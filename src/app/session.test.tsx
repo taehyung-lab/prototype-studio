@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { session } from '@/runtime/web-kit';
 
 /** 목록 화면이 함께 보내는 분류 선택지 조회를 뺀 요청. 이 검사는 목록 조회와 재발급의 순서를 본다. */
-const withoutOptions = (requests: readonly SentRequest[]) => requests.filter((request) => request.line !== 'GET /api/categories');
+const withoutOptions = (requests: readonly SentRequest[]) =>
+  requests.filter((request) => request.line !== 'GET /api/categories');
 
 describe('session', () => {
   it('reissues once on 401 and resends the read with the new token', async () => {
@@ -34,8 +35,14 @@ describe('session', () => {
 
     expect(await screen.findByText('세션이 만료되었습니다. 다시 로그인하세요.')).toBeTruthy();
     expect(router.state.location.pathname).toBe('/login');
-    expect(router.state.location.search).toEqual({ reason: 'server', redirect: '/products?keyword=lamp' });
-    expect(withoutOptions(requests).map((request) => request.line)).toEqual(['GET /api/products?keyword=lamp&page=0&size=20&sort=createdAt,desc', 'POST /api/auth/reissue']);
+    expect(router.state.location.search).toEqual({
+      reason: 'server',
+      redirect: '/products?keyword=lamp',
+    });
+    expect(withoutOptions(requests).map((request) => request.line)).toEqual([
+      'GET /api/products?keyword=lamp&page=0&size=20&sort=createdAt,desc',
+      'POST /api/auth/reissue',
+    ]);
     expect(session.current()).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/아이디/)));
   });
@@ -52,18 +59,25 @@ describe('session', () => {
     expect(session.current()?.credentials.accessToken).toMatch(/^mock-access-/);
   });
 
-  it.each(['/\\evil.example', '//evil.example', 'https://evil.example', '/login?redirect=/products'])(
+  it.each([
+    '/\\evil.example',
+    '//evil.example',
+    'https://evil.example',
+    '/login?redirect=/products',
+  ])(
     'drops the way back %j that could leave the app or loop to login, and goes to the default page',
     async (back) => {
       const user = userEvent.setup();
-      const { router } = renderApp(`/login?redirect=${encodeURIComponent(back)}`, { signedIn: false });
+      const { router } = renderApp(`/login?redirect=${encodeURIComponent(back)}`, {
+        signedIn: false,
+      });
       expect(router.state.location.search).toEqual({});
       await user.type(await screen.findByLabelText(/아이디/), 'admin');
       await user.type(screen.getByLabelText(/비밀번호/), 'password');
       await user.click(screen.getByRole('button', { name: '로그인' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/products'));
-    },
+    }
   );
 
   it('shows an inline message when the credentials are rejected and does not open a session', async () => {
@@ -73,7 +87,9 @@ describe('session', () => {
     await user.type(screen.getByLabelText(/비밀번호/), 'wrong');
     await user.click(screen.getByRole('button', { name: '로그인' }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe('아이디 또는 비밀번호가 올바르지 않습니다.');
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '아이디 또는 비밀번호가 올바르지 않습니다.'
+    );
     expect(session.current()).toBeNull();
   });
 });

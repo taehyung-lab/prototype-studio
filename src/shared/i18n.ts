@@ -56,7 +56,8 @@ export const sharedResources = {
         sessionEnded: '다른 곳에서 로그인해 이 세션이 종료되었습니다.',
         notExist: '요청한 대상이 존재하지 않습니다.',
       },
-      resultUnknown: '저장 결과를 확인할 수 없습니다. 다시 불러와 반영 여부를 확인한 뒤 진행하세요.',
+      resultUnknown:
+        '저장 결과를 확인할 수 없습니다. 다시 불러와 반영 여부를 확인한 뒤 진행하세요.',
       unattached: '서버가 일부 입력을 받아들이지 않았습니다. 입력을 확인하세요.',
       unknown: '알 수 없는 오류가 발생했습니다.',
     },
@@ -117,7 +118,8 @@ export const sharedResources = {
         sessionEnded: 'Your session ended because you signed in somewhere else.',
         notExist: 'The requested item does not exist.',
       },
-      resultUnknown: 'We could not confirm whether your save went through. Reload and check before continuing.',
+      resultUnknown:
+        'We could not confirm whether your save went through. Reload and check before continuing.',
       unattached: 'The server rejected some of your input. Review the form.',
       unknown: 'Something went wrong.',
     },

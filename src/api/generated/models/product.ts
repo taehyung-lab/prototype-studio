@@ -21,8 +21,8 @@ export interface Product {
   updatedAt: string;
   categoryId: string;
   /**
-     * @minItems 1
-     * @maxItems 5
-     */
+   * @minItems 1
+   * @maxItems 5
+   */
   options: ProductOption[];
 }

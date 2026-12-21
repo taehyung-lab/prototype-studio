@@ -23,7 +23,9 @@ export function AppShell() {
       <div className="min-h-screen">
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-8 px-6">
-            <span className="text-sm font-semibold tracking-tight text-slate-900">{t('app.title')}</span>
+            <span className="text-sm font-semibold tracking-tight text-slate-900">
+              {t('app.title')}
+            </span>
             <nav className="flex gap-1 text-sm">
               <Link
                 to="/products"
@@ -49,17 +51,26 @@ export function AppShell() {
               >
                 {t('app.nav.shows')}
               </Link>
-              <Link to="/form-workflows" className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">{t('workflows.title')}</Link>
+              <Link
+                to="/form-workflows"
+                className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100"
+              >
+                {t('workflows.title')}
+              </Link>
             </nav>
             <div className="ml-auto flex items-center gap-2">
-              <div role="group" aria-label={t('app.language')} className="flex rounded-md border border-slate-200 p-0.5 text-xs">
+              <div
+                role="group"
+                aria-label={t('app.language')}
+                className="flex rounded-md border border-slate-200 p-0.5 text-xs"
+              >
                 {LANGUAGES.map((language) => (
                   <Button
                     key={language}
                     variant="ghost"
                     aria-pressed={i18n.language === language}
                     onClick={() => changeLanguage(language)}
-                    className="rounded px-2 py-1 uppercase text-slate-500 aria-pressed:bg-slate-900 aria-pressed:text-white"
+                    className="rounded px-2 py-1 text-slate-500 uppercase aria-pressed:bg-slate-900 aria-pressed:text-white"
                   >
                     {language}
                   </Button>

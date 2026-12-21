@@ -9,11 +9,15 @@ import { describe, expect, it } from 'vitest';
 describe('product list', () => {
   it('replaces a non-canonical entry URL and requests only the canonical search', async () => {
     // 역순 기간(묶음 전체 버림), 기본값과 같은 page, 모르는 key, 순서가 다른 상태 목록.
-    const { router, requests } = renderApp('/products?keyword=lamp&statuses=INACTIVE,ACTIVE&from=2026-03-01&to=2026-02-01&page=1&foo=1');
+    const { router, requests } = renderApp(
+      '/products?keyword=lamp&statuses=INACTIVE,ACTIVE&from=2026-03-01&to=2026-02-01&page=1&foo=1'
+    );
 
     expect(await screen.findByRole('cell', { name: 'Desk Lamp' })).toBeTruthy();
     expect(router.state.location.search).toEqual({ keyword: 'lamp', statuses: 'ACTIVE,INACTIVE' });
-    expect(decodeURIComponent(router.state.location.href)).toBe('/products?keyword=lamp&statuses=ACTIVE,INACTIVE');
+    expect(decodeURIComponent(router.state.location.href)).toBe(
+      '/products?keyword=lamp&statuses=ACTIVE,INACTIVE'
+    );
     // 확인할 서버 선택지 값이 없으면 목록과 분류 선택지(필터 UI)를 함께 요청한다.
     expect(requests.map((request) => request.line).sort()).toEqual([
       'GET /api/categories',
@@ -30,11 +34,17 @@ describe('product list', () => {
 
     await user.click(screen.getByRole('button', { name: '검색' }));
     await waitFor(() => expect(router.state.location.search).toEqual({ keyword: 'lamp' }));
-    await waitFor(() => expect(requests.map((request) => request.line)).toContain('GET /api/products?keyword=lamp&page=0&size=20&sort=createdAt,desc'));
+    await waitFor(() =>
+      expect(requests.map((request) => request.line)).toContain(
+        'GET /api/products?keyword=lamp&page=0&size=20&sort=createdAt,desc'
+      )
+    );
   });
 
   it('drops a fixed-list value that does not exist and keeps the other fields', async () => {
-    const { router, requests } = renderApp('/products?keyword=lamp&statuses=ACTIVE,BOGUS&sort=color');
+    const { router, requests } = renderApp(
+      '/products?keyword=lamp&statuses=ACTIVE,BOGUS&sort=color'
+    );
 
     expect(await screen.findByRole('cell', { name: 'Desk Lamp' })).toBeTruthy();
     expect(router.state.location.search).toEqual({ keyword: 'lamp' });
@@ -61,7 +71,9 @@ describe('product list', () => {
 
     expect(await screen.findByRole('cell', { name: 'Desk Lamp' })).toBeTruthy();
     expect(router.state.location.search).toEqual({ categoryId: 'c-living' });
-    expect(requests.map((request) => request.line)).toContain('GET /api/products?categoryId=c-living&page=0&size=20&sort=createdAt,desc');
+    expect(requests.map((request) => request.line)).toContain(
+      'GET /api/products?categoryId=c-living&page=0&size=20&sort=createdAt,desc'
+    );
   });
 
   it('clears only the category while keeping the keyword and status filters', async () => {
@@ -73,7 +85,9 @@ describe('product list', () => {
     await user.click(screen.getByRole('button', { name: '전체' }));
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: '검색' }));
-    await waitFor(() => expect(router.state.location.search).toEqual({ keyword: 'lamp', statuses: 'ACTIVE' }));
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ keyword: 'lamp', statuses: 'ACTIVE' })
+    );
   });
 
   it('holds the list when the options cannot be loaded and retries both on request', async () => {
@@ -81,12 +95,23 @@ describe('product list', () => {
     let fail = true;
     server.use(
       http.get('*/api/categories', () =>
-        fail ? HttpResponse.json({ header: { resultCode: 500, resultMessage: 'Error' }, data: null }, { status: 500 }) : undefined,
-      ),
+        fail
+          ? HttpResponse.json(
+              { header: { resultCode: 500, resultMessage: 'Error' }, data: null },
+              { status: 500 }
+            )
+          : undefined
+      )
     );
     const { router, requests } = renderApp('/products?categoryId=c-living');
 
-    expect(await screen.findByText('분류 선택지를 불러오지 못해 목록을 조회하지 않았습니다.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(
+      await screen.findByText(
+        '분류 선택지를 불러오지 못해 목록을 조회하지 않았습니다.',
+        {},
+        { timeout: 5000 }
+      )
+    ).toBeTruthy();
     expect(router.state.location.search).toEqual({ categoryId: 'c-living' });
     expect(requests.some((request) => request.line.startsWith('GET /api/products'))).toBe(false);
 
@@ -109,8 +134,12 @@ describe('product list', () => {
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: '판매 중지' }));
 
-    expect((await within(dialog).findByRole('alert')).textContent).toBe('요청을 처리할 수 없습니다.');
-    expect(requests.filter((request) => request.line === 'POST /api/products/deactivate')).toHaveLength(1);
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      '요청을 처리할 수 없습니다.'
+    );
+    expect(
+      requests.filter((request) => request.line === 'POST /api/products/deactivate')
+    ).toHaveLength(1);
 
     // 실패 뒤 닫아도 선택은 그대로다(성공했을 때만 비운다).
     await user.click(within(dialog).getByRole('button', { name: '취소' }));

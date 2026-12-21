@@ -8,13 +8,16 @@ import { describe, expect, it } from 'vitest';
 
 /** 휴면 회원만 보이는 결과(15명, 가상화 기준 50행 미만이라 jsdom에서도 행이 그려진다). */
 const DORMANT = '/members?searched=true&accountStatuses=%5B%22DORMANT%22%5D';
-const statusRequests = (requests: readonly { line: string }[]) => requests.filter((request) => request.line === 'POST /api/members/status');
+const statusRequests = (requests: readonly { line: string }[]) =>
+  requests.filter((request) => request.line === 'POST /api/members/status');
 
 describe('member bulk status change (BulkSelectAction)', () => {
   it('refuses without a chosen value using the app default message and sends nothing', async () => {
     const user = userEvent.setup();
     const { requests } = renderApp(DORMANT);
-    const rows = await screen.findAllByRole('checkbox', { name: /^(Kim|Lee|Park|Choi|Jung|Kang|Yoon|Han|Seo|Lim) / });
+    const rows = await screen.findAllByRole('checkbox', {
+      name: /^(Kim|Lee|Park|Choi|Jung|Kang|Yoon|Han|Seo|Lim) /,
+    });
     await user.click(rows[0]!);
     await user.click(screen.getByRole('button', { name: '상태 변경' }));
     expect((await screen.findByRole('alert')).textContent).toBe('바꿀 값을 먼저 선택하세요.');
@@ -25,7 +28,9 @@ describe('member bulk status change (BulkSelectAction)', () => {
   it('confirms with the chosen value, applies it on the server and keeps the value after success', async () => {
     const user = userEvent.setup();
     const { requests } = renderApp(DORMANT);
-    const rows = await screen.findAllByRole('checkbox', { name: /^(Kim|Lee|Park|Choi|Jung|Kang|Yoon|Han|Seo|Lim) / });
+    const rows = await screen.findAllByRole('checkbox', {
+      name: /^(Kim|Lee|Park|Choi|Jung|Kang|Yoon|Han|Seo|Lim) /,
+    });
     const firstName = rows[0]!.getAttribute('aria-label')!;
     const secondName = rows[1]!.getAttribute('aria-label')!;
     await user.click(rows[0]!);
@@ -40,7 +45,9 @@ describe('member bulk status change (BulkSelectAction)', () => {
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(statusRequests(requests)).toHaveLength(1);
-    const changed = mockDb.members.filter((member) => member.name === firstName || member.name === secondName);
+    const changed = mockDb.members.filter(
+      (member) => member.name === firstName || member.name === secondName
+    );
     expect(changed.map((member) => member.accountStatus)).toEqual(['BLOCKED', 'BLOCKED']);
     // 바뀐 두 명은 휴면 조건에서 빠지고(목록 재조회), 고른 값은 다음 작업을 위해 그대로 남는다.
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: firstName })).toBeNull());
@@ -50,7 +57,9 @@ describe('member bulk status change (BulkSelectAction)', () => {
   it('describes the value fixed at open even if the choice changes before the next open', async () => {
     const user = userEvent.setup();
     renderApp(DORMANT);
-    const rows = await screen.findAllByRole('checkbox', { name: /^(Kim|Lee|Park|Choi|Jung|Kang|Yoon|Han|Seo|Lim) / });
+    const rows = await screen.findAllByRole('checkbox', {
+      name: /^(Kim|Lee|Park|Choi|Jung|Kang|Yoon|Han|Seo|Lim) /,
+    });
     await user.click(rows[0]!);
     const select = screen.getByRole('combobox', { name: '바꿀 계정 상태' });
     await user.click(select);

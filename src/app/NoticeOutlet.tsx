@@ -11,9 +11,18 @@ export function NoticeOutlet() {
   return (
     <div className="fixed right-4 bottom-4 z-50 flex w-80 flex-col gap-2">
       {items.map((item) => (
-        <div key={item.id} role="status" className="flex items-start justify-between gap-3 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
+        <div
+          key={item.id}
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
           <span>{t(item.messageKey)}</span>
-          <Button variant="ghost" className="text-slate-300 hover:text-white" aria-label={t('app.dismiss')} onClick={() => notices.dismiss(item.id)}>
+          <Button
+            variant="ghost"
+            className="text-slate-300 hover:text-white"
+            aria-label={t('app.dismiss')}
+            onClick={() => notices.dismiss(item.id)}
+          >
             ×
           </Button>
         </div>

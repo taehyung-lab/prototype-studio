@@ -9,5 +9,8 @@ export interface SignInResponse {
 
 /** 로그인 요청만 보낸다. 세션 시작·이동은 하지 않는다(로그인 flow의 완료 단계가 맡는다). */
 export async function signIn(values: LoginValues): Promise<SignInResponse> {
-  return { accessToken: (await signInRequest({ loginId: values.loginId, password: values.password })).accessToken };
+  return {
+    accessToken: (await signInRequest({ loginId: values.loginId, password: values.password }))
+      .accessToken,
+  };
 }

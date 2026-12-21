@@ -15,9 +15,12 @@ export function useLoginFlow({ redirect }: { readonly redirect: string | undefin
     save: signIn,
     onSaved: async (response) => {
       // 완료를 다시 시도할 때 같은 토큰으로 세션 세대를 또 열지 않는다.
-      if (session.current()?.credentials.accessToken !== response.accessToken) session.start({ accessToken: response.accessToken });
+      if (session.current()?.credentials.accessToken !== response.accessToken)
+        session.start({ accessToken: response.accessToken });
       // 돌아갈 곳이 없으면 앱 첫 경로로 간다. 첫 경로가 기본 화면을 정한다(routes/_app/index.tsx).
-      await (redirect === undefined ? navigate({ to: '/', replace: true }) : navigate({ href: redirect, replace: true }));
+      await (redirect === undefined
+        ? navigate({ to: '/', replace: true })
+        : navigate({ href: redirect, replace: true }));
     },
   });
   return { editor };

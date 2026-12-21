@@ -78,9 +78,14 @@ function checkPlan(sources: Source[], plan: Minutes['points'][number]['plan']): 
   const state = plan.state === '' || !refs.length ? '확인 안 됨' : plan.state;
   return { state, note: plan.note.trim(), refs };
 }
-// 회차 제목 줄: '10월 22일(목) - 워크샵 7회차 (주제…)', '3회차 회의 종합'처럼 줄 첫머리(날짜·워크숍 뒤)에 n회차가 온다.
-// '1일 2회차 공연은…', '10월 19일(월) 4회차 워크샵에서는…'처럼 문장 속 회차는 제목으로 보지 않는다(날짜 뒤에는 '-'가 있어야 제목).
-const sessionHeading = /^(?:\d{1,2}월\s*\d{1,2}일\S*\s*[-–]\s*)?(?:워크[샵숍]\s*)?(\d+)\s*회차/;
+// 회차 제목 줄: '10월 22일(목) - 워크샵 7회차 (주제…)', '3회차 회의 종합'처럼 줄 첫머리(날짜·워크숍 뒤)에 n회차가 오고 문장으로 끝나지 않는다.
+// 문장 속 회차는 제목으로 보지 않는다: '1일 2회차 공연은…'(날짜 뒤 '-' 없음), '3회차에서 정한 대로…'(회차에 조사가 붙음),
+// '3회차 때 정한 순서도 그대로 둔다.'(마침표로 끝남).
+const sessionHeading =
+  /^(?:\d{1,2}월\s*\d{1,2}일\S*\s*[-–]\s*)?(?:워크[샵숍]\s*)?(\d+)\s*회차(?=$|[\s(:\-–])/;
+const sentenceEnd = /[.。]$|[다요]$/;
+const headingSession = (line: string) =>
+  sentenceEnd.test(line) ? undefined : sessionHeading.exec(line)?.[1];
 /**
  * 근거 줄이 나온 회의 차수. 한 문서에 여러 회차가 이어 적힌 경우(예: 워크숍 1~10회차 회의록)가 많아
  * 근거 줄 위로 가장 가까운 회차 제목 줄을 찾고, 없으면 자료의 차수를 쓴다.
@@ -92,8 +97,8 @@ export function sessionOf(sources: Source[], ref: string) {
   if (source.kind === '합의서') return '합의서';
   const lines = source.body.split('\n').slice(0, Number(match[2]));
   for (const line of lines.reverse()) {
-    const found = sessionHeading.exec(line.trim());
-    if (found) return found[1] + '회차';
+    const found = headingSession(line.trim());
+    if (found) return found + '회차';
   }
   return (source.round ?? 1) + '차';
 }
@@ -123,11 +128,14 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
   const points = drafted.map((p): Point => {
     const refs = validRefs(m.sources, p.refs);
     const id = p.id || fresh.shift()!.id;
-    // 개발자가 시연에 넣기로 한 선택은 같은 키로 남은 요구사항에 그대로 둔다.
-    const included = keep && m.points.some((x) => x.id === id && x.included);
+    // 개발자의 선택(시연에 포함, 직접 고친 상태·담당)은 같은 키로 남은 요구사항에 그대로 둔다.
+    const before = keep ? m.points.find((x) => x.id === id) : undefined;
+    const included = before?.included === true;
+    const decided = before?.decidedByDeveloper === true;
     // AI가 합의라고 해도 원문에 있는 근거 줄이 없으면 합의로 두지 않는다.
-    const status: AgreementState = needsEvidence(p.status) && !refs.length ? '미확정' : p.status;
-    const owner = ownerOf(p.owner, registered);
+    const proposed: AgreementState = needsEvidence(p.status) && !refs.length ? '미확정' : p.status;
+    const status = decided ? (before.status ?? proposed) : proposed;
+    const owner = decided ? before.owner : ownerOf(p.owner, registered);
     const plan = hasPlan && p.plan.state ? checkPlan(m.sources, p.plan) : undefined;
     return {
       id,
@@ -137,6 +145,7 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
       ...(owner && { owner }),
       ...(plan && { plan }),
       ...(included && { included }),
+      ...(decided && { decidedByDeveloper: true }),
     };
   });
 

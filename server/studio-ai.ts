@@ -5,10 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Plugin } from 'vite';
-import { design, minutes, layout } from '../src/features/workshop/model/ai-schema';
+import { design, minutes, layout, timeLimits } from '../src/features/workshop/model/ai-schema';
 
 // 회의 정리는 여러 회차 자료를 항목 100개 이상으로 나눌 수 있어 화면 생성보다 오래 걸린다.
-export const timeLimits = { minutes: 600000, design: 180000, layout: 180000 };
 const instructions = {
   layout: `회의 요구와 선택된 의견, 첨부 이미지 순서와 기존 시연을 반영하고 개발자가 고른 checklist의 빠지거나 다르게 구현된 요구사항을 note대로 반영한 실제 업무용 한국어 웹 시연. summary는 변경 요약, html은 main 안에 삽입할 마크업, css는 반응형 스타일. 화면을 나란히 배치하거나 목록, 표, 상세 등 업무에 어울리는 레이아웃과 가상 데이터를 사용한다. 하드코딩된 시나리오보다 조작 결과가 보이도록 한다. 기능은 아래 계약만 사용. 스크립트, 외부 자원, URL, 폼, style 속성, 주석, 마크다운 금지. css는 @, 역슬래시, 꺾쇠, url 금지.
 html 최상위는 하나 이상의 <section data-screen="고유영문이름">. 첫 화면에서 모든 화면으로 도달 가능해야 한다. 내부 태그는 div header footer nav aside article h1 h2 h3 h4 p span small strong b em hr br ul ol li dl dt dd table thead tbody tfoot tr th td label input select option textarea button output fieldset legend progress details summary만 허용. 속성은 class id type value min max step for required placeholder checked selected colspan rowspan aria-label data-point(연결한 요구사항의 id, 예: R2. meeting.points에 없는 id는 쓰지 않고 지워진 요구사항의 data-point는 뺀다) 및 아래 동작 전용 속성만 허용한다. id는 전체에서 고유한 영문 숫자 하이픈 조합. 버튼은 반드시 data-go="이동할 화면 이름" 또는 data-set="key=value" 포함. data-if="체크박스ID"와 data-else="미선택시 화면 이름"를 함께 넣어 data-go와 분기 가능. data-set으로 설정한 값에 따라 div data-show="key=value" 표시 가능. 출력은 <output data-bind="실제 입력 또는 select의 id"></output>. 입력 타입은 text number date checkbox email radio range. 모든 버튼 동작 가능하게. 5개 화면 이내로 핵심에 집중. 예시임을 명시하고 실명은 가상으로.`,

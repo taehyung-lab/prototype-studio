@@ -18,7 +18,10 @@ export function recordRequests(): SentRequest[] {
   const sent: SentRequest[] = [];
   server.events.on('request:start', ({ request }) => {
     const url = new URL(request.url);
-    sent.push({ line: `${request.method} ${url.pathname}${decodeURIComponent(url.search)}`, authorization: request.headers.get('Authorization') });
+    sent.push({
+      line: `${request.method} ${url.pathname}${decodeURIComponent(url.search)}`,
+      authorization: request.headers.get('Authorization'),
+    });
   });
   return sent;
 }

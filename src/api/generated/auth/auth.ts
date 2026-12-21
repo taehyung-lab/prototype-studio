@@ -5,50 +5,38 @@
  * 스타터의 예시 계약. 실제 서버 명세로 교체한다. 모든 응답은 Spring 봉투 { header: { resultCode, resultMessage }, data }이며 resultCode 200만 성공이다.
  * OpenAPI spec version: 0.1.0
  */
-import type {
-  EmptyEnvelope,
-  SignInRequest,
-  TokenEnvelope
-} from '../models';
+import type { EmptyEnvelope, SignInRequest, TokenEnvelope } from '../models';
 
 import { apiRequest } from '../../../runtime/web-kit';
 
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
-
-  export const signIn = (
-    signInRequest: SignInRequest,
- options?: SecondParameter<typeof apiRequest<TokenEnvelope>>,) => {
-      return apiRequest<TokenEnvelope>(
-      {url: `/api/auth/sign-in`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: signInRequest
+export const signIn = (
+  signInRequest: SignInRequest,
+  options?: SecondParameter<typeof apiRequest<TokenEnvelope>>
+) => {
+  return apiRequest<TokenEnvelope>(
+    {
+      url: `/api/auth/sign-in`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: signInRequest,
     },
-      options);
-    }
-  /**
+    options
+  );
+};
+/**
  * refresh 쿠키로 새 access 토큰을 발급한다. 401이면 재발급 불가(세션 종료).
  */
-export const reissueToken = (
-
- options?: SecondParameter<typeof apiRequest<TokenEnvelope>>,) => {
-      return apiRequest<TokenEnvelope>(
-      {url: `/api/auth/reissue`, method: 'POST'
-    },
-      options);
-    }
-  /**
+export const reissueToken = (options?: SecondParameter<typeof apiRequest<TokenEnvelope>>) => {
+  return apiRequest<TokenEnvelope>({ url: `/api/auth/reissue`, method: 'POST' }, options);
+};
+/**
  * 클라이언트가 캡처한 access 토큰을 Authorization 헤더에 직접 실어 보낸다.
  */
-export const signOut = (
-
- options?: SecondParameter<typeof apiRequest<EmptyEnvelope>>,) => {
-      return apiRequest<EmptyEnvelope>(
-      {url: `/api/auth/sign-out`, method: 'POST'
-    },
-      options);
-    }
-  export type SignInResult = NonNullable<Awaited<ReturnType<typeof signIn>>>
-export type ReissueTokenResult = NonNullable<Awaited<ReturnType<typeof reissueToken>>>
-export type SignOutResult = NonNullable<Awaited<ReturnType<typeof signOut>>>
+export const signOut = (options?: SecondParameter<typeof apiRequest<EmptyEnvelope>>) => {
+  return apiRequest<EmptyEnvelope>({ url: `/api/auth/sign-out`, method: 'POST' }, options);
+};
+export type SignInResult = NonNullable<Awaited<ReturnType<typeof signIn>>>;
+export type ReissueTokenResult = NonNullable<Awaited<ReturnType<typeof reissueToken>>>;
+export type SignOutResult = NonNullable<Awaited<ReturnType<typeof signOut>>>;

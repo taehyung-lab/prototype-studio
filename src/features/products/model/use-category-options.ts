@@ -6,7 +6,11 @@ import { categoryOptionsQuery } from '../api/categories';
 export function useCategoryOptions() {
   const query = useQuery(categoryOptionsQuery());
   return {
-    status: query.isError ? { failure: query.error } : query.data === undefined ? ('loading' as const) : ('ready' as const),
+    status: query.isError
+      ? { failure: query.error }
+      : query.data === undefined
+        ? ('loading' as const)
+        : ('ready' as const),
     options: (query.data ?? []).map((category) => ({ value: category.id, label: category.name })),
     retry: () => void query.refetch(),
     /** 분류 id → 이름. 선택지를 아직 못 받았거나 없는 id면 undefined. */

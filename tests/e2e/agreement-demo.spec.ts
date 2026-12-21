@@ -128,6 +128,8 @@ test('합의 시연본 HTML로 추적표와 시연 위치를 함께 본다', asy
   await file.getByRole('tab', { name: '합의 추적표' }).click();
   await file.locator('#row-R1').getByRole('button', { name: '화면 1곳' }).click();
   await expect(file.getByRole('tabpanel', { name: '시연 화면' })).toBeVisible();
+  // 시연 화면은 추적표 문서와 다른 출처로 떼어 둔다(스크립트만 허용).
+  await expect(file.locator('iframe[title="시연"]')).toHaveAttribute('sandbox', 'allow-scripts');
   const demo = file.frameLocator('iframe[title="시연"]');
   await expect(demo.getByRole('button', { name: '예약 확정' })).toBeVisible();
   await expect(demo.getByRole('button', { name: '예약 확정' })).toHaveClass(/viewing/);

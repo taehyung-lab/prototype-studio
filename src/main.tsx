@@ -16,5 +16,5 @@ if (root === null) throw new Error('#root element is missing');
 createRoot(root).render(
   <StrictMode>
     <App router={createAppRouter()} />
-  </StrictMode>,
+  </StrictMode>
 );

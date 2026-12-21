@@ -6,7 +6,8 @@ import { createFileRoute, redirect } from '@tanstack/react-router';
 export const Route = createFileRoute('/_app')({
   // 토큰이 유효한지는 서버만 안다. 여기서는 자격증명이 있는지만 본다.
   beforeLoad: ({ location }) => {
-    if (!isSignedIn()) throw redirect({ to: '/login', search: { redirect: location.href }, replace: true });
+    if (!isSignedIn())
+      throw redirect({ to: '/login', search: { redirect: location.href }, replace: true });
   },
   component: AppShell,
 });

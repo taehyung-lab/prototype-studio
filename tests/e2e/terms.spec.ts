@@ -9,7 +9,8 @@ test('terms create confirms, saves once, acknowledges and opens the detail', asy
   await expect(page).toHaveURL(/\/products$/);
   const posts: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/terms') posts.push(request.url());
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/terms')
+      posts.push(request.url());
   });
   // 메뉴로 이동한다(새로 고침 뒤 저장은 아래 검사가 본다).
   await page.getByRole('link', { name: '약관 등록' }).click();
@@ -40,7 +41,9 @@ test('terms create confirms, saves once, acknowledges and opens the detail', asy
 });
 
 // 새로 고침 직후 첫 요청이 쓰기여도 mock 서버가 발급한 토큰을 기억해야 한다(실제 서버처럼). 잊으면 쓰기마다 401 → 재발급 → 재전송이 끼어든다.
-test('terms saved right after a full reload are saved once and open the detail', async ({ page }) => {
+test('terms saved right after a full reload are saved once and open the detail', async ({
+  page,
+}) => {
   await page.goto('/login');
   await page.getByLabel('아이디').fill('admin');
   await page.getByLabel('비밀번호').fill('password');
@@ -49,7 +52,8 @@ test('terms saved right after a full reload are saved once and open the detail',
   const api: string[] = [];
   page.on('response', (response) => {
     const url = new URL(response.url());
-    if (url.pathname.startsWith('/api/')) api.push(`${response.request().method()} ${url.pathname} ${response.status()}`);
+    if (url.pathname.startsWith('/api/'))
+      api.push(`${response.request().method()} ${url.pathname} ${response.status()}`);
   });
   await page.goto('/terms/new');
   await page.getByLabel(/버전/).fill('9.2');
@@ -58,7 +62,10 @@ test('terms saved right after a full reload are saved once and open the detail',
   await page.getByLabel(/본문/).fill('E2E-새로 고침 뒤 저장');
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '저장' }).click();
-  await page.getByRole('alertdialog', { name: '저장되었습니다.' }).getByRole('button', { name: '확인' }).click();
+  await page
+    .getByRole('alertdialog', { name: '저장되었습니다.' })
+    .getByRole('button', { name: '확인' })
+    .click();
   await expect(page).toHaveURL(/\/terms\/t-\d+$/);
   await expect(page.getByText('E2E-새로 고침 뒤 저장')).toBeVisible();
   expect(api.filter((line) => line.startsWith('POST /api/terms'))).toEqual(['POST /api/terms 200']);

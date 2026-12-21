@@ -8,13 +8,13 @@
 
 export interface ProductOption {
   /**
-     * @minLength 1
-     * @maxLength 30
-     */
+   * @minLength 1
+   * @maxLength 30
+   */
   name: string;
   /**
-     * 원 단위 추가금액
-     * @minimum 0
-     */
+   * 원 단위 추가금액
+   * @minimum 0
+   */
   extraPrice: number;
 }

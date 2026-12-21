@@ -3,5 +3,7 @@ import { isRequestFailure } from '@boosterlab/web-kit/failure';
 
 /** 자격증명 거절이면 그 문구 키, 아니면 undefined(공용 실패 문구를 쓴다). */
 export function loginFailureCopyKey(failure: unknown): string | undefined {
-  return isRequestFailure(failure) && failure.kind === 'unauthorized' ? 'auth.credentialRejected' : undefined;
+  return isRequestFailure(failure) && failure.kind === 'unauthorized'
+    ? 'auth.credentialRejected'
+    : undefined;
 }

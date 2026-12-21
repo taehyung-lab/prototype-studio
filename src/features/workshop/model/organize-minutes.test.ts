@@ -163,12 +163,18 @@ describe('AI 회의 정리 반영', () => {
         '3회차 회의 종합',
         '10월 19일(월) 4회차 워크샵에서는 남은 내용을 이어서 본다.',
         '1일 2회차 공연은 1회차 종료 후 수동으로 종료한다.',
+        '10월 22일(목) - 워크샵 7회차 (주제: 결제)',
+        '3회차에서 정한 대로 결제 수단은 유지한다.',
+        '3회차 때 정한 순서도 그대로 둔다.',
+        '합의 사항: 결제 화면은 한 번에 보여 준다.',
       ].join('\n'),
     };
     const list = [workshop, sources[1]!, { ...sources[0]!, round: 2 }];
     expect(sessionOf(list, 'S1:2')).toBe('1회차');
     expect(sessionOf(list, 'S1:5')).toBe('3회차');
     expect(sessionOf(list, 'S1:6')).toBe('3회차');
+    // 7회차 본문이 '3회차에서…'로 시작해도 아래 줄은 7회차다.
+    expect(sessionOf(list, 'S1:10')).toBe('7회차');
     expect(sessionOf(list, 'S2:1')).toBe('합의서');
     expect(sessionOf(list, 'S3:1')).toBe('2차');
     expect(sessionOf(list, 'S9:1')).toBeUndefined();
@@ -258,6 +264,33 @@ describe('AI 회의 정리 반영', () => {
       ['R4', '없는 키'],
       ['R5', '승인 후 알림'],
     ]);
+  });
+
+  it('개발자가 직접 고친 합의 상태와 다음 담당은 다시 정리해도 같은 키로 남으면 유지한다', () => {
+    const m = meeting({
+      points: [
+        {
+          id: 'R2',
+          text: '고를 때 합계 표시',
+          refs: ['S1:1'],
+          status: '합의',
+          owner: '운영팀',
+          decidedByDeveloper: true,
+        },
+        { id: 'R3', text: '승인 후 알림', refs: ['S1:4'], status: '미확정' },
+      ],
+    });
+    const points = [
+      point('고를 때 합계 표시', ['S1:1'], '요청 기록', { id: 'R2', owner: '개발팀' }),
+      point('승인 후 알림', ['S1:4'], '요청 기록', { id: 'R3', owner: '개발팀' }),
+    ];
+    const again = organizeMinutes(m, { ...result, points }, true);
+    expect(again.points.map((p) => [p.id, p.status, p.owner])).toEqual([
+      ['R2', '합의', '운영팀'],
+      ['R3', '요청 기록', '개발팀'],
+    ]);
+    expect(again.points[0]!.decidedByDeveloper).toBe(true);
+    expect(again.points.filter(inDemo).map((p) => p.id)).toEqual(['R2']);
   });
 
   it('개발자가 시연에 넣은 기본 제외 항목은 다시 정리해도 같은 키로 남으면 포함을 유지한다', () => {

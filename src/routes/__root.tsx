@@ -10,9 +10,16 @@ export const Route = createRootRoute({
 /** 앱 전체는 이탈 보호 하나를 쓰고, 로그인은 제품 예외(protect={false})를 명시한다. */
 function Root() {
   const { t } = useTranslation();
-  const leave = { title: t('common.unsavedTitle'), description: t('common.unsavedBody'), confirm: t('common.leave'), keep: t('common.stay') };
+  const leave = {
+    title: t('common.unsavedTitle'),
+    description: t('common.unsavedBody'),
+    confirm: t('common.leave'),
+    keep: t('common.stay'),
+  };
   return (
-    <FormGuard messages={{ navigate: leave, cancel: leave, navigationFailed: t('common.navigationFailed') }}>
+    <FormGuard
+      messages={{ navigate: leave, cancel: leave, navigationFailed: t('common.navigationFailed') }}
+    >
       <Outlet />
     </FormGuard>
   );

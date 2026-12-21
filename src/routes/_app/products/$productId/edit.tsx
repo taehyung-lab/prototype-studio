@@ -9,5 +9,7 @@ export const Route = createFileRoute('/_app/products/$productId/edit')({
 function ProductEditRoute() {
   const { productId } = Route.useParams();
   const navigate = Route.useNavigate();
-  return <ProductEditPage productId={productId} onBack={() => void navigate({ to: '/products' })} />;
+  return (
+    <ProductEditPage productId={productId} onBack={() => void navigate({ to: '/products' })} />
+  );
 }

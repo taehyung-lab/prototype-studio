@@ -3,7 +3,13 @@ import { useSaveForm } from '@boosterlab/web-kit/form';
 import { useRecord } from '@boosterlab/web-kit/record';
 import { useNavigate } from '@tanstack/react-router';
 import { productQuery, useUpdateProduct } from '../../api/products';
-import { productFieldError, productFormSchema, toProductFormValues, toProductUpsertRequest, type ProductFormOutput } from './product-form';
+import {
+  productFieldError,
+  productFormSchema,
+  toProductFormValues,
+  toProductUpsertRequest,
+  type ProductFormOutput,
+} from './product-form';
 import type { Product } from '../product';
 import { useCategoryOptions } from '../use-category-options';
 

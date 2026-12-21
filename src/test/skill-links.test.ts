@@ -10,19 +10,26 @@ const skillsDir = join(root, '.agents/skills');
 const kitSkills = join(root, 'node_modules/@boosterlab/web-kit/skills');
 
 it('links every skill the installed web-kit ships, and nothing else under web-kit-*', () => {
-  const shipped = readdirSync(kitSkills).filter((name) => existsSync(join(kitSkills, name, 'SKILL.md'))).sort();
-  const linked = readdirSync(skillsDir).filter((name) => name.startsWith('web-kit-')).sort();
+  const shipped = readdirSync(kitSkills)
+    .filter((name) => existsSync(join(kitSkills, name, 'SKILL.md')))
+    .sort();
+  const linked = readdirSync(skillsDir)
+    .filter((name) => name.startsWith('web-kit-'))
+    .sort();
   expect(linked).toEqual(shipped);
   for (const name of linked) {
     const path = join(skillsDir, name);
     expect(lstatSync(path).isSymbolicLink(), `${name} is a link`).toBe(true);
-    expect(resolve(skillsDir, readlinkSync(path)), `${name} points at the installed package`).toBe(join(kitSkills, name));
+    expect(resolve(skillsDir, readlinkSync(path)), `${name} points at the installed package`).toBe(
+      join(kitSkills, name)
+    );
   }
 });
 
 it('has no broken skill links', () => {
   for (const name of readdirSync(skillsDir)) {
     const path = join(skillsDir, name);
-    if (lstatSync(path).isSymbolicLink()) expect(existsSync(join(path, 'SKILL.md')), `${name} resolves`).toBe(true);
+    if (lstatSync(path).isSymbolicLink())
+      expect(existsSync(join(path, 'SKILL.md')), `${name} resolves`).toBe(true);
   }
 });

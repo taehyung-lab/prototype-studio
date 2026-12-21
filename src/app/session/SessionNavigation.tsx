@@ -13,20 +13,30 @@ function routeAfterEnd(router: AnyRouter, by: Extract<SessionChange, { kind: 'en
       ? {}
       : by === 'other-tab'
         ? { reason: 'other-tab' as const }
-        : { reason: 'server' as const, redirect: here.pathname === '/login' ? undefined : here.href };
+        : {
+            reason: 'server' as const,
+            redirect: here.pathname === '/login' ? undefined : here.href,
+          };
   void router.navigate({ to: '/login', search, replace: true, ignoreBlocker: true });
 }
 
 /** 세션 구독을 앱 수명 동안 둔다. router는 이동에만 쓴다. */
-export function SessionNavigation({ router, children }: { readonly router: AnyRouter; readonly children: ReactNode }) {
+export function SessionNavigation({
+  router,
+  children,
+}: {
+  readonly router: AnyRouter;
+  readonly children: ReactNode;
+}) {
   useEffect(
     () =>
       session.subscribe((change) => {
         if (change.kind === 'ended') routeAfterEnd(router, change.by);
         // 다른 탭에서 다른 계정으로 바뀌었다. 이전 화면 데이터는 web-kit QueryClient가 이미 비웠다.
-        else if (change.kind === 'replaced') void router.navigate({ to: '/', replace: true, ignoreBlocker: true });
+        else if (change.kind === 'replaced')
+          void router.navigate({ to: '/', replace: true, ignoreBlocker: true });
       }),
-    [router],
+    [router]
   );
   return children;
 }

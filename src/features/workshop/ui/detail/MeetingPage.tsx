@@ -167,7 +167,9 @@ function Detail({ m, save, show }: Actions) {
                   edit({
                     ...draft,
                     points: draft.points.map((x) =>
-                      x.id === p.id ? { ...x, status: status as AgreementState } : x
+                      x.id === p.id
+                        ? { ...x, status: status as AgreementState, decidedByDeveloper: true }
+                        : x
                     ),
                   })
                 }
@@ -191,7 +193,9 @@ function Detail({ m, save, show }: Actions) {
                   edit({
                     ...draft,
                     points: draft.points.map((x) =>
-                      x.id === p.id ? { ...x, owner: e.target.value || undefined } : x
+                      x.id === p.id
+                        ? { ...x, owner: e.target.value || undefined, decidedByDeveloper: true }
+                        : x
                     ),
                   })
                 }

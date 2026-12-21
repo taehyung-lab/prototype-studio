@@ -3,7 +3,8 @@ export const workflowResources = {
   ko: {
     workflows: {
       title: '작성 예제',
-      description: '항목을 선택한 뒤 삭제하면 참조 정리를 확인합니다. 제목 없이도 임시 저장할 수 있습니다.',
+      description:
+        '항목을 선택한 뒤 삭제하면 참조 정리를 확인합니다. 제목 없이도 임시 저장할 수 있습니다.',
       name: '제목',
       requiredTitle: '제목을 입력해 주세요.',
       hasNote: '추가 설명 사용',
@@ -27,7 +28,8 @@ export const workflowResources = {
   en: {
     workflows: {
       title: 'Editing example',
-      description: 'Removing a selected item asks to clear its references. A draft can be saved without a title.',
+      description:
+        'Removing a selected item asks to clear its references. A draft can be saved without a title.',
       name: 'Title',
       requiredTitle: 'Enter a title.',
       hasNote: 'Use additional description',

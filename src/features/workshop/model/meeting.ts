@@ -41,6 +41,8 @@ export type Point = {
   owner?: string;
   plan?: PlanCheck;
   included?: boolean;
+  /** 개발자가 합의 상태나 다음 담당을 직접 고쳤다. 다시 정리해도 AI 제안으로 덮지 않는다. */
+  decidedByDeveloper?: boolean;
 };
 export type Notes = {
   title: string;
