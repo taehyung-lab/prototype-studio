@@ -6,7 +6,7 @@ import { shownByDefault, type AgreementState } from './agreement';
 /** 합의 상태. 직접 쓴 요구사항은 상태가 없으며 합의로 본다. */
 export const statusOf = (p: Pick<Point, 'status'>): AgreementState => p.status ?? '합의';
 /** 확인이 끝났다면 시연에 들어갈 내용인지: 합의·방향만 합의이거나 개발자가 직접 넣은 것. */
-export const forDemo = (p: Point) =>
+export const forDemo = (p: Pick<Point, 'status' | 'scope' | 'included'>) =>
   p.scope !== '제외' &&
   p.scope !== '보류' &&
   (p.included === true || (p.scope !== '결정 필요' && shownByDefault(statusOf(p))));
