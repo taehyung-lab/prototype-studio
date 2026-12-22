@@ -1,132 +1,147 @@
-import { importNotion } from '../api/workspace';
-import { summarize } from '../api/ai';
-import { readDocument } from './read-document';
+import { generate, sketch, sourceImages, summarize } from '../api/ai';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
 import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
-import { guessKind, makeMeeting, sourceKinds, type Meeting, type Source } from './meeting';
+import type { Agenda } from './ai-schema';
+import {
+  guessKind,
+  makeMeeting,
+  sourceKinds,
+  type Material,
+  type Meeting,
+  type Source,
+} from './meeting';
 import { parseTeams } from './organize-minutes';
+import { keyedPoints } from './requirements';
+import { emptyDraft } from './revision';
 import { useStoreMeeting } from './use-workshop';
 
-async function fingerprint(body: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
-  return btoa(String.fromCharCode(...new Uint8Array(digest)));
-}
+/**
+ * 회의 등록: 글 한 칸과 자료(파일·이미지·링크) 중 무엇이든 넣는다.
+ * 기본은 'AI로 정리하기' → 빠른 초안(제목·방향·안건)을 '이렇게 정리할까요?' 창에서 고치고 확인 →
+ * 회의 저장 → 확인한 안건을 기준으로 자세히 정리 → 첫 시연 생성 → 시연 화면.
+ * 'AI 없이 등록'은 원문을 줄 단위로 정리해 바로 저장한다. 입력은 확인 전까지 임시 저장한다.
+ */
 const schema = z.object({
   title: z.string().max(160),
   date: z.iso.date('날짜를 YYYY-MM-DD로 입력하세요.'),
   notes: z.string().max(100000),
-  reference: z.string().max(100000),
   notesKind: z.enum(sourceKinds),
-  referenceKind: z.enum(sourceKinds),
   teams: z.string().max(2000),
-  links: z.string(),
-  notion: z.object({ url: z.string(), digest: z.string() }).optional(),
 });
 export type Fields = z.infer<typeof schema>;
 const key = 'studio:registration';
-function draft(): { values: Fields; files: Source[] } {
+function draft(): { values: Fields; materials: Material[] } {
+  const empty: Fields = {
+    title: '',
+    notes: '',
+    date: new Date().toLocaleDateString('sv-SE'),
+    notesKind: '회의록',
+    teams: '',
+  };
   const raw = localStorage.getItem(key);
-  // 자료 종류와 참석 팀을 넣기 전의 임시 저장본도 그대로 이어 쓴다.
-  return raw
-    ? (({ values, files }) => ({
-        values: { notesKind: '회의록', referenceKind: '기타', teams: '', ...values },
-        files,
-      }))(JSON.parse(raw))
-    : {
-        values: {
-          title: '',
-          notes: '',
-          date: new Date().toLocaleDateString('sv-SE'),
-          links: '',
-          reference: '',
-          notesKind: '회의록',
-          referenceKind: '기타',
-          teams: '',
-        },
-        files: [],
-      };
+  if (!raw) return { values: empty, materials: [] };
+  const saved = JSON.parse(raw) as {
+    values: Partial<Fields>;
+    materials?: Material[];
+    files?: Source[];
+  };
+  // 자료를 '파일' 목록으로 저장하던 이전 임시 저장본도 이어 쓴다.
+  const files = (saved.files ?? []).map(
+    (f): Material => ({ name: f.name, kind: 'document', body: f.body, sourceKind: f.kind })
+  );
+  return { values: { ...empty, ...saved.values }, materials: saved.materials ?? files };
 }
-export function useRegistration(created: (id: string) => Promise<void>) {
-  const [ai, setAI] = useState(false);
-  const [summarizing, setSummarizing] = useState(false);
+/** 붙인 자료를 회의 자료(sources)로 바꾼다. 노션은 본문, 피그마는 화면 이미지, 그 밖의 링크는 주소만 남는다. */
+function materialSources(materials: Material[]): Source[] {
+  return materials.map((m) => {
+    if (m.kind === 'image') return { name: m.name, body: '', image: m.image, link: m.link };
+    if (m.kind === 'link') return { name: new URL(m.link!).hostname, body: '', link: m.link };
+    if (m.link)
+      return {
+        name: m.edited ? 'Notion 본문 · 편집본' : 'Notion 본문',
+        body: m.body ?? '',
+        link: m.link,
+        kind: m.sourceKind ?? '기타',
+      };
+    return { name: m.name, body: m.body ?? '', kind: m.sourceKind ?? guessKind(m.name) };
+  });
+}
+function collect(data: Fields, materials: Material[]) {
+  const sources: Source[] = [];
+  if (data.notes.trim())
+    sources.push({ name: '회의 내용', body: data.notes, kind: data.notesKind });
+  sources.push(...materialSources(materials));
+  if (!sources.length)
+    throw new FormRejection([], '회의 내용, 파일 또는 링크 중 하나를 넣어 주세요.');
+  return sources.map((s) => ({ ...s, round: 1 }));
+}
+const reason = (e: unknown) =>
+  e instanceof Error && !(e instanceof z.ZodError) ? e.message : '응답 형식을 확인하세요.';
+
+/** AI 초안을 확인한 뒤 진행 단계. failed면 저장한 회의(id)에서 이어 간다. */
+export type Progress =
+  | { step: 'idle' | 'saving' | 'detail' | 'demo' }
+  | { step: 'failed'; message: string; id?: string };
+type Review = { data: Fields; sources: Source[]; agenda: Agenda };
+
+export function useRegistration({
+  created,
+  demo,
+}: {
+  created: (id: string) => Promise<void>;
+  demo: (id: string) => Promise<void>;
+}) {
   const storeMeeting = useStoreMeeting();
   const saved = useRef(false);
   const [initial] = useState(draft);
-  const [files, setFiles] = useState(initial.files);
+  const [materials, setMaterials] = useState(initial.materials);
   const [warning, warn] = useState('');
-  const [reading, setReading] = useState(false);
+  const [review, setReview] = useState<Review | null>(null);
+  const [progress, setProgress] = useState<Progress>({ step: 'idle' });
   const [source] = useState(() => ({ id: 'new', values: initial.values }));
+  function finish() {
+    saved.current = true;
+    localStorage.removeItem(key);
+  }
   const editor = useSaveForm({
     source,
     schema,
-    save: async (data: Fields) => {
-      const sources: Source[] = [];
-      if (data.notes.trim())
-        sources.push({ name: '회의 내용', body: data.notes, kind: data.notesKind, round: 1 });
-      const notion = data.notion;
-      const reference: Source = {
-        name: '참고 문서 본문',
-        body: data.reference,
-        kind: data.referenceKind,
-        round: 1,
-      };
-      if (data.reference.trim()) sources.push(reference);
-      sources.push(...files.map((f) => ({ ...f, round: 1 })));
-      for (const link of data.links
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean)) {
-        if (!z.url({ protocol: /^https?$/ }).safeParse(link).success)
-          throw new FormRejection([], 'http 또는 https 주소를 한 줄에 하나씩 입력하세요.');
-        if (notion?.url === link && data.reference.trim()) {
-          reference.name =
-            notion.digest === (await fingerprint(data.reference))
-              ? 'Notion 본문'
-              : 'Notion 본문 · 편집본';
-          reference.link = link;
-          continue;
-        }
-        sources.push({ name: new URL(link).hostname, link, body: '' });
-      }
-      if (reading || !sources.length)
+    // 'AI로 정리하기': 저장하지 않고 초안만 만든다. 확인 창에서 고친 뒤 confirm이 저장한다.
+    save: async (data: Fields): Promise<Review> => {
+      const sources = collect(data, materials);
+      try {
+        return { data, sources, agenda: await sketch(sources, data.title, parseTeams(data.teams)) };
+      } catch (e) {
         throw new FormRejection(
           [],
-          reading ? '파일을 읽고 있습니다.' : '회의 내용, 문서 또는 링크 중 하나를 추가하세요.'
+          (e instanceof Error && e.message === '본문 필요'
+            ? '읽을 수 있는 내용이 없습니다. 회의 내용이나 문서·이미지를 넣어 주세요.'
+            : 'AI 초안을 만들지 못했습니다. ' + reason(e)) + ' AI 없이 등록할 수도 있습니다.'
         );
-      let meeting: Meeting = {
-        ...makeMeeting(data.title, data.date, sources),
-        teams: parseTeams(data.teams),
-      };
-      if (ai) {
-        if (!sources.some((s) => s.body.trim()))
-          throw new FormRejection([], 'AI 정리에는 회의 내용 또는 문서 본문이 필요합니다.');
-        setSummarizing(true);
-        try {
-          meeting = await summarize(meeting, data.title);
-        } catch (e) {
-          throw new FormRejection(
-            [],
-            'AI 정리에 실패했습니다. ' +
-              (e instanceof Error && !(e instanceof z.ZodError)
-                ? e.message
-                : '응답 형식을 확인하세요.') +
-              ' AI 선택을 해제해 원문을 등록할 수도 있습니다.'
-          );
-        } finally {
-          setSummarizing(false);
-        }
-      }
-      try {
-        return await storeMeeting(meeting);
-      } catch (e) {
-        throw new FormRejection([], e instanceof Error ? e.message : '저장하지 못했습니다.');
       }
     },
-    onSaved: async (m) => {
-      saved.current = true;
-      localStorage.removeItem(key);
-      await created(m.id);
+    onSaved: (result: Review) => {
+      setProgress({ step: 'idle' });
+      setReview(result);
+    },
+    secondary: {
+      schema,
+      save: async (data: Fields) => {
+        const meeting = {
+          ...makeMeeting(data.title, data.date, collect(data, materials)),
+          teams: parseTeams(data.teams),
+        };
+        try {
+          return await storeMeeting(meeting);
+        } catch (e) {
+          throw new FormRejection([], e instanceof Error ? e.message : '저장하지 못했습니다.');
+        }
+      },
+      onSaved: async (m: Meeting) => {
+        finish();
+        await created(m.id);
+      },
     },
   });
   const store = editor.form.store;
@@ -134,83 +149,77 @@ export function useRegistration(created: (id: string) => Promise<void>) {
     function saveDraft() {
       if (saved.current) return;
       try {
-        localStorage.setItem(key, JSON.stringify({ values: store.state.values, files }));
+        localStorage.setItem(key, JSON.stringify({ values: store.state.values, materials }));
       } catch {
-        warn('임시 저장에 실패했습니다. 브라우저 저장 공간을 확인하세요.');
+        warn('임시 저장에 실패했습니다. 이미지 자료가 크면 다시 붙여야 할 수 있습니다.');
       }
     }
+    saveDraft();
     const subscription = store.subscribe(saveDraft);
     return () => subscription.unsubscribe();
-  }, [store, files]);
-  function changeFiles(next: Source[]) {
-    setFiles(next);
+  }, [store, materials]);
+
+  /** 확인한 초안으로 회의를 저장하고, 자세히 정리한 뒤 첫 시연까지 만든다. 실패하면 저장한 회의에서 이어 간다. */
+  async function confirm(agenda: Agenda) {
+    if (!review) return;
+    const { data, sources } = review;
+    setProgress({ step: 'saving' });
+    let m: Meeting;
     try {
-      localStorage.setItem(key, JSON.stringify({ values: store.state.values, files: next }));
-    } catch {
-      warn('파일을 임시 저장하지 못했습니다.');
-    }
-  }
-  async function attach(input: File[]) {
-    setReading(true);
-    warn('');
-    try {
-      const additions: Source[] = [];
-      const errors: string[] = [];
-      for (const file of input) {
-        try {
-          additions.push({ ...(await readDocument(file)), kind: guessKind(file.name) });
-        } catch (e) {
-          errors.push(e instanceof Error ? e.message : file.name + ' 읽기 실패');
-        }
-      }
-      if (additions.length) changeFiles([...files, ...additions]);
-      if (errors.length) warn(errors.join(' '));
-    } finally {
-      setReading(false);
-    }
-  }
-  const [importing, setImporting] = useState(false);
-  const [imported, mark] = useState('');
-  async function readLink() {
-    const links = store.state.values.links
-      .split('\n')
-      .map((s) => s.trim())
-      .filter((s) => /^https:\/\/((www|app)\.)?notion\.(so|com)\//i.test(s));
-    warn('');
-    if (links.length !== 1) {
-      warn('노션 페이지 주소를 한 개만 입력하세요.');
+      const base = makeMeeting(agenda.title, data.date, sources);
+      m = await storeMeeting({
+        ...base,
+        teams: parseTeams(data.teams),
+        summary: agenda.summary,
+        points: keyedPoints(
+          agenda.items.map((i) => i.text),
+          []
+        ).map((p, i) => ({ ...p, status: agenda.items[i]!.status })),
+        ai: true,
+      });
+      finish();
+    } catch (e) {
+      setProgress({ step: 'failed', message: '회의를 저장하지 못했습니다. ' + reason(e) });
       return;
     }
-    const url = links[0]!;
-    setImporting(true);
+    setProgress({ step: 'detail' });
     try {
-      const { body } = await importNotion(url);
-      const digest = await fingerprint(body);
-      const before = store.state.values.reference;
-      if (!body || before.length + body.length + 2 > 100000) throw Error();
-      editor.form.setFieldValue('notion', { url, digest });
-      editor.form.setFieldValue('reference', [before, body].filter(Boolean).join('\n\n'));
-      mark('노션에서 본문을 가져왔습니다. AI 정리 전에 아래 내용을 검토하세요.');
-    } catch {
-      warn(
-        '본문을 가져오지 못했습니다. Ego 로그인과 페이지 접근 권한을 확인하거나 본문을 붙여 넣으세요.'
-      );
-    } finally {
-      setImporting(false);
+      m = await storeMeeting(await summarize(m, agenda.title, true));
+    } catch (e) {
+      setProgress({
+        step: 'failed',
+        id: m.id,
+        message: '자세한 정리에 실패했습니다. 확인한 초안으로 회의를 저장했습니다. ' + reason(e),
+      });
+      return;
     }
+    setProgress({ step: 'demo' });
+    try {
+      const v = await generate(m, { ...emptyDraft, materials: sourceImages(m.sources) });
+      m = await storeMeeting({ ...m, versions: [v] });
+    } catch (e) {
+      setProgress({
+        step: 'failed',
+        id: m.id,
+        message: '시연을 만들지 못했습니다. 정리한 회의는 저장했습니다. ' + reason(e),
+      });
+      return;
+    }
+    await demo(m.id);
   }
   return {
-    readLink,
-    importing,
-    imported,
-    ai,
-    setAI,
-    summarizing,
     editor,
-    files,
-    changeFiles,
+    materials,
+    setMaterials,
     warning,
-    reading,
-    attach,
+    review,
+    progress,
+    confirm,
+    /** 초안 창을 닫고 입력으로 돌아간다. 자세한 정리가 실패해 저장한 회의가 있으면 회의 조회로 간다. */
+    closeReview: () => {
+      setReview(null);
+      setProgress({ step: 'idle' });
+    },
+    openMeeting: (id: string) => created(id),
   };
 }

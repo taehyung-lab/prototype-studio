@@ -34,7 +34,7 @@ const annotationBridge =
   viewBridge +
   `
 const sheet=document.createElement('style')
-sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#a95735;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #a95735;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #a95735;background:#a9573518}.region.active{background:#a9573535}.pin.pending{pointer-events:none}'
+sheet.textContent='body{min-height:100vh}body[data-pick]{touch-action:none;user-select:none}body[data-pick] *{cursor:crosshair}.pin{position:absolute;z-index:6;width:28px;height:28px;border:2px solid white;border-radius:50%;padding:0;background:#a95735;color:#fff;box-shadow:0 1px 5px #0004;font:bold 13px sans-serif;cursor:pointer}.pin.active{outline:3px solid #a95735;outline-offset:2px}.region{pointer-events:none;position:absolute;z-index:5;border:2px solid #a95735;background:#a9573518}.region.active{background:#a9573535}.pin.pending{pointer-events:none}.pin.mark{background:#174399}.region.mark{border-color:#174399;background:#17439918}'
 document.head.append(sheet)
 let state={pins:[]}, start=null, suppress=false
 redraw=()=>draw()
@@ -45,10 +45,11 @@ function coordinates(position){
  return {x:rect.left+scrollX+position.x*rect.width,y:rect.top+scrollY+position.y*rect.height,w:position.w*rect.width,h:position.h*rect.height}
 }
 ${captureSelection}
+// marker.kind가 'mark'면 수정 요청의 화면 표시(①②…), 아니면 의견 핀이다.
 function paint(marker){
  if(marker.position.screen && marker.position.screen!==document.querySelector('[data-screen]:not([hidden])')?.dataset.screen)return
  const {x,y,w,h}=coordinates(marker.position)
- const active=marker.id===state.active?' active':''
+ const active=(marker.id===state.active?' active':'')+(marker.kind==='mark'?' mark':'')
  if(w||h){
  const rect=document.createElement('div')
  rect.dataset.region=''
@@ -62,7 +63,7 @@ function paint(marker){
  pin.style.left=clamp(x-14,document.documentElement.clientWidth-30)+'px'
  pin.style.top=clamp(y-14,document.body.offsetHeight-30)+'px'
  pin.textContent=marker.number
- pin.setAttribute('aria-label','의견 '+marker.number)
+ pin.setAttribute('aria-label',marker.label||'의견 '+marker.number)
  pin.onclick=()=>send({thread:marker.id})
  document.body.append(pin)
  if(marker.id&&marker.id===state.reveal)pin.scrollIntoView({block:'nearest'})
@@ -109,7 +110,7 @@ document.addEventListener('pointerdown',e=>{
 document.addEventListener('pointermove',e=>{
  if(!start||!e.isPrimary)return
  draw()
- paint({position:position(e),number:state.next})
+ paint({position:position(e),number:state.next,kind:state.nextKind})
 })
 document.addEventListener('pointercancel',()=>{start=null;draw()})
 document.addEventListener('pointerup',e=>{

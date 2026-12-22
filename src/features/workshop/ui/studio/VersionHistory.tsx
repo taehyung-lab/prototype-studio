@@ -31,7 +31,34 @@ export function VersionHistory({ m, n }: { m: Meeting; n: number }) {
             ))}
           </div>
         ))}
-        {!items.length && !v.request && <p>기록된 추가 요청이 없습니다.</p>}
+        {v.marks?.map((k) => (
+          <div className="source" key={k.label}>
+            <small>화면 표시 · {k.target}</small>
+            <div>
+              {k.label} {k.note}
+            </div>
+          </div>
+        ))}
+        {v.materials?.length ? (
+          <div className="source">
+            <small>요청 자료 {v.materials.length}개</small>
+            {v.materials.map((item, i) => (
+              <div key={i}>
+                {item.image && <img alt={item.name + ' 미리보기'} src={item.image} />}
+                {item.link ? (
+                  <a href={item.link} target="_blank" rel="noreferrer">
+                    {item.name}
+                  </a>
+                ) : (
+                  item.name
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {!items.length && !v.request && !v.marks?.length && !v.materials?.length && (
+          <p>기록된 추가 요청이 없습니다.</p>
+        )}
       </details>
     </div>
   );

@@ -5,7 +5,16 @@ import { Textarea } from '@/shared/ui/textarea';
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog';
 import { Button } from '@/shared/ui/button';
-import { reviewRequest, selectedFeedback, needsTarget, scope, scopeNames } from '../model/revision';
+import {
+  emptyDraft,
+  reviewRequest,
+  selectedFeedback,
+  needsTarget,
+  scope,
+  scopeNames,
+  type RevisionDraft,
+} from '../model/revision';
+import { RequestMaterials } from './RequestMaterials';
 import { download } from './download';
 import { template, type Version } from '../model/meeting';
 import { inDemo, openChecks } from '../model/requirements';
@@ -15,9 +24,9 @@ export function GenerateDialog({
   save,
   show,
   close,
-  request = '',
-  feedbackIds = [],
-}: Actions & { close: () => void; request?: string; feedbackIds?: string[] }) {
+  draft = emptyDraft,
+}: Actions & { close: () => void; draft?: Omit<RevisionDraft, 'checkIds'> }) {
+  const { request, feedbackIds, marks } = draft;
   const previous = m.versions.at(-1);
   const feedback = selectedFeedback(m, feedbackIds);
   const text = feedback
@@ -35,13 +44,19 @@ export function GenerateDialog({
   const [example, setExample] = useState(false);
   const [free, setFree] = useState(!!previous?.layout);
   const [extra, setExtra] = useState(request);
+  // 수정 요청 화면에서 붙인 자료로 시작하고, 이 창에서 더 붙이거나 뺄 수 있다.
+  const [materials, setMaterials] = useState(draft.materials);
+  // '이거', '여기'처럼 대상이 없는 말은 화면 표시나 자료가 없을 때만 되묻는다.
   const unclear =
-    needsTarget(extra) ||
-    (!extra.trim() && feedback.some((c) => !c.position && needsTarget(c.text)));
+    !marks.length &&
+    !materials.length &&
+    (needsTarget(extra) ||
+      (!extra.trim() && feedback.some((c) => !c.position && needsTarget(c.text))));
   // 확인표에서 빠짐·다르게 됨으로 표시한 요구사항. 의견처럼 기본 포함하고 해제할 수 있다.
   const checks = openChecks(m);
   const [checkIds, setCheckIds] = useState(() => checks.map((c) => c.id));
-  const payload = () => reviewRequest(m, feedbackIds, extra, kind, live, checkIds);
+  const next: RevisionDraft = { request: extra, feedbackIds, checkIds, marks, materials };
+  const payload = () => reviewRequest(m, next, kind, live);
   const { failed, busy, submit } = useGeneration(
     m,
     save,
@@ -49,11 +64,9 @@ export function GenerateDialog({
       close();
       show();
     },
-    feedbackIds,
-    extra,
+    next,
     kind,
-    live,
-    checkIds
+    live
   );
   return (
     <Dialog
@@ -72,8 +85,20 @@ export function GenerateDialog({
         <details className="request-review">
           <summary>
             요구사항 {m.points.filter(inDemo).length}개
-            {previous ? ' · 선택한 의견 ' + feedback.length + '개' : ''} 확인
+            {previous ? ' · 선택한 의견 ' + feedback.length + '개' : ''}
+            {marks.length ? ' · 화면 표시 ' + marks.length + '곳' : ''} 확인
           </summary>
+          {marks.map((k) => (
+            <div key={k.label} className="source">
+              <b>
+                화면 표시 {k.label} · {k.target}
+              </b>
+              {k.note && <div>{k.note}</div>}
+              {k.context?.capture && (
+                <img src={k.context.capture.png} alt={'표시 ' + k.label + ' 영역'} />
+              )}
+            </div>
+          ))}
           {feedback.map((c) => (
             <div key={c.id} className="source">
               <b>
@@ -125,6 +150,7 @@ export function GenerateDialog({
               ))}
             </div>
           )}
+          <RequestMaterials materials={materials} change={setMaterials} />
           <label>
             추가 요청 (선택)
             <Textarea
@@ -135,7 +161,10 @@ export function GenerateDialog({
           </label>
           {example ? (
             <div className="stack">
-              <p>예시에서는 선택한 설정만 적용합니다. 추가 요청과 의견은 기록으로 남습니다.</p>
+              <p>
+                예시에서는 선택한 설정만 적용합니다. 추가 요청, 의견, 화면 표시, 자료는 기록으로
+                남습니다.
+              </p>
               <label>
                 시연 유형
                 <Select
@@ -227,8 +256,8 @@ export function GenerateDialog({
         </fieldset>
         {!example && (
           <p>
-            회의 정리, 기존 시연, 선택한 의견과 이미지, 선택한 확인표 항목, 추가 요청을 Codex에
-            보냅니다. 가상 자료를 사용하세요.
+            회의 정리, 기존 시연, 선택한 의견과 이미지, 화면 표시, 붙인 자료, 선택한 확인표 항목,
+            추가 요청을 Codex에 보냅니다. 가상 자료를 사용하세요.
           </p>
         )}
         {unclear && (

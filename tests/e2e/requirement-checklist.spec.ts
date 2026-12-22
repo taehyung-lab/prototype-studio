@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMore } from './registration';
 
 // 가상 환불 회의를 등록하고 가상 AI 응답으로 v1 시연을 만든다.
 // 두 번째 요청은 이전 설계를 그대로 돌려주고(기존 화면 유지), 세 번째 요청은 없는 요구사항 키를 쓴다.
@@ -86,8 +87,9 @@ async function startRefundMeeting(page: Page) {
 
   await page.goto('/meetings/new');
   await page.getByLabel('회의 내용').fill('선택한 건 일괄 승인\n승인 창 합계 표시');
+  await openMore(page);
   await page.getByLabel('회의 제목').fill('가상 환불 합계 확인');
-  await click('회의 등록하기');
+  await click('AI 없이 등록');
   await click('프로토타입 생성');
   await click('AI로 시연 생성');
   const stateOf = (key: string) => page.getByRole('combobox', { name: key + ' 확인 상태' });

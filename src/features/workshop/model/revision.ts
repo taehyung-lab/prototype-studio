@@ -1,4 +1,12 @@
-import { notesOf, version, type Comment, type Meeting, type Version } from './meeting';
+import {
+  notesOf,
+  version,
+  type Comment,
+  type Mark,
+  type Material,
+  type Meeting,
+  type Version,
+} from './meeting';
 import { prototypeHtml } from './prototype';
 import { inDemo, openChecks } from './requirements';
 
@@ -18,13 +26,37 @@ export function needsTarget(text: string) {
     !/(버튼|제목|목록|합계|금액|체크|주소|입력|약관|표 전체|화면 전체)/.test(text)
   );
 }
+/**
+ * 시연 만들기·수정 요청 하나에 담는 것. 글(request), 화면 표시(marks), 자료(materials),
+ * 포함할 운영팀 의견(feedbackIds)과 확인표 항목(checkIds)을 자유롭게 섞는다. 모두 비어 있어도
+ * 회의 정리가 바뀐 뒤 다시 만들 수 있으므로 막지 않는다.
+ */
+export type RevisionDraft = {
+  request: string;
+  feedbackIds: string[];
+  checkIds: string[];
+  marks: Mark[];
+  materials: Material[];
+};
+export const emptyDraft: RevisionDraft = {
+  request: '',
+  feedbackIds: [],
+  checkIds: [],
+  marks: [],
+  materials: [],
+};
+/** 버전에 남길 요청 자료. 빈 목록은 남기지 않는다. */
+export function draftRecord({ marks, materials }: RevisionDraft): Partial<Version> {
+  return {
+    ...(marks.length ? { marks } : {}),
+    ...(materials.length ? { materials } : {}),
+  };
+}
 export function reviewRequest(
   m: Meeting,
-  ids: string[],
-  request: string,
+  { feedbackIds: ids, request, checkIds, marks, materials }: RevisionDraft,
   kind: Version['kind'],
-  live: boolean,
-  checkIds: string[] = []
+  live: boolean
 ) {
   const base = m.versions.at(-1);
   return {
@@ -45,6 +77,15 @@ export function reviewRequest(
       text: c.text,
       replies: c.replies,
     })),
+    marks: marks.map((k) => ({
+      label: k.label,
+      target: k.target,
+      position: k.position,
+      elements: k.context?.elements ?? [],
+      capture: k.context?.capture,
+      note: k.note,
+    })),
+    materials,
     checklist: openChecks(m).filter((c) => checkIds.includes(c.id)),
     request,
     settings: { kind, live: kind === 'refund' && live },
@@ -53,12 +94,11 @@ export function reviewRequest(
 const titles = { refund: '환불 관리', signup: '회원 가입', check: '요구사항 점검표' };
 export function createRevision(
   m: Meeting,
-  ids: string[],
-  request: string,
+  draft: RevisionDraft,
   kind: Version['kind'],
   live: boolean
 ) {
-  const next = version(m, request, kind, live);
+  const next = { ...version(m, draft.request, kind, live), ...draftRecord(draft) };
   const prev = m.versions.at(-1);
   const updates: string[] = [];
   if (!prev) updates.push('최초 생성');
@@ -73,6 +113,6 @@ export function createRevision(
     source: prototypeHtml(next),
     createdAt: new Date().toISOString(),
     summary: updates.join(' · ') || '동작 변경 없이 요청 기록',
-    feedbackIds: selectedFeedback(m, ids).map((c) => c.id),
+    feedbackIds: selectedFeedback(m, draft.feedbackIds).map((c) => c.id),
   };
 }

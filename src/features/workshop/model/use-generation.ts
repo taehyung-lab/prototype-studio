@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import { generate } from '../api/ai';
-import { createRevision } from './revision';
+import { createRevision, type RevisionDraft } from './revision';
 import type { Meeting, Version } from './meeting';
 export function useGeneration(
   m: Meeting,
   save: (meeting: Meeting) => Promise<boolean>,
   onSaved: () => void,
-  feedbackIds: string[],
-  extra: string,
+  draft: RevisionDraft,
   kind: Version['kind'],
-  live: boolean,
-  checkIds: string[]
+  live: boolean
 ) {
   const [failed, fail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,9 +16,7 @@ export function useGeneration(
     setBusy(true);
     fail('');
     try {
-      const v = ai
-        ? await generate(m, feedbackIds, extra, free, checkIds)
-        : createRevision(m, feedbackIds, extra, kind, live);
+      const v = ai ? await generate(m, draft, free) : createRevision(m, draft, kind, live);
       if (await save({ ...m, versions: [...m.versions, v] })) {
         onSaved();
       } else fail('저장에 실패했습니다. 이전 버전은 유지됩니다.');

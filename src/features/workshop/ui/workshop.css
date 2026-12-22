@@ -1001,6 +1001,24 @@
   margin-top: 12px;
   padding-top: 12px;
 }
+/* 수정 요청·회의 등록: 화면 표시(①②…)와 붙인 자료. 표시는 의견 핀과 다른 파란색이다. */
+.ws .mark,
+.ws .attachment {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ws .mark img,
+.ws .attachment img {
+  width: 56px;
+  height: 40px;
+  object-fit: cover;
+  border: 2px solid #174399;
+  border-radius: 4px;
+}
+.ws .attachment img {
+  border: var(--rule);
+}
 
 /* 회의 조회: 팀별 정리와 근거 줄 */
 .ws .team-notes {
@@ -1174,4 +1192,14 @@
 .ws .point-meta {
   min-width: 160px;
   gap: 6px;
+}
+
+/* 회의 등록 초안 확인: 진행 단계 */
+.ws .steps {
+  display: flex;
+  gap: 16px;
+  padding-left: 18px;
+}
+.ws .steps [aria-current='step'] {
+  font-weight: 700;
 }

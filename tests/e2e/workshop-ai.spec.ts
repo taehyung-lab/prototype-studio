@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { registerWithAI } from './registration';
 import { copyFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -12,6 +13,17 @@ test('AI 정리 → 수정한 요구사항 → 동작하는 시연 → 위치 �
     const original = window.fetch;
     window.fetch = async (url, init) => {
       if (url !== '/__studio/ai') return original(url, init);
+      // 새 등록 흐름의 빠른 초안과 등록 직후 자동 시연은 quick-registration.spec.ts가 검사한다.
+      // 여기서는 빈 초안을 돌려주고 자동 시연을 실패시켜 회의 조회에서 이어 간다(기록하지 않는다).
+      const { task: shimTask } = JSON.parse(String(init?.body));
+      if (shimTask === 'agenda') {
+        sessionStorage.setItem('registering', '1');
+        return Response.json({ title: '가상 회의', summary: '', items: [] });
+      }
+      if (shimTask !== 'minutes' && sessionStorage.getItem('registering')) {
+        sessionStorage.removeItem('registering');
+        return new Response(null, { status: 502 });
+      }
       const body = String(init?.body);
       requests.push(body);
       const label = requests.length === 3 ? '예약 확정' : '예약하기';
@@ -84,9 +96,9 @@ test('AI 정리 → 수정한 요구사항 → 동작하는 시연 → 위치 �
   await page.goto('/meetings');
   await click('회의 등록');
   await page.getByLabel('회의 내용').fill('운영팀 공간 예약 제안');
-  await page.getByLabel(/Notion/).fill('https://example.com/private');
-  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
-  await click('회의 등록하기');
+  await page.getByLabel('자료 링크').fill('https://example.com/private');
+  await click('링크 추가');
+  await registerWithAI(page);
   await expect(page.getByText('개발팀 · 민지 · 화면 제작')).toBeVisible();
   await expect(page.getByText(/Codex가 정리한 초안/)).toHaveCount(0);
   const sources = page.getByRole('complementary', { name: '원본 및 참고 자료' });
@@ -175,13 +187,10 @@ test('AI 요약 실패 시 입력을 유지하고 원문 등록을 계속한다'
   await page.goto('/meetings');
   await page.getByText('회의 등록', { exact: true }).click();
   await page.getByLabel('회의 내용').fill('복구할 회의 내용');
-  const ai = page.getByRole('checkbox', { name: /AI로 회의 정리/ });
-  await ai.check();
-  await page.getByText('회의 등록하기').click();
-  await expect(page.getByText(/AI 정리에 실패했습니다/)).toBeVisible();
+  await page.getByRole('button', { name: 'AI로 정리하기', exact: true }).click();
+  await expect(page.getByText(/AI 초안을 만들지 못했습니다/)).toBeVisible();
   await expect(page.getByLabel('회의 내용')).toHaveValue('복구할 회의 내용');
-  await ai.uncheck();
-  await page.getByText('회의 등록하기').click();
+  await page.getByRole('button', { name: 'AI 없이 등록', exact: true }).click();
   await expect(page.getByRole('heading', { name: '복구할 회의 내용' })).toBeVisible();
 });
 

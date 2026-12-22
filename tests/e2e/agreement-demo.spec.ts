@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { registerWithAI } from './registration';
 import { copyFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -9,6 +10,17 @@ test('합의 시연본 HTML로 추적표와 시연 위치를 함께 본다', asy
     const original = window.fetch;
     window.fetch = async (url, init) => {
       if (url !== '/__studio/ai') return original(url, init);
+      // 새 등록 흐름의 빠른 초안과 등록 직후 자동 시연은 quick-registration.spec.ts가 검사한다.
+      // 여기서는 빈 초안을 돌려주고 자동 시연을 실패시켜 회의 조회에서 이어 간다(기록하지 않는다).
+      const { task: shimTask } = JSON.parse(String(init?.body));
+      if (shimTask === 'agenda') {
+        sessionStorage.setItem('registering', '1');
+        return Response.json({ title: '가상 예약 워크숍', summary: '', items: [] });
+      }
+      if (shimTask !== 'minutes' && sessionStorage.getItem('registering')) {
+        sessionStorage.removeItem('registering');
+        return new Response(null, { status: 502 });
+      }
       const { task } = JSON.parse(String(init?.body));
       const noPlan = { state: '', note: '', refs: [] };
       if (task === 'minutes')
@@ -87,8 +99,7 @@ test('합의 시연본 HTML로 추적표와 시연 위치를 함께 본다', asy
     .fill(
       '10월 1일(목) - 워크샵 1회차 (주제: 예약)\n합의 사항: 회의실을 고르면 예약 확정 버튼을 보여 준다.\n10월 2일(금) - 워크샵 2회차 (주제: 취소)\n취소 마감 시간은 추후 논의'
     );
-  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
-  await click('회의 등록하기');
+  await registerWithAI(page);
   // 회차는 근거 줄 위의 회차 제목에서 찾는다.
   await expect(page.locator('#point-R1')).toContainText('1회차');
   await expect(page.locator('#point-R2')).toContainText('2회차');

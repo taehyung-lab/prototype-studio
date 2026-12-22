@@ -29,6 +29,17 @@ export const minutes = z.object({
     .max(20),
 });
 
+/**
+ * 회의 등록의 빠른 초안. 사용자가 '이렇게 정리할까요?' 창에서 고친 뒤 확인하면
+ * 이 안건을 기존 요구사항(existing)으로 넘겨 minutes가 자세히 정리한다.
+ */
+export const agenda = z.object({
+  title: text.max(160),
+  summary: z.string().max(1000),
+  items: z.array(z.object({ text: text.max(400), status: z.enum(agreementStates) })).max(10),
+});
+export type Agenda = z.infer<typeof agenda>;
+
 const item = z.object({
   id: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/),
   type: z.enum(['text', 'email', 'date', 'number', 'select', 'check', 'note', 'output', 'button']),
@@ -77,4 +88,4 @@ export const layout = z.object({
 export type Layout = z.infer<typeof layout>;
 
 /** AI 실행 제한 시간(밀리초). 회의 정리는 여러 회차 자료를 한 번에 읽어 오래 걸린다. 서버 제한과 화면 안내가 함께 쓴다. */
-export const timeLimits = { minutes: 600000, design: 180000, layout: 180000 };
+export const timeLimits = { agenda: 180000, minutes: 600000, design: 180000, layout: 180000 };

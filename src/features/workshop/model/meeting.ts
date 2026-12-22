@@ -8,6 +8,8 @@ export type Source = {
   name: string;
   body: string;
   link?: string;
+  /** 피그마 시안처럼 본문 대신 화면 이미지(data URL)로 들어온 자료. AI 정리와 첫 시연에 함께 보낸다. */
+  image?: string;
   kind?: SourceKind;
   round?: number;
   added?: string;
@@ -81,6 +83,9 @@ export type Version = {
   source?: string;
   /** 요구사항 키별 확인 결과. 같은 요구사항도 버전마다 따로 확인한다. */
   checks?: Record<string, Check>;
+  /** 이 버전을 만든 요청에서 개발자가 화면에 표시한 곳과 붙인 자료. 회의 자료(sources)와 따로 남는다. */
+  marks?: Mark[];
+  materials?: Material[];
   notes: Notes;
   request: string;
   kind: 'refund' | 'signup' | 'check';
@@ -94,6 +99,29 @@ export type PinPosition = {
   y: number;
   w: number;
   h: number;
+};
+/** 수정 요청을 쓰며 화면에 찍은 곳(①②…). 운영팀과 주고받는 의견(Comment)이 아니라 그 요청에만 속한다. */
+export type Mark = {
+  label: string;
+  target: string;
+  position: PinPosition;
+  context?: SelectionContext;
+  note: string;
+};
+/**
+ * 시연 만들기·수정 요청에 붙인 자료. image는 시안 이미지(data URL), body는 문서 본문,
+ * link는 원래 주소다. 피그마 링크를 읽으면 image와 link가 함께 있다. 읽지 못한 링크는 주소만 남는다.
+ */
+export type Material = {
+  name: string;
+  kind: 'image' | 'document' | 'link';
+  /** 회의 등록에서 문서의 자료 종류(합의서·개발 기획 등). 없으면 파일 이름으로 짐작한다. */
+  sourceKind?: SourceKind;
+  /** 회의 등록에서 사용자가 문서 본문을 고쳤는지. 노션 본문을 고치면 '편집본'으로 남긴다. */
+  edited?: boolean;
+  image?: string;
+  body?: string;
+  link?: string;
 };
 export type Comment = {
   position?: PinPosition;

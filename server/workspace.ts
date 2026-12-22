@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { z } from 'zod';
 import { loadEnv, type Plugin } from 'vite';
 import { readNotion } from './read-notion';
+import { readFigma } from './read-figma';
 import { storedMeeting } from '../src/features/workshop/model/stored-meeting';
 
 export function localRequest(req: IncomingMessage) {
@@ -42,7 +43,7 @@ export function workspace(): Plugin {
         return sql;
       }
       server.httpServer?.once('close', () => void sql?.end());
-      for (const action of ['meetings', 'notion']) {
+      for (const action of ['meetings', 'notion', 'figma']) {
         server.middlewares.use('/__studio/' + action, async (req, res) => {
           if (!localRequest(req)) {
             res.writeHead(403).end();
@@ -68,6 +69,10 @@ export function workspace(): Plugin {
               send(await readNotion(z.string().parse(input.url)));
               return;
             }
+            if (action === 'figma') {
+              send(await readFigma(z.string().parse(input.url)));
+              return;
+            }
             if (!port || req.socket.localPort !== Number(port)) {
               send(null);
               return;
@@ -87,7 +92,7 @@ export function workspace(): Plugin {
                 : await db`update public.studio_workshop set payload=${json}::text::jsonb,stamp=${m.stamp},modified=now() where id=${m.id} and stamp=${m.stamp - 1} returning stamp`;
             send({ saved: !!rows.length }, rows.length || input.op === 'import' ? 200 : 409);
           } catch {
-            send({}, action === 'notion' ? 422 : 503);
+            send({}, action === 'meetings' ? 503 : 422);
           }
         });
       }
