@@ -108,7 +108,13 @@ export function minutesPlan(m: Meeting, from = 0) {
     ...(removed.length && { removed: removed.map(({ id, text }) => ({ id, text })) }),
   };
   const readPart = (raw: unknown): MinutesResult => minutesSection.parse(raw);
-  const merging = { from, readPart, sent: keyedSections, check: checkMerged };
+  const merging = {
+    from,
+    readPart,
+    sent: keyedSections,
+    check: (result: MinutesResult, sections: MinutesResult[]) =>
+      checkMerged(result, sections, m.points),
+  };
   if (!from)
     return plan<MinutesResult>('minutes', (raw) => minutes.parse(raw), m.sources, context, merging);
   const { evidence, related } = previousContext(m, from);
