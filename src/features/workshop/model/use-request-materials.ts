@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { readMaterialLink } from '../api/material-link';
 import { importAttachment, type Related } from '../api/workspace';
-import { guessKind, type Material } from './meeting';
+import { guessKind, type Material, type Source } from './meeting';
+import { compareWithKnown, contentKey, pageKey } from './source-identity';
 import { readDocument } from './read-document';
 
 /**
@@ -9,6 +10,8 @@ import { readDocument } from './read-document';
  * 이미지(피그마에서 내보낸 시안, 피그마 링크에서 가져온 화면)는 긴 변 1600px JPEG로 줄여
  * 회의 저장 한도와 AI 요청 크기를 지킨다. 문서는 회의 등록과 같은 방식으로 본문을 꺼낸다.
  * 읽지 못한 피그마·노션 링크도 주소만 붙이고 안내(failed)를 남긴다. 파일을 읽지 못하면 붙이지 않는다.
+ * known은 이미 등록했거나 붙인 자료다. 링크를 다시 읽어 내용이 같으면 건너뛰고, 바뀌었으면 새 자료로 더한다.
+ * 기존 자료를 바꿔 쓰지 않으므로 저장된 근거 번호(S2:14)와 이전 시연본은 그대로다.
  * 붙인 자료는 그 요청에만 남고 회의 자료에는 넣지 않는다.
  */
 const imageTypes = ['png', 'jpg', 'jpeg', 'webp'];
@@ -51,7 +54,8 @@ async function readMaterialFile(file: File): Promise<Material> {
 
 export function useRequestMaterials(
   change: (update: (prev: Material[]) => Material[]) => void,
-  round = 1
+  round = 1,
+  known: (Source | Material)[] = []
 ) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; failed?: boolean }>();
@@ -80,21 +84,21 @@ export function useRequestMaterials(
     setBusy(true);
     setNotice(undefined);
     const queue: { target: Related; parent: string; depth: number }[] = [
-      { target: retry ?? { link, name: '' }, parent: link, depth: 0 },
+      { target: retry ?? { link, name: '' }, parent: link, depth: retry?.depth ?? 0 },
     ];
     const seen = new Set<string>();
     let message = '',
-      failures = 0;
+      failures = 0,
+      skipped = 0,
+      updated = 0;
+    const excluded: string[] = [];
     try {
       for (const { target, parent, depth } of queue) {
+        const replaces = !!retry && target === retry;
         const url = target.link ?? parent;
         const page = new URL(url);
         if (!/^https?:$/.test(page.protocol)) throw Error('http 또는 https 주소를 넣어 주세요.');
-        const key =
-          target.file ??
-          (page.hostname.includes('notion.')
-            ? (page.searchParams.get('p') ?? page.pathname.replaceAll('-', '').slice(-32))
-            : url);
+        const key = target.file ?? pageKey(url);
         if (seen.has(key)) continue;
         seen.add(key);
         let material: Material;
@@ -110,10 +114,11 @@ export function useRequestMaterials(
               sourceKind: guessKind(target.name),
             };
           } else {
-            const read = await readMaterialLink(url, round);
-            if (!depth) message = read.notice;
+            const read = await readMaterialLink(url, round, depth > 0);
+            if (target === queue[0]!.target) message = read.notice;
             material = read.material;
             if (read.failed) throw Error();
+            excluded.push(...(read.excluded ?? []));
             if (target.name)
               material = { ...material, name: target.name, sourceKind: guessKind(target.name) };
             if (material.image)
@@ -129,20 +134,48 @@ export function useRequestMaterials(
               queue.push({ target: child, parent: url, depth: depth + 1 });
             }
           }
+          material.contentKey = contentKey(material.image ?? material.body ?? '');
+          const { state, kind } = compareWithKnown(known, material);
+          if (state === 'same') {
+            skipped++;
+            if (replaces) change((prev) => prev.filter((x) => x !== retry));
+            continue;
+          }
+          if (state === 'changed') {
+            updated++;
+            // 바뀐 자료도 사용자가 전에 고른 종류를 이어 쓴다.
+            material.sourceKind = kind ?? material.sourceKind;
+          }
         } catch {
           failures++;
-          material = { name: target.name || url, link: url, kind: 'link', file: target.file };
+          material = {
+            name: target.name || url,
+            link: url,
+            kind: 'link',
+            file: target.file,
+            depth,
+          };
         }
         change((prev) =>
-          retry && depth === 0 ? prev.map((x) => (x === retry ? material : x)) : [...prev, material]
+          replaces ? prev.map((x) => (x === retry ? material : x)) : [...prev, material]
         );
         setNotice({ text: seen.size + '개 확인 · ' + queue.length + '개 발견' });
       }
+      const summary =
+        seen.size > 1
+          ? seen.size + '개 확인 · 읽지 못한 자료 ' + failures + '개'
+          : skipped
+            ? '이미 등록한 자료와 내용이 같아 추가하지 않았습니다.'
+            : message || '자료를 다시 확인했습니다.';
       setNotice({
-        text:
-          seen.size === 1
-            ? message || '자료를 다시 확인했습니다.'
-            : seen.size + '개 확인 · 읽지 못한 자료 ' + failures + '개',
+        text: [
+          summary,
+          seen.size > 1 && skipped && '내용이 같아 건너뛴 자료 ' + skipped + '개',
+          updated && '이전과 달라져 새로 추가한 자료 ' + updated + '개',
+          excluded.length && '‘' + excluded.join('’, ‘') + '’부터는 읽지 않았습니다',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         failed: failures > 0,
       });
       return true;

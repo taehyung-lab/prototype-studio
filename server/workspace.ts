@@ -70,7 +70,8 @@ export function workspace(): Plugin {
                 await readNotion(
                   z.string().parse(input.url),
                   z.number().int().min(1).max(99).default(1).parse(input.round),
-                  z.uuid().optional().parse(input.file)
+                  z.uuid().optional().parse(input.file),
+                  z.boolean().default(false).parse(input.child)
                 )
               );
               return;

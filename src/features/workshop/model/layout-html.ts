@@ -106,8 +106,9 @@ main.onclick=e=>{
   }
  }
  const condition=document.getElementById(b.dataset.if||'')
- const target=condition&&!condition.checked?b.dataset.else:b.dataset.go
- if(b.dataset.set)states.set(...b.dataset.set.split('='))
+ const passed=!condition||condition.checked
+ const target=passed?b.dataset.go:b.dataset.else
+ if(passed&&b.dataset.set)states.set(...b.dataset.set.split('='))
  update()
  if(target){for(const s of main.children)s.hidden=s.dataset.screen!==target;scrollTo(0,0)}
  dispatchEvent(new Event('resize'))

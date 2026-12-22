@@ -243,6 +243,14 @@
   flex: 1;
   min-width: 0;
 }
+.ws .decision-review {
+  border: 1px solid #d9b8a8;
+  margin-bottom: 20px;
+  padding: 16px;
+}
+.ws .decision-review .evidence {
+  display: block;
+}
 .ws .notice {
   background: var(--soft);
   border-left: 3px solid var(--accent-ink);

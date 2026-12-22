@@ -1,6 +1,6 @@
 import type { Meeting, Presentation, Version } from './meeting';
 import { trackingHtml } from './tracking-html';
-import { decisionGroups, trackingRows } from './tracking';
+import { decisionGroups, proposalText, trackingRows } from './tracking';
 import { prototypeHtml } from './prototype';
 
 export function preparePresentation(m: Meeting, n: number): Presentation {
@@ -62,7 +62,15 @@ export function preparePresentation(m: Meeting, n: number): Presentation {
                   ' ' +
                   r.text +
                   ' ' +
-                  [r.status, r.scope, r.review, r.plan?.state, r.plan?.note]
+                  [
+                    r.status,
+                    r.scope,
+                    r.review,
+                    proposalText(r),
+                    r.question,
+                    r.plan?.state,
+                    r.plan?.note,
+                  ]
                     .filter(Boolean)
                     .join(' · ')
               )
@@ -76,7 +84,7 @@ export function preparePresentation(m: Meeting, n: number): Presentation {
       const a = old.find((p) => p.id === id),
         b = points.find((p) => p.id === id);
       const state = (p: typeof a) =>
-        [p?.status, p?.scope, p?.owner, p?.review].filter(Boolean).join(' · ');
+        [p?.status, p?.scope, p?.owner, p?.review, p?.question].filter(Boolean).join(' · ');
       if (a?.text === b?.text && state(a) === state(b)) return [];
       return [
         '- ' +
@@ -112,6 +120,7 @@ export function editLabels(v: Version, find: string, replacement: string): Versi
     notes: v.notes,
     live: v.live,
     revision: v.revision,
+    sourceCount: v.sourceCount,
     request: '',
     createdAt: new Date().toISOString(),
     summary: '문구 변경 · ' + find + ' → ' + replacement,

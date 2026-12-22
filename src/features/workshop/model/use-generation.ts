@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { generate } from '../api/ai';
 import { createRevision, type RevisionDraft } from './revision';
+import { requireResolved } from './decision';
 import type { Meeting, Version } from './meeting';
 export function useGeneration(
   m: Meeting,
@@ -16,13 +17,14 @@ export function useGeneration(
     setBusy(true);
     fail('');
     try {
+      requireResolved(m.points);
       const v = ai ? await generate(m, draft, free) : createRevision(m, draft, kind, live);
       if (await save({ ...m, versions: [...m.versions, v] })) {
         onSaved();
       } else fail('저장에 실패했습니다. 이전 버전은 유지됩니다.');
     } catch (e) {
       fail(
-        'AI 생성에 실패했습니다. ' +
+        (ai ? 'AI 생성에 실패했습니다. ' : '시연을 만들지 못했습니다. ') +
           (e instanceof Error ? e.message : '서버 연결을 확인하세요.') +
           ' 이전 버전은 유지됩니다.'
       );

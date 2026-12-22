@@ -1,6 +1,15 @@
 import type { Meeting } from './meeting';
 import { escapeText, prototypeHtml } from './prototype';
-import { decisionGroups, statusCounts, trackingRows, type TrackingRow } from './tracking';
+import {
+  decisionGroups,
+  proposalText,
+  statusCounts,
+  trackingRows,
+  type TrackingRow,
+} from './tracking';
+
+const reasons = (r: TrackingRow) =>
+  [r.scope, r.review, proposalText(r), r.question].filter(Boolean).join(' ');
 
 /**
  * 내려받는 합의 시연본. 한 파일에 시연 화면, 합의 추적표, 결정 필요 목록을 담아 팀이 같은 방향으로 이해했는지 확인한다.
@@ -17,7 +26,7 @@ export function trackingHtml(m: Meeting, n: number, round?: number) {
   const row = (r: TrackingRow) =>
     `<tr data-status="${escapeText(r.status)}" id="row-${escapeText(r.id)}">
 <th scope="row">${escapeText(r.id)}</th><td>${escapeText(r.session || '-')}</td>
-<td>${escapeText(r.text)} ${escapeText(r.scope ?? '')} ${escapeText(r.review ?? '')}${r.inAgreementDoc ? ' <span class="tag doc">합의서 확인</span>' : ''}${r.shown ? '' : ' <span class="tag off">시연 제외</span>'}
+<td>${escapeText(r.text)} ${escapeText(reasons(r))}${r.inAgreementDoc ? ' <span class="tag doc">합의서 확인</span>' : ''}${r.shown ? '' : ' <span class="tag off">시연 제외</span>'}
 ${r.hasRefs ? `<details><summary>${r.evidence.length ? '근거 ' + r.evidence.length + '줄' : '근거 확인 안 됨'}</summary>${r.evidence.map((e) => `<p><b>${escapeText(e.ref)}</b> ${escapeText(e.line)}</p>`).join('')}</details>` : ''}</td>
 <td><span class="status">${escapeText(r.status)}</span></td><td>${escapeText(r.owner || '-')}</td>
 ${hasPlan ? `<td>${r.plan ? escapeText(r.plan.state) + (r.plan.note ? '<small>' + escapeText(r.plan.note) + '</small>' : '') : '-'}</td>` : ''}
@@ -29,7 +38,7 @@ ${hasPlan ? `<td>${r.plan ? escapeText(r.plan.state) + (r.plan.note ? '<small>' 
 <main><section id="demo" role="tabpanel" aria-label="시연 화면"><button id="inspect" aria-pressed="false">화면에서 근거 찾기</button><span id="hint" role="status"></span><iframe title="시연" sandbox="allow-scripts" srcdoc="${escapeText(prototypeHtml(v, 'view'))}"></iframe></section>
 <section id="table" role="tabpanel" aria-label="합의 추적표" hidden><div class="filters"><button type="button" aria-pressed="true" data-filter="">전체 ${rows.length}</button>${counts.map((c) => `<button type="button" aria-pressed="false" data-filter="${escapeText(c.state)}">${escapeText(c.state)} ${c.count}</button>`).join('')}</div>
 <table><thead><tr><th>키</th><th>회차</th><th>항목</th><th>상태</th><th>다음 담당</th>${hasPlan ? '<th>개발 기획</th>' : ''}<th>시연 위치</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></section>
-<section id="decisions" role="tabpanel" aria-label="결정 필요" hidden>${groups.length ? groups.map((g) => `<div class="group"><h2>${escapeText(g.owner)} · ${g.items.length}건</h2><ul>${g.items.map((r) => `<li><b>${escapeText(r.id)}</b> [${escapeText(r.status)}${r.session ? ' · ' + escapeText(r.session) : ''}] ${escapeText(r.text)} ${escapeText(r.scope ?? '')} ${escapeText(r.review ?? '')} ${escapeText(r.plan?.note ?? '')}</li>`).join('')}</ul></div>`).join('') : '<p>결정이 필요한 항목이 없습니다.</p>'}</section></main>
+<section id="decisions" role="tabpanel" aria-label="결정 필요" hidden>${groups.length ? groups.map((g) => `<div class="group"><h2>${escapeText(g.owner)} · ${g.items.length}건</h2><ul>${g.items.map((r) => `<li><b>${escapeText(r.id)}</b> [${escapeText(r.status)}${r.session ? ' · ' + escapeText(r.session) : ''}] ${escapeText(r.text)} ${escapeText(reasons(r))} ${escapeText(r.plan?.note ?? '')}</li>`).join('')}</ul></div>`).join('') : '<p>결정이 필요한 항목이 없습니다.</p>'}</section></main>
 <script>
 const tabs=[...document.querySelectorAll('[role=tab]')]
 function show(name){for(const t of tabs){t.setAttribute('aria-selected',String(t.dataset.tab===name));document.getElementById(t.dataset.tab).hidden=t.dataset.tab!==name}}

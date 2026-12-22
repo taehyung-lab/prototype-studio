@@ -1,4 +1,4 @@
-import { generate, sketch, analysisParts, summarize } from '../api/ai';
+import { generate, sketch, summarize } from '../api/ai';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
 import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
@@ -11,6 +11,8 @@ import {
   type Meeting,
   type Source,
 } from './meeting';
+import { unresolvedPoints } from './decision';
+import { prefersLayout } from './generation-input';
 import { parseTeams } from './organize-minutes';
 import { keyedPoints } from './requirements';
 import { emptyDraft } from './revision';
@@ -55,13 +57,18 @@ function draft(): { values: Fields; materials: Material[] } {
 /** 붙인 자료를 회의 자료(sources)로 바꾼다. 노션은 본문, 피그마는 화면 이미지, 그 밖의 링크는 주소만 남는다. */
 export function materialSources(materials: Material[]): Source[] {
   return materials.map((m) => {
-    if (m.kind === 'image') return { name: m.name, body: '', image: m.image, link: m.link };
-    if (m.kind === 'link') return { name: new URL(m.link!).hostname, body: '', link: m.link };
+    const origin = {
+      link: m.link,
+      ...(m.file && { file: m.file }),
+      ...(m.contentKey && { contentKey: m.contentKey }),
+    };
+    if (m.kind === 'image') return { name: m.name, body: '', image: m.image, ...origin };
+    if (m.kind === 'link') return { name: new URL(m.link!).hostname, body: '', ...origin };
     if (m.link)
       return {
+        ...origin,
         name: m.name + (m.edited ? ' · 편집본' : ''),
         body: m.body ?? '',
-        link: m.link,
         kind: m.sourceKind ?? '기타',
       };
     return { name: m.name, body: m.body ?? '', kind: m.sourceKind ?? guessKind(m.name) };
@@ -193,21 +200,21 @@ export function useRegistration({
       });
       return;
     }
-    if (m.points.some((p) => p.review)) {
+    const open = unresolvedPoints(m.points).length;
+    if (open) {
       setProgress({
         step: 'failed',
         id: m.id,
-        message: '충돌하거나 누락된 항목이 있습니다. 회의 조회에서 근거와 개발 처리를 확인하세요.',
+        message:
+          '충돌하거나 달라진 항목 ' +
+          open +
+          '건을 확인해야 합니다. 회의 조회에서 제안과 근거를 보고 선택하면 시연을 만들 수 있습니다.',
       });
       return;
     }
     setProgress({ step: 'demo' });
     try {
-      const v = await generate(
-        m,
-        { ...emptyDraft, materials: analysisParts(m.sources)[0]?.materials ?? [] },
-        m.points.length > 5 || m.points.some((p) => p.scope !== undefined)
-      );
+      const v = await generate(m, emptyDraft, prefersLayout(m));
       m = await storeMeeting({ ...m, versions: [v] });
     } catch (e) {
       setProgress({

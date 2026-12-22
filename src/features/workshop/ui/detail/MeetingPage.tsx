@@ -9,8 +9,10 @@ import { shownByDefault, agreementStates, type AgreementState } from '../../mode
 import { meetingRows } from '../../model/tracking';
 import { statusOf } from '../../model/requirements';
 import { addPoint, keyedPoints, usedPoints } from '../../model/requirements';
+import { decisionChoices, resolvePoint, type DecisionChoice } from '../../model/decision';
 import { exportNotes } from '../download';
 import { WorkshopLayout } from '../WorkshopLayout';
+import { DecisionReview } from '../DecisionReview';
 import { GenerateDialog } from '../GenerateDialog';
 import { MeetingSources } from './MeetingSources';
 import { AppendSourceDialog } from './AppendSourceDialog';
@@ -233,20 +235,27 @@ function Detail({ m, save, show }: Actions) {
               {p.review && (
                 <div>
                   {p.review}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() =>
-                      edit({
-                        ...draft,
-                        points: draft.points.map((x) =>
-                          x.id === p.id ? { ...x, review: undefined, decidedByDeveloper: true } : x
-                        ),
-                      })
-                    }
-                  >
-                    현재 내용 확인
-                  </Button>
+                  {p.proposal && <div>제안 · {p.proposal.text}</div>}
+                  {(Object.keys(decisionChoices) as DecisionChoice[])
+                    .filter((choice) => choice !== 'adopt' || p.proposal)
+                    .map((choice) => (
+                      <Button
+                        key={choice}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          edit({
+                            ...draft,
+                            points: draft.points.map((x) =>
+                              x.id === p.id ? resolvePoint(x, choice) : x
+                            ),
+                          })
+                        }
+                      >
+                        {decisionChoices[choice]}
+                      </Button>
+                    ))}
                 </div>
               )}
               {p.scope !== '제외' &&
@@ -463,6 +472,7 @@ function Detail({ m, save, show }: Actions) {
             ))}
         </div>
       )}
+      {!generate && <DecisionReview m={m} save={save} blocked={!!pending} />}
       <div className="reading">
         <div>
           <section>
@@ -510,7 +520,13 @@ function Detail({ m, save, show }: Actions) {
         <MeetingSources sources={m.sources} ai={m.ai} />
       </div>
       {generate && (
-        <GenerateDialog m={m} save={save} show={show} close={() => setGenerate(false)} />
+        <GenerateDialog
+          m={m}
+          save={save}
+          show={show}
+          editing={!!pending}
+          close={() => setGenerate(false)}
+        />
       )}
       {append && <AppendSourceDialog m={m} save={save} close={() => setAppend(false)} />}
     </>

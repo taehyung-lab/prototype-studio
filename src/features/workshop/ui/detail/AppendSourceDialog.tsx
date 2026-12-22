@@ -78,6 +78,7 @@ export function AppendSourceDialog({
             change={setFiles}
             withKind
             round={round}
+            known={m.sources}
           />
           <label className="tools">
             <Checkbox checked={ai} onCheckedChange={(on) => setAI(on === true)} />

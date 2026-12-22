@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
-import { guessKind, type Material } from '../model/meeting';
+import { guessKind, type Material, type Source } from '../model/meeting';
 import { SourceKindSelect } from './SourceKindSelect';
 import { materialAccept, useRequestMaterials } from '../model/use-request-materials';
 
@@ -18,16 +18,22 @@ export function RequestMaterials({
   change,
   withKind = false,
   round = 1,
+  known = [],
   onReading,
 }: {
   materials: Material[];
   change: (update: (prev: Material[]) => Material[]) => void;
   withKind?: boolean;
   round?: number;
+  /** 이미 등록한 회의 자료. 같은 링크를 다시 읽을 때 내용이 같으면 더하지 않는다. */
+  known?: Source[];
   onReading?: (value: boolean) => void;
 }) {
   const [link, setLink] = useState('');
-  const { busy, notice, addFiles, addLink } = useRequestMaterials(change, round);
+  const { busy, notice, addFiles, addLink } = useRequestMaterials(change, round, [
+    ...known,
+    ...materials,
+  ]);
   async function read<T>(work: Promise<T>) {
     onReading?.(true);
     try {

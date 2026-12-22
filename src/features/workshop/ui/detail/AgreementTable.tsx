@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import type { AgreementState } from '../../model/agreement';
-import { decisionGroups, statusCounts, type TrackingRow } from '../../model/tracking';
+import { decisionGroups, proposalText, statusCounts, type TrackingRow } from '../../model/tracking';
 
 /**
  * 합의 추적표. 회의에서 나온 항목마다 어디까지 정해졌는지(상태), 몇 회차에서 나왔는지, 다음에 누가 정할지,
@@ -41,9 +41,7 @@ export function AgreementTable({ rows }: { rows: TrackingRow[] }) {
               {g.items.map((r) => (
                 <li key={r.id}>
                   <b>{r.id}</b> [{r.status}
-                  {r.session && ' · ' + r.session}] {r.text}{' '}
-                  {r.scope && <span className="badge">{r.scope}</span>}{' '}
-                  {r.review && <strong>{r.review}</strong>}
+                  {r.session && ' · ' + r.session}] {r.text} <Reasons row={r} />
                 </li>
               ))}
             </ul>
@@ -68,8 +66,7 @@ export function AgreementTable({ rows }: { rows: TrackingRow[] }) {
                 <th scope="row">{r.id}</th>
                 <td>{r.session || '-'}</td>
                 <td>
-                  {r.text} {r.scope && <span className="badge">{r.scope}</span>}{' '}
-                  {r.review && <strong>{r.review}</strong>}
+                  {r.text} <Reasons row={r} />
                   {r.inAgreementDoc && <span className="badge">합의서 확인</span>}
                   {!r.shown && <span className="badge">시연 제외</span>}
                   {r.hasRefs && (
@@ -102,5 +99,17 @@ export function AgreementTable({ rows }: { rows: TrackingRow[] }) {
         </table>
       )}
     </div>
+  );
+}
+
+/** 개발 처리와 확인할 이유, 고르기 전의 제안, 남은 질문. */
+function Reasons({ row }: { row: TrackingRow }) {
+  return (
+    <>
+      {row.scope && <span className="badge">{row.scope}</span>}{' '}
+      {row.review && <strong>{row.review}</strong>}
+      {row.proposal && <small className="evidence">{proposalText(row)}</small>}
+      {row.question && <small className="evidence">질문 · {row.question}</small>}
+    </>
   );
 }

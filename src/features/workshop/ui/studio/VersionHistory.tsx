@@ -12,6 +12,14 @@ export function VersionHistory({ m, n }: { m: Meeting; n: number }) {
       {v.createdAt && (
         <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString('ko-KR')}</time>
       )}
+      {!!v.omitted?.length && (
+        <details className="notice">
+          <summary>만들 때 보내지 못한 자료 {v.omitted.length}건</summary>
+          {v.omitted.map((item, i) => (
+            <p key={i}>{item}</p>
+          ))}
+        </details>
+      )}
       <details key={n}>
         <summary>버전 기록</summary>
         <p>

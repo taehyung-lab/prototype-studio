@@ -2,7 +2,7 @@ import { Checkbox } from '@/shared/ui/checkbox';
 import { useGeneration } from '../model/use-generation';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog';
 import { Button } from '@/shared/ui/button';
 import {
@@ -14,6 +14,9 @@ import {
   scopeNames,
   type RevisionDraft,
 } from '../model/revision';
+import { unresolvedPoints } from '../model/decision';
+import { prefersLayout } from '../model/generation-input';
+import { DecisionReview } from './DecisionReview';
 import { RequestMaterials } from './RequestMaterials';
 import { download } from './download';
 import { template, type Version } from '../model/meeting';
@@ -25,7 +28,13 @@ export function GenerateDialog({
   show,
   close,
   draft = emptyDraft,
-}: Actions & { close: () => void; draft?: Omit<RevisionDraft, 'checkIds'> }) {
+  editing = false,
+}: Actions & {
+  close: () => void;
+  draft?: Omit<RevisionDraft, 'checkIds'>;
+  /** 회의 조회에 저장하지 않은 내용 수정이 있는지. */
+  editing?: boolean;
+}) {
   const { request, feedbackIds, marks } = draft;
   const [reading, setReading] = useState(false);
   const previous = m.versions.at(-1);
@@ -43,7 +52,9 @@ export function GenerateDialog({
     return hint.test(m.points.map((p) => p.text).join(' '));
   });
   const [example, setExample] = useState(false);
-  const [free, setFree] = useState(!!previous?.layout);
+  // 고르기 전에는 첫 생성과 같은 기본 방식을 쓴다. 자동 생성이 실패한 뒤 이어 할 때도 같은 화면을 만든다.
+  const [chosen, setFree] = useState<boolean>();
+  const free = chosen ?? prefersLayout(m);
   const [extra, setExtra] = useState(request);
   // 수정 요청 화면에서 붙인 자료로 시작하고, 이 창에서 더 붙이거나 뺄 수 있다.
   const [materials, setMaterials] = useState(draft.materials);
@@ -58,6 +69,23 @@ export function GenerateDialog({
   const [checkIds, setCheckIds] = useState(() => checks.map((c) => c.id));
   const next: RevisionDraft = { request: extra, feedbackIds, checkIds, marks, materials };
   const payload = () => reviewRequest(m, next, kind, live);
+  const unresolved = unresolvedPoints(m.points).length;
+  const omitted = useMemo(
+    () =>
+      reviewRequest(
+        m,
+        {
+          request: '',
+          feedbackIds: draft.feedbackIds,
+          checkIds: [],
+          marks: draft.marks,
+          materials,
+        },
+        'check',
+        false
+      ).omitted,
+    [m, draft.feedbackIds, draft.marks, materials]
+  );
   const { failed, busy, submit } = useGeneration(
     m,
     save,
@@ -128,6 +156,15 @@ export function GenerateDialog({
             ))}
           </div>
         </details>
+        <DecisionReview m={m} save={save} blocked={editing} />
+        {!example && omitted.length > 0 && (
+          <div className="notice" role="status">
+            <b>한도를 넘어 보내지 않는 자료 {omitted.length}건</b>
+            {omitted.map((item, i) => (
+              <p key={i}>{item}</p>
+            ))}
+          </div>
+        )}
         <fieldset disabled={busy} className="stack">
           {checks.length > 0 && !example && (
             <div className="stack">
@@ -235,7 +272,7 @@ export function GenerateDialog({
               <div>
                 <Button
                   variant="outline"
-                  disabled={unclear}
+                  disabled={unclear || unresolved > 0}
                   onClick={() =>
                     download(
                       m.title + '-request.json',
@@ -257,8 +294,8 @@ export function GenerateDialog({
         </fieldset>
         {!example && (
           <p>
-            회의 정리, 기존 시연, 선택한 의견과 이미지, 화면 표시, 붙인 자료, 선택한 확인표 항목,
-            추가 요청을 Codex에 보냅니다. 가상 자료를 사용하세요.
+            시연에 넣을 항목과 그 근거 줄, 회의 시안 이미지, 기존 시연, 선택한 의견과 화면 표시,
+            붙인 자료, 선택한 확인표 항목, 추가 요청을 Codex에 보냅니다. 가상 자료를 사용하세요.
           </p>
         )}
         {unclear && (
@@ -272,7 +309,10 @@ export function GenerateDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             취소
           </Button>
-          <Button disabled={busy || unclear || reading} onClick={() => void submit(!example, free)}>
+          <Button
+            disabled={busy || unclear || reading || unresolved > 0}
+            onClick={() => void submit(!example, free)}
+          >
             {busy
               ? '생성 중…'
               : example

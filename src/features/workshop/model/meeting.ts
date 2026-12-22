@@ -13,6 +13,10 @@ export type Source = {
   kind?: SourceKind;
   round?: number;
   added?: string;
+  /** 노션 페이지 안의 첨부파일 ID. 같은 페이지의 여러 첨부는 link가 같아 이 값으로 구분한다. */
+  file?: string;
+  /** 링크에서 읽은 원래 내용의 지문. 다시 읽었을 때 바뀌었는지 본다. 사용자가 본문을 고쳐도 그대로 둔다. */
+  contentKey?: string;
 };
 /** 자료를 넣은 날. 사용자 PC의 날짜로 YYYY-MM-DD를 만든다. */
 export const today = () => new Date().toLocaleDateString('sv-SE');
@@ -28,11 +32,18 @@ export function guessKind(name: string): SourceKind {
 export type Team = { name: string; people: string[] };
 /** 팀별 정리 한 칸. refs는 원문 줄 번호(S2:14)다. */
 export type TeamNote = { team: string; items: { text: string; refs: string[] }[] };
+/** AI가 제안했지만 아직 개발자가 고르지 않은 내용. quote는 대조할 원문 인용이다. */
+export type Proposal = Pick<Point, 'text' | 'refs' | 'status' | 'owner' | 'scope'> & {
+  quote?: string;
+};
 /**
  * id는 회의 안에서 다시 쓰지 않는 요구사항 키(R1, R2…)다.
  * refs는 AI 정리의 근거 줄(직접 쓴 요구사항은 없음)이다.
  * status는 합의 상태다. 없으면 직접 쓴 요구사항이므로 합의로 본다.
  * owner는 다음에 정하거나 처리할 팀, plan은 개발 기획 자료와의 대조 결과다.
+ * review는 개발자가 확인해야 하는 이유다. 있는 동안 시연에 넣지 않고 새 시연도 만들지 않는다.
+ * proposal은 그때 AI가 제안한 내용과 원문 인용이며, 항목 자체는 이전 결정을 유지한다.
+ * question은 생성을 막지 않는 미정 질문이나 참고 이유로, 결정 필요 목록에 보인다.
  * included는 개발자가 기본 제외 상태(미확정 등)의 항목을 시연에 넣기로 한 선택으로, 같은 키가 남아 있는 동안 유지한다.
  */
 export type Point = {
@@ -44,8 +55,12 @@ export type Point = {
   plan?: PlanCheck;
   scope?: '반영' | '제외' | '보류' | '결정 필요';
   review?: string;
+  proposal?: Proposal;
+  question?: string;
+  /** 제안을 채택해 바뀌기 전 결정의 근거. 추적표에는 남고 새 시연의 입력에서는 뺀다. */
+  pastRefs?: string[];
   included?: boolean;
-  /** 개발자가 합의 상태나 다음 담당을 직접 고쳤다. 다시 정리해도 AI 제안으로 덮지 않는다. */
+  /** 개발자가 직접 고치거나 유지하기로 했다. 다시 정리해도 AI 제안으로 덮지 않고, 다른 제안은 다시 확인받는다. */
   decidedByDeveloper?: boolean;
 };
 export type Notes = {
@@ -85,6 +100,10 @@ export type Version = {
   source?: string;
   /** 요구사항 키별 확인 결과. 같은 요구사항도 버전마다 따로 확인한다. */
   checks?: Record<string, Check>;
+  /** 만들 때 있던 회의 자료 수. 다음 버전에는 그 뒤에 더한 시안 이미지만 다시 보낸다. */
+  sourceCount?: number;
+  /** 한도를 넘어 AI에 보내지 못한 자료의 이름과 수. */
+  omitted?: string[];
   /** 이 버전을 만든 요청에서 개발자가 화면에 표시한 곳과 붙인 자료. 회의 자료(sources)와 따로 남는다. */
   marks?: Mark[];
   materials?: Material[];
@@ -120,6 +139,9 @@ export type Material = {
   /** 회의 등록에서 문서의 자료 종류(합의서·개발 기획 등). 없으면 파일 이름으로 짐작한다. */
   sourceKind?: SourceKind;
   file?: string;
+  contentKey?: string;
+  /** 읽지 못한 링크가 시작 폴더에서 몇 단계 아래였는지. 다시 읽을 때 하위 문서로 읽는다. */
+  depth?: number;
   /** 회의 등록에서 사용자가 문서 본문을 고쳤는지. 노션 본문을 고치면 '편집본'으로 남긴다. */
   edited?: boolean;
   image?: string;

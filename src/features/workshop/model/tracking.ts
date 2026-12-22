@@ -18,6 +18,10 @@ export type TrackingRow = {
   shown: boolean;
   scope?: Point['scope'];
   review?: string;
+  /** 개발자가 고르기 전의 AI 제안과 원문 인용. */
+  proposal?: Point['proposal'];
+  /** 생성을 막지 않는 미정 질문. */
+  question?: string;
   /** 원문에 실제로 있는 근거 줄. refs가 있었는데 비었으면 '근거 확인 안 됨'이다. */
   evidence: { ref: string; line: string }[];
   /** AI 정리 항목이면 true. 직접 쓴 항목은 근거를 표시하지 않는다. */
@@ -44,12 +48,20 @@ export function trackingRows(points: Point[], sources: Source[], version?: Versi
       shown: inDemo(p),
       scope: p.scope,
       review: p.review,
+      proposal: p.proposal,
+      question: p.question,
       evidence,
       hasRefs: p.refs !== undefined,
       areas: links.get(p.id) ?? [],
     };
   });
 }
+
+/** 제안 문구와 대조할 인용. 화면과 내려받는 문서가 같은 글을 쓴다. */
+export const proposalText = ({ proposal }: Pick<TrackingRow, 'proposal'>) =>
+  proposal
+    ? '제안 · ' + proposal.text + (proposal.quote ? ' / 원문 “' + proposal.quote + '”' : '')
+    : '';
 
 /** 상태별 개수. 추적표 위 요약과 필터에 쓴다. */
 export function statusCounts(rows: TrackingRow[]) {
@@ -65,6 +77,7 @@ export function decisionGroups(rows: TrackingRow[]) {
   for (const row of rows.filter(
     (r) =>
       r.review ||
+      r.question ||
       r.scope === '보류' ||
       r.scope === '결정 필요' ||
       needsDecision(r.status) ||

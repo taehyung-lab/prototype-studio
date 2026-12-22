@@ -2,6 +2,7 @@ import { agenda, minutes, design, layout, timeLimits } from '../model/ai-schema'
 import { type Meeting, type Source, type Version, version } from '../model/meeting';
 import { prototypeHtml } from '../model/prototype';
 import { draftRecord, reviewRequest, type RevisionDraft } from '../model/revision';
+import { requireResolved } from '../model/decision';
 import { unknownKeys } from '../model/requirements';
 import { numberedSources, organizeMinutes } from '../model/organize-minutes';
 
@@ -133,16 +134,21 @@ export async function summarize(m: Meeting, title: string, again = false) {
 }
 
 export async function generate(m: Meeting, draft: RevisionDraft, free = false) {
-  const { meeting, base, feedback, marks, materials, checklist, request } = reviewRequest(
-    m,
-    draft,
-    'check',
-    false
-  );
+  requireResolved(m.points);
+  const { meeting, evidence, base, feedback, marks, materials, checklist, request, omitted } =
+    reviewRequest(m, draft, 'check', false);
   const previous = m.versions.at(-1)?.design;
   const raw = await run(free ? 'layout' : 'design', {
     meeting,
-    base: previous ? { version: base?.version, design: previous } : base,
+    evidence,
+    base: previous
+      ? {
+          version: base?.version,
+          changed: base?.changed,
+          removed: base?.removed,
+          design: previous,
+        }
+      : base,
     feedback,
     marks,
     materials,
@@ -161,6 +167,8 @@ export async function generate(m: Meeting, draft: RevisionDraft, free = false) {
     ...('html' in result ? { layout: result } : { design: result }),
     createdAt: new Date().toISOString(),
     summary: result.summary,
+    sourceCount: m.sources.length,
+    ...(omitted.length ? { omitted } : {}),
     feedbackIds: feedback.map((c) => c.id),
   };
   next.source = prototypeHtml(next);
