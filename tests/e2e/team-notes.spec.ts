@@ -184,7 +184,7 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   // 합의가 아닌 항목은 시연 요청에서 빠진다.
   await click('프로토타입 생성');
   await expect(page.getByRole('dialog')).toContainText(
-    '미확정·요청 기록·확인·공유 2개는 시연에서 뺍니다'
+    '개발 범위 밖이거나 확인이 필요한 2개는 시연에서 뺍니다'
   );
   await click('AI로 시연 생성');
   await expect(page.getByLabel('시연 버전')).toContainText('v1');
@@ -232,7 +232,8 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await expect(requirement('R4')).toContainText(
     'S4:1 5. 일괄 승인 창에서 공통 승인 사유를 입력한다.'
   );
-  await expect(requirement('R3')).toHaveCount(0);
+  await expect(requirement('R3')).toContainText('상세 분석에서 누락');
+  await expect(requirement('R3')).toContainText('시연 제외');
   await expect(sources).toContainText('S3 · 회의록 · 2차');
   await expect(sources).toContainText('S4 · 합의서 · 2차');
   // 자료마다 넣은 날을 남긴다(회의일이 아니라 추가한 날).
@@ -247,7 +248,7 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await click('변경사항 반영');
   await expect(page.getByRole('dialog')).toContainText('요구사항 3개');
   await expect(page.getByRole('dialog')).toContainText('R2고를 때 합계 표시');
-  await expect(page.getByRole('dialog')).not.toContainText('시연에서 뺍니다');
+  await expect(page.getByRole('dialog')).toContainText('1개는 시연에서 뺍니다');
 });
 
 test('자료 덧붙이기에서 AI 정리가 실패하면 자료를 저장하지 않는다', async ({ page }) => {

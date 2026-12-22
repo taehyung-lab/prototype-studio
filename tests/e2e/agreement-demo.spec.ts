@@ -144,5 +144,8 @@ test('합의 시연본 HTML로 추적표와 시연 위치를 함께 본다', asy
   const demo = file.frameLocator('iframe[title="시연"]');
   await expect(demo.getByRole('button', { name: '예약 확정' })).toBeVisible();
   await expect(demo.getByRole('button', { name: '예약 확정' })).toHaveClass(/viewing/);
+  await file.getByRole('button', { name: '화면에서 근거 찾기' }).click();
+  await demo.getByRole('button', { name: '예약 확정' }).click();
+  await expect(file.locator('#row-R1 details')).toHaveAttribute('open', '');
   await context.setOffline(false);
 });

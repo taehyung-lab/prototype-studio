@@ -17,21 +17,49 @@ export function RequestMaterials({
   materials,
   change,
   withKind = false,
+  round = 1,
+  onReading,
 }: {
   materials: Material[];
   change: (update: (prev: Material[]) => Material[]) => void;
   withKind?: boolean;
+  round?: number;
+  onReading?: (value: boolean) => void;
 }) {
   const [link, setLink] = useState('');
-  const { busy, notice, addFiles, addLink } = useRequestMaterials(change);
+  const { busy, notice, addFiles, addLink } = useRequestMaterials(change, round);
+  async function read<T>(work: Promise<T>) {
+    onReading?.(true);
+    try {
+      return await work;
+    } finally {
+      onReading?.(false);
+    }
+  }
   return (
-    <div className="stack attachments">
+    <div className="stack attachments" aria-busy={busy}>
       <b>자료 {materials.length}개</b>
       {materials.map((item, i) => (
         <div className="attachment" key={i}>
           {item.image && <img alt={item.name + ' 미리보기'} src={item.image} />}
           <span className="grow">
             <small>{kindNames[item.kind]}</small> <span>{item.name}</span>
+            {item.kind === 'link' && (
+              <small>
+                본문 없음{' '}
+                {item.link && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    variant="outline"
+                    onClick={() => void read(addLink(item.link!, item))}
+                  >
+                    다시 읽기
+                  </Button>
+                )}
+              </small>
+            )}
             {withKind && item.kind === 'document' && (
               // AI에 보내기 전에 문서 본문을 보고 뺄 부분을 지울 수 있다.
               <details>
@@ -60,6 +88,7 @@ export function RequestMaterials({
             />
           )}
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             aria-label={item.name + ' 빼기'}
@@ -77,7 +106,7 @@ export function RequestMaterials({
           disabled={busy}
           accept={materialAccept}
           onChange={(e) => {
-            void addFiles([...(e.target.files ?? [])]);
+            void read(addFiles([...(e.target.files ?? [])]));
             e.target.value = '';
           }}
         />
@@ -91,10 +120,11 @@ export function RequestMaterials({
           onChange={(e) => setLink(e.target.value)}
         />
         <Button
+          type="button"
           variant="outline"
           disabled={busy || !link.trim()}
           onClick={async () => {
-            if (await addLink(link)) setLink('');
+            if (await read(addLink(link))) setLink('');
           }}
         >
           링크 추가

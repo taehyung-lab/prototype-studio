@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
@@ -69,6 +70,30 @@ export function AgendaReviewDialog({
                   }
                 />
                 <small>{item.status}</small>
+                {item.scope && (
+                  <Select
+                    value={item.scope}
+                    onValueChange={(scope) =>
+                      scope &&
+                      setItems((prev) =>
+                        prev.map((x, j) =>
+                          i === j ? { ...x, scope: scope as typeof item.scope } : x
+                        )
+                      )
+                    }
+                  >
+                    <SelectTrigger aria-label={'안건 ' + (i + 1) + ' 개발 처리'}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {['반영', '제외', '보류', '결정 필요'].map((scope) => (
+                        <SelectItem key={scope} value={scope}>
+                          {scope}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"

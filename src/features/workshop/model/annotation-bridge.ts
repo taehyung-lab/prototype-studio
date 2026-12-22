@@ -6,6 +6,14 @@ export type Bridge = 'none' | 'view' | 'annotate';
 // 요구사항 보기: 처음 볼 때 화면 표시와 스크롤을 기억했다가 보기를 끝내면 그대로 되돌린다.
 // 의견 핀을 함께 쓰면 redraw가 핀을 다시 그린다.
 const viewBridge = `
+let inspect=false
+addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.inspect==='boolean')inspect=e.data.inspect})
+document.addEventListener('click',e=>{
+ if(!inspect)return
+ const el=e.target.closest('[data-area]')
+ e.preventDefault();e.stopImmediatePropagation()
+ parent.postMessage({traceArea:el?.dataset.area??''},'*')
+},true)
 const viewSheet=document.createElement('style')
 viewSheet.textContent='.viewing{outline:3px solid #a95735!important;outline-offset:-3px;box-shadow:inset 0 0 0 999px #a9573522!important}'
 document.head.append(viewSheet)

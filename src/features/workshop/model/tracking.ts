@@ -16,6 +16,8 @@ export type TrackingRow = {
   inAgreementDoc: boolean;
   /** 시연 대상인지(합의·방향만 합의이거나 개발자가 넣음). */
   shown: boolean;
+  scope?: Point['scope'];
+  review?: string;
   /** 원문에 실제로 있는 근거 줄. refs가 있었는데 비었으면 '근거 확인 안 됨'이다. */
   evidence: { ref: string; line: string }[];
   /** AI 정리 항목이면 true. 직접 쓴 항목은 근거를 표시하지 않는다. */
@@ -40,6 +42,8 @@ export function trackingRows(points: Point[], sources: Source[], version?: Versi
       plan: p.plan,
       inAgreementDoc: inAgreementDoc(sources, p.refs),
       shown: inDemo(p),
+      scope: p.scope,
+      review: p.review,
       evidence,
       hasRefs: p.refs !== undefined,
       areas: links.get(p.id) ?? [],
@@ -55,10 +59,17 @@ export function statusCounts(rows: TrackingRow[]) {
   }));
 }
 
-/** 결정 필요 목록: 미확정·방향만 합의 항목을 다음 담당별로 묶는다. 담당이 없으면 '담당 미정'. */
+/** 기획 차이, 변경 제안, 보류와 미정 사항을 결정 담당별로 묶는다. */
 export function decisionGroups(rows: TrackingRow[]) {
   const groups = new Map<string, TrackingRow[]>();
-  for (const row of rows.filter((r) => needsDecision(r.status))) {
+  for (const row of rows.filter(
+    (r) =>
+      r.review ||
+      r.scope === '보류' ||
+      r.scope === '결정 필요' ||
+      needsDecision(r.status) ||
+      (r.plan && r.plan.state !== '반영')
+  )) {
     const owner = row.owner || '담당 미정';
     groups.set(owner, [...(groups.get(owner) ?? []), row]);
   }

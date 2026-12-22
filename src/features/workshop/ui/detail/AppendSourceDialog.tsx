@@ -4,11 +4,12 @@ import { Checkbox } from '@/shared/ui/checkbox';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog';
-import { X } from 'lucide-react';
+import { RequestMaterials } from '../RequestMaterials';
+import { materialSources } from '../../model/use-registration';
 import { SourceKindSelect } from '../SourceKindSelect';
 import { useAppendSource } from '../../model/use-append-source';
-import { guessKind, type Source, type SourceKind } from '../../model/meeting';
-import { readDocument } from '../../model/read-document';
+import { type Material, type Source, type SourceKind } from '../../model/meeting';
+
 import type { Actions } from './MeetingPage';
 
 /**
@@ -20,28 +21,18 @@ export function AppendSourceDialog({
   save,
   close,
 }: Omit<Actions, 'show'> & { close: () => void }) {
+  const [reading, setReading] = useState(false);
   const nextRound = Math.max(1, ...m.sources.map((s) => s.round ?? 1)) + 1;
   const [kind, setKind] = useState<SourceKind>('회의록');
   const [round, setRound] = useState(nextRound);
   const [body, setBody] = useState('');
-  const [files, setFiles] = useState<Source[]>([]);
+  const [files, setFiles] = useState<Material[]>([]);
   const [ai, setAI] = useState(true);
-  const { busy, failed, fail, append } = useAppendSource(m, save, close);
-  async function attach(input: File[]) {
-    fail('');
-    for (const file of input) {
-      try {
-        const doc = await readDocument(file);
-        setFiles((prev) => [...prev, { ...doc, kind: guessKind(file.name) }]);
-      } catch (e) {
-        fail(e instanceof Error ? e.message : file.name + ' 읽기 실패');
-      }
-    }
-  }
+  const { busy, failed, append } = useAppendSource(m, save, close);
   async function submit() {
     const added: Source[] = [
       ...(body.trim() ? [{ name: round + '차 ' + kind, body, kind }] : []),
-      ...files,
+      ...materialSources(files),
     ].map((s) => ({ ...s, round }));
     await append(added, ai);
   }
@@ -81,38 +72,13 @@ export function AppendSourceDialog({
               placeholder="회의록이나 문서 본문을 붙여 넣으세요."
             />
           </label>
-          <label className="upload">
-            파일 추가
-            <Input
-              type="file"
-              accept=".txt,.md,.pdf,.docx,.html,.htm"
-              multiple
-              onChange={(e) => {
-                void attach(Array.from(e.target.files ?? []));
-                e.target.value = '';
-              }}
-            />
-          </label>
-          {files.map((f, i) => (
-            <div className="line" key={i}>
-              <span className="grow">{f.name}</span>
-              <SourceKindSelect
-                label={f.name + ' 자료 종류'}
-                value={f.kind ?? '기타'}
-                onChange={(next) =>
-                  setFiles(files.map((x, j) => (j === i ? { ...x, kind: next } : x)))
-                }
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label={f.name + ' 삭제'}
-                onClick={() => setFiles(files.filter((_, j) => j !== i))}
-              >
-                <X />
-              </Button>
-            </div>
-          ))}
+          <RequestMaterials
+            onReading={setReading}
+            materials={files}
+            change={setFiles}
+            withKind
+            round={round}
+          />
           <label className="tools">
             <Checkbox checked={ai} onCheckedChange={(on) => setAI(on === true)} />
             AI로 다시 정리
@@ -128,7 +94,7 @@ export function AppendSourceDialog({
             <Button type="button" variant="outline" onClick={close}>
               취소
             </Button>
-            <Button type="button" onClick={() => void submit()}>
+            <Button type="button" disabled={reading} onClick={() => void submit()}>
               덧붙이기
             </Button>
           </div>

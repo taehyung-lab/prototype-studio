@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NotebookPen } from 'lucide-react';
 import { Form } from '@/shared/ui/web-kit/form/form';
 import { Button } from '@/shared/ui/button';
@@ -18,6 +19,7 @@ export function MeetingCreatePage({
   created: (id: string) => Promise<void>;
   demo: (id: string) => Promise<void>;
 }) {
+  const [reading, setReading] = useState(false);
   const {
     editor,
     materials,
@@ -35,7 +37,7 @@ export function MeetingCreatePage({
         <header>
           <div>
             <div className="eyebrow">
-              <NotebookPen size={16} />새 회의 노트
+              <NotebookPen size={16} />새 프로젝트 · 자료 분석
             </div>
             <h1>회의 등록</h1>
           </div>
@@ -48,7 +50,12 @@ export function MeetingCreatePage({
               label="회의 내용"
               description="회의록을 붙여 넣거나 짧게 적으세요. 파일이나 노션·피그마 링크만 넣어도 됩니다."
             />
-            <RequestMaterials materials={materials} change={setMaterials} withKind />
+            <RequestMaterials
+              onReading={setReading}
+              materials={materials}
+              change={setMaterials}
+              withKind
+            />
             {warning && <p role="alert">{warning}</p>}
             <details className="more">
               <summary>더 알려 주기 (선택)</summary>
@@ -64,7 +71,7 @@ export function MeetingCreatePage({
                 <F.Select
                   name="notesKind"
                   label="입력한 글의 자료 종류"
-                  description="합의서로 표시한 자료에 근거한 요구사항만 합의로 봅니다."
+                  description="개발 기획은 회의 결과와 비교하고 합의서는 결정의 근거로 표시합니다."
                   options={kindOptions}
                 />
                 <F.TextArea
@@ -79,13 +86,13 @@ export function MeetingCreatePage({
               AI로 정리하기는 회의 내용, 문서 본문, 시안 이미지를 Codex에 보냅니다. 링크 주소는
               보내지 않습니다. 가상 자료를 사용하세요.
             </p>
-            <div className="tools end">
+            <fieldset disabled={reading} className="tools end">
               <Button type="button" variant="outline" onClick={back}>
                 나중에 계속
               </Button>
               <F.Submit mode="secondary">AI 없이 등록</F.Submit>
               <F.Submit>AI로 정리하기</F.Submit>
-            </div>
+            </fieldset>
           </div>
         </Form>
       </div>

@@ -66,7 +66,13 @@ export function workspace(): Plugin {
             }
             const input = JSON.parse(Buffer.concat(parts).toString());
             if (action === 'notion') {
-              send(await readNotion(z.string().parse(input.url)));
+              send(
+                await readNotion(
+                  z.string().parse(input.url),
+                  z.number().int().min(1).max(99).default(1).parse(input.round),
+                  z.uuid().optional().parse(input.file)
+                )
+              );
               return;
             }
             if (action === 'figma') {

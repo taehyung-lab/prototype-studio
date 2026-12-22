@@ -39,6 +39,11 @@ export function MeetingListPage({
           </div>
           <div>
             <b>{m.title}</b>
+            {!!m.presentations?.length && (
+              <small>
+                {m.presentations.length}차 시연본 · v{m.presentations.at(-1)?.version}
+              </small>
+            )}
             {['refund', 'signup'].includes(m.id) && <small>예시</small>}
             <p className="line-clamp-1 max-w-md">{m.summary}</p>
           </div>
@@ -81,10 +86,10 @@ export function MeetingListPage({
         <div>
           <div className="eyebrow">
             <AudioLines size={16} />
-            회의 노트
+            프로젝트
           </div>
           <h1>회의 목록</h1>
-          <p>회의에서 나온 이야기와 시연 버전을 함께 확인하세요.</p>
+          <p>프로젝트마다 회의 자료를 모으고 개발 중인 버전과 회차별 시연본을 관리하세요.</p>
         </div>
         <Button onClick={create}>
           <Plus />

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { readMaterialLink } from '../api/material-link';
-import type { Material } from './meeting';
+import { importAttachment, type Related } from '../api/workspace';
+import { guessKind, type Material } from './meeting';
 import { readDocument } from './read-document';
 
 /**
@@ -11,7 +12,7 @@ import { readDocument } from './read-document';
  * 붙인 자료는 그 요청에만 남고 회의 자료에는 넣지 않는다.
  */
 const imageTypes = ['png', 'jpg', 'jpeg', 'webp'];
-const documentTypes = ['txt', 'md', 'pdf', 'docx', 'html', 'htm'];
+const documentTypes = ['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm'];
 export const materialAccept = [...imageTypes, ...documentTypes].map((ext) => '.' + ext).join(',');
 const longestSide = 1600;
 
@@ -42,13 +43,16 @@ async function readMaterialFile(file: File): Promise<Material> {
   }
   if (!documentTypes.includes(ext))
     throw Error(
-      file.name + ' · PNG, JPG, WEBP 이미지나 TXT, MD, PDF, DOCX, HTML 파일을 선택하세요.'
+      file.name + ' · PNG, JPG, WEBP 이미지나 TXT, MD, PDF, DOCX, XLSX, HTML 파일을 선택하세요.'
     );
   const { name, body } = await readDocument(file);
   return { name, kind: 'document', body };
 }
 
-export function useRequestMaterials(change: (update: (prev: Material[]) => Material[]) => void) {
+export function useRequestMaterials(
+  change: (update: (prev: Material[]) => Material[]) => void,
+  round = 1
+) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; failed?: boolean }>();
   async function add(
@@ -69,27 +73,85 @@ export function useRequestMaterials(change: (update: (prev: Material[]) => Mater
     }
   }
   async function addFiles(files: File[]) {
-    for (const file of files)
-      if (!(await add(async () => ({ material: await readMaterialFile(file) })))) return;
+    for (const file of files) await add(async () => ({ material: await readMaterialFile(file) }));
   }
-  const addLink = (link: string) =>
-    add(async () => {
-      const read = await readMaterialLink(link);
-      const { image } = read.material;
-      if (!image) return read;
-      try {
-        const small = await shrinkImage(await (await fetch(image)).blob());
-        return { ...read, material: { ...read.material, image: small } };
-      } catch {
-        // 가져온 화면을 열지 못하면 주소만 남긴다.
-        const { link: url = link } = read.material;
-        return {
-          material: { name: url, kind: 'link' as const, link: url },
-          notice:
-            '가져온 화면을 열지 못해 링크만 남겼습니다. PNG로 내보내 자료 파일로 올려 주세요.',
-          failed: true,
-        };
+
+  async function addLink(link: string, retry?: Material) {
+    setBusy(true);
+    setNotice(undefined);
+    const queue: { target: Related; parent: string; depth: number }[] = [
+      { target: retry ?? { link, name: '' }, parent: link, depth: 0 },
+    ];
+    const seen = new Set<string>();
+    let message = '',
+      failures = 0;
+    try {
+      for (const { target, parent, depth } of queue) {
+        const url = target.link ?? parent;
+        const page = new URL(url);
+        if (!/^https?:$/.test(page.protocol)) throw Error('http 또는 https 주소를 넣어 주세요.');
+        const key =
+          target.file ??
+          (page.hostname.includes('notion.')
+            ? (page.searchParams.get('p') ?? page.pathname.replaceAll('-', '').slice(-32))
+            : url);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let material: Material;
+        try {
+          if (seen.size > 40) throw Error();
+          if (target.file) {
+            const { bytes } = await importAttachment(url, target.file);
+            const data = Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0));
+            material = {
+              ...(await readMaterialFile(new File([data], target.name))),
+              link: url,
+              file: target.file,
+              sourceKind: guessKind(target.name),
+            };
+          } else {
+            const read = await readMaterialLink(url, round);
+            if (!depth) message = read.notice;
+            material = read.material;
+            if (read.failed) throw Error();
+            if (target.name)
+              material = { ...material, name: target.name, sourceKind: guessKind(target.name) };
+            if (material.image)
+              material.image = await shrinkImage(await (await fetch(material.image)).blob());
+            for (const child of read.links ?? []) {
+              if (
+                depth > 0 &&
+                !child.file &&
+                !child.link?.includes('figma.com/') &&
+                (depth >= 2 || !/회의록|기획|합의서|Q&A|정책|요청서|워크숍/.test(child.name))
+              )
+                continue;
+              queue.push({ target: child, parent: url, depth: depth + 1 });
+            }
+          }
+        } catch {
+          failures++;
+          material = { name: target.name || url, link: url, kind: 'link', file: target.file };
+        }
+        change((prev) =>
+          retry && depth === 0 ? prev.map((x) => (x === retry ? material : x)) : [...prev, material]
+        );
+        setNotice({ text: seen.size + '개 확인 · ' + queue.length + '개 발견' });
       }
-    });
+      setNotice({
+        text:
+          seen.size === 1
+            ? message || '자료를 다시 확인했습니다.'
+            : seen.size + '개 확인 · 읽지 못한 자료 ' + failures + '개',
+        failed: failures > 0,
+      });
+      return true;
+    } catch {
+      setNotice({ text: 'http 또는 https 주소를 넣어 주세요.', failed: true });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   return { busy, notice, addFiles, addLink };
 }

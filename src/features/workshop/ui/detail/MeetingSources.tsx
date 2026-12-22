@@ -4,7 +4,8 @@ import { sourceLabel } from '../../model/organize-minutes';
 
 export function MeetingSources({ sources, ai }: { sources: Source[]; ai?: boolean }) {
   const bodies = sources.filter((s) => s.body.trim());
-  const links = sources.filter((s) => s.link && !s.body.trim());
+  const images = sources.filter((s) => s.image);
+  const links = sources.filter((s) => s.link && !s.image && !s.body.trim());
   return (
     <aside className="noprint materials" aria-label="원본 및 참고 자료">
       <h2>
@@ -60,6 +61,12 @@ export function MeetingSources({ sources, ai }: { sources: Source[]; ai?: boolea
           </div>
         );
       })}
+      {images.map((s, i) => (
+        <details className="material" key={'image' + i}>
+          <summary>{s.name} · 시안 이미지</summary>
+          <img alt={s.name} src={s.image} />
+        </details>
+      ))}
       {links.length > 0 && <p className="material-label">링크만 저장 · 본문 미포함</p>}
       {links.map((s, i) => (
         <div className="material" key={i}>
