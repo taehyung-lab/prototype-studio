@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMore, registerWithAI } from './registration';
 
 // 가상 환불 회의: 회의록과 합의서를 함께 등록하고 참석 팀을 적는다.
 // 정리는 팀별 칸과 원문 근거 줄, 합의 추적표로 나온다. 합의·방향만 합의가 아닌 항목은 시연에서 빠진다.
@@ -10,6 +11,18 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
     const original = window.fetch;
     window.fetch = async (url, init) => {
       if (url !== '/__studio/ai') return original(url, init);
+      // 새 등록 흐름의 빠른 초안과 등록 직후 자동 시연은 quick-registration.spec.ts가 검사한다.
+      // 여기서는 빈 초안을 돌려주고 자동 시연을 실패시켜 회의 조회에서 이어 간다(기록하지 않는다).
+      const { task: shimTask } = JSON.parse(String(init?.body));
+      if (shimTask === 'agenda') {
+        sessionStorage.setItem('registering', '1');
+        return Response.json({ title: '가상 회의', summary: '', items: [] });
+      }
+      if (shimTask !== 'minutes' && sessionStorage.getItem('registering')) {
+        sessionStorage.removeItem('registering');
+        return new Response(null, { status: 502 });
+      }
+
       const body = String(init?.body);
       const requests = JSON.parse(sessionStorage.getItem('requests') ?? '[]') as string[];
       requests.push(body);
@@ -129,9 +142,9 @@ test('자료 종류와 참석 팀으로 팀별 정리, 근거, 합의 판정을 
   await expect(page.getByRole('combobox', { name: '환불 합의서.txt 자료 종류' })).toContainText(
     '합의서'
   );
+  await openMore(page);
   await page.getByLabel('참석 팀 (선택)').fill('운영팀: 김가상\n개발팀: 박가상');
-  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
-  await click('회의 등록하기');
+  await registerWithAI(page);
 
   const first = await request(0);
   expect(first.sources).toContain('S1 · 회의록 · 1차 · 회의 내용');
@@ -247,7 +260,7 @@ test('자료 덧붙이기에서 AI 정리가 실패하면 자료를 저장하지
   });
   await page.goto('/meetings/new');
   await page.getByLabel('회의 내용').fill('운영팀 김가상: 고를 때 합계를 보고 싶어요.');
-  await page.getByRole('button', { name: '회의 등록하기', exact: true }).click();
+  await page.getByRole('button', { name: 'AI 없이 등록', exact: true }).click();
   const sources = page.getByRole('complementary', { name: '원본 및 참고 자료' });
   await expect(sources).toContainText('S1 · 회의록 · 1차');
 

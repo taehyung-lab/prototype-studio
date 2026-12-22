@@ -14,6 +14,14 @@ function Screen() {
       created={(meetingId) =>
         navigate({ to: '/meetings/$meetingId', params: { meetingId }, search, replace: true })
       }
+      demo={(meetingId) =>
+        navigate({
+          to: '/meetings/$meetingId/studio',
+          params: { meetingId },
+          search,
+          replace: true,
+        })
+      }
     />
   );
 }

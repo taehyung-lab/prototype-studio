@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMore } from './registration';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -11,10 +12,11 @@ test('등록 초안과 수정본을 보존하고 내려받은 시연에서도 �
   await page.goto('/meetings');
   await click('회의 등록');
   await page.getByLabel('회의 내용').fill('운영팀: 환불 승인 창에서만 합계 표시');
+  await openMore(page);
   await page.getByLabel('회의 제목').fill('선택 금액 검토');
   await page.reload();
   await expect(page.getByLabel('회의 제목')).toHaveValue('선택 금액 검토');
-  await click('회의 등록하기');
+  await click('AI 없이 등록');
   await click('내용 수정');
   await page
     .getByRole('textbox', { name: '요구사항 1', exact: true })
@@ -104,15 +106,16 @@ test('검색에서 시연 바로 열기, 위치별 의견과 버전 복원', asy
 test('링크와 파일 원문과 사용자 점검표를 분리한다', async ({ page }) => {
   await page.goto('/meetings/new');
 
-  await page.getByLabel(/Notion/).fill('https://example.org/plan');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await page.getByLabel('자료 링크').fill('https://example.org/plan');
+  await click('링크 추가');
 
   await page.locator('input[type=file]').setInputFiles([
     { name: '참고.md', mimeType: 'text/markdown', buffer: Buffer.from('예약 변경') },
     { name: '기록.txt', mimeType: 'text/plain', buffer: Buffer.from('기존 예약은 유지') },
   ]);
   await expect(page.getByText('기록.txt', { exact: true })).toBeVisible();
-  await click('회의 등록하기');
+  await click('AI 없이 등록');
   await page.getByText('기록.txt', { exact: true }).click();
   await expect(page.locator('.original:visible')).toHaveText('기존 예약은 유지');
   await click('프로토타입 생성');
@@ -152,9 +155,10 @@ test('등록 직후 뒤로가면 새로고침 없이 목록에 새 회의가 한
   await expect(page.getByText('총 2건')).toBeVisible();
   await page.getByRole('button', { name: '회의 등록' }).click();
   await expect(page.getByRole('heading', { name: '회의 등록' })).toBeVisible();
+  await openMore(page);
   await page.getByLabel('회의 제목').fill('예약 일정 검토');
   await page.getByLabel('회의 내용').fill('운영팀: 회의 하루 전 알림\n개발팀 담당: 예약 일정 수정');
-  await page.getByRole('button', { name: '회의 등록하기' }).click();
+  await page.getByRole('button', { name: 'AI 없이 등록' }).click();
   await expect(page.getByRole('heading', { name: '예약 일정 검토' })).toBeVisible();
   await page.goBack();
   await expect(page.getByText('총 3건')).toBeVisible();

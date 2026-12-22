@@ -1,11 +1,11 @@
-import { minutes, design, layout, timeLimits } from '../model/ai-schema';
-import { type Meeting, type Version, version } from '../model/meeting';
+import { agenda, minutes, design, layout, timeLimits } from '../model/ai-schema';
+import { type Meeting, type Source, type Version, version } from '../model/meeting';
 import { prototypeHtml } from '../model/prototype';
-import { reviewRequest } from '../model/revision';
+import { draftRecord, reviewRequest, type RevisionDraft } from '../model/revision';
 import { unknownKeys } from '../model/requirements';
 import { numberedSources, organizeMinutes } from '../model/organize-minutes';
 
-async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
+async function run(task: keyof typeof timeLimits, input: unknown) {
   const response = await fetch('/__studio/ai', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, msw/passthrough' },
@@ -24,7 +24,8 @@ async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
       missing: '서버에서 Codex 실행 파일을 찾지 못했습니다. 설치와 실행 경로를 확인하세요.',
       quota: 'Codex 사용 한도에 도달했습니다. 사용량을 확인하세요.',
       size: '전송 자료가 너무 큽니다. 본문은 18만 자, 전체 요청은 12MB보다 작게 줄이세요.',
-      image: '캡처 형식이 잘못되었거나 10장을 넘었습니다. 의견 선택을 줄여 보세요.',
+      image:
+        '이미지는 의견·화면 표시 캡처와 붙인 이미지를 합쳐 PNG·JPG 10장까지 보낼 수 있습니다. 일부를 빼 보세요.',
       invalid:
         'AI가 반환한 화면 연결이나 응답 형식이 유효하지 않습니다. 요구사항을 나눠 다시 시도하세요.',
     };
@@ -35,17 +36,41 @@ async function run(task: 'minutes' | 'design' | 'layout', input: unknown) {
   return response.json() as Promise<unknown>;
 }
 
+/** 자료 중 화면 이미지(피그마 시안 등). AI에는 materials로 보내고 링크 주소는 보내지 않는다. */
+export const sourceImages = (sources: Source[]) =>
+  sources.flatMap((s) =>
+    s.image ? [{ name: s.name, kind: 'image' as const, image: s.image }] : []
+  );
+const needsContent = (sources: Source[]) => {
+  if (!sources.some((s) => s.body.trim() || s.image)) throw Error('본문 필요');
+};
+
+/** 회의 등록의 빠른 초안: 제목, 방향, 안건 10개 이내. 사용자가 확인한 뒤 summarize가 자세히 정리한다. */
+export async function sketch(sources: Source[], title: string, teams: Meeting['teams'] = []) {
+  needsContent(sources);
+  return agenda.parse(
+    await run('agenda', {
+      title,
+      teams,
+      sources: numberedSources(sources),
+      materials: sourceImages(sources),
+    })
+  );
+}
+
 /**
- * 회의 자료를 AI로 정리한다. again이면 저장된 회의를 덧붙인 자료와 함께 다시 정리하며 기존 요구사항 키를 유지한다.
+ * 회의 자료를 AI로 정리한다. again이면 저장된 요구사항을 existing으로 넘겨 키를 유지한다
+ * (자료를 덧붙여 다시 정리할 때, 등록 초안을 확인한 뒤 자세히 정리할 때).
  */
 export async function summarize(m: Meeting, title: string, again = false) {
-  if (!m.sources.some((s) => s.body.trim())) throw Error('본문 필요');
+  needsContent(m.sources);
   const result = minutes.parse(
     await run('minutes', {
       title,
       date: m.date,
       teams: m.teams ?? [],
       sources: numberedSources(m.sources),
+      materials: sourceImages(m.sources),
       existing: again ? m.points.map(({ id, text }) => ({ id, text })) : [],
     })
   );
@@ -53,26 +78,20 @@ export async function summarize(m: Meeting, title: string, again = false) {
   return { ...m, ...notes, title: title.trim() || notes.title, ai: true };
 }
 
-export async function generate(
-  m: Meeting,
-  ids: string[],
-  request: string,
-  free = false,
-  checkIds: string[] = []
-) {
-  const { meeting, base, feedback, checklist } = reviewRequest(
+export async function generate(m: Meeting, draft: RevisionDraft, free = false) {
+  const { meeting, base, feedback, marks, materials, checklist, request } = reviewRequest(
     m,
-    ids,
-    request,
+    draft,
     'check',
-    false,
-    checkIds
+    false
   );
   const previous = m.versions.at(-1)?.design;
   const raw = await run(free ? 'layout' : 'design', {
     meeting,
     base: previous ? { version: base?.version, design: previous } : base,
     feedback,
+    marks,
+    materials,
     checklist,
     request,
   });
@@ -84,6 +103,7 @@ export async function generate(
   const result = parsed.data;
   const next: Version = {
     ...version(m, request, 'check', false),
+    ...draftRecord(draft),
     ...('html' in result ? { layout: result } : { design: result }),
     createdAt: new Date().toISOString(),
     summary: result.summary,

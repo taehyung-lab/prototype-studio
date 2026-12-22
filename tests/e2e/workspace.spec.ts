@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
+import { registerWithAI } from './registration';
 test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 정리에 사용한다', async ({ page }) => {
   await page.addInitScript(() => {
     const original = window.fetch;
@@ -23,18 +24,19 @@ test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 �
   });
   await expect(page.getByText('test.html', { exact: true })).toBeVisible();
   await page
-    .getByLabel(/Notion/)
+    .getByLabel('자료 링크')
     .fill('https://app.notion.com/p/test-00000000000000000000000000000001');
-  await page.getByRole('button', { name: '노션 본문 가져오기' }).click();
-  await expect(page.getByLabel('참고 문서 본문', { exact: true })).toHaveValue(/좌석별/);
-  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
-  await page.getByText('회의 등록하기').click();
+  await page.getByRole('button', { name: '링크 추가' }).click();
+  await expect(page.getByText('노션 본문을 가져왔습니다.')).toBeVisible();
+  // AI에 보내기 전에 가져온 본문을 볼 수 있다.
+  await page.getByText('본문 보기·고치기').last().click();
+  await expect(page.getByLabel('Notion 본문 본문', { exact: true })).toHaveValue(/좌석별/);
+  await page.getByRole('button', { name: 'AI로 정리하기' }).click();
   await expect(page.getByText(/시간을 초과/)).toBeVisible();
   const sent = await page.evaluate(() => sessionStorage.getItem('minutes-body'));
   expect(sent).toContain('기획팀은 좌석별 확인을 요청했다.');
   expect(sent).not.toContain('app.notion.com');
-  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).uncheck();
-  await page.getByText('회의 등록하기').click();
+  await page.getByRole('button', { name: 'AI 없이 등록' }).click();
   await expect(page.getByText('내용 수정')).toBeVisible();
   const panel = page.getByRole('complementary', { name: '원본 및 참고 자료' });
   await expect(panel.getByText('등록한 본문 2건')).toBeVisible();
@@ -152,6 +154,10 @@ test('노션 본문을 편집한 뒤에도 원문 링크를 유지하고 정리�
       if (url === '/__studio/notion')
         return Response.json({ body: '좌석별 상태 표시\n삭제할 메모' });
       if (url === '/__studio/ai') {
+        // 새 등록 흐름의 빠른 초안과 등록 직후 자동 시연은 quick-registration.spec.ts가 검사한다.
+        const { task } = JSON.parse(String(init?.body));
+        if (task === 'agenda') return Response.json({ title: '발권 회의', summary: '', items: [] });
+        if (task !== 'minutes') return new Response(null, { status: 502 });
         sessionStorage.setItem('sent', String(init?.body));
         return Response.json({
           title: '발권 회의',
@@ -176,14 +182,14 @@ test('노션 본문을 편집한 뒤에도 원문 링크를 유지하고 정리�
   });
   await page.goto('/meetings/new');
   const url = 'https://app.notion.com/p/test-00000000000000000000000000000001';
-  await page.getByLabel(/Notion/).fill(url);
-  await page.getByRole('button', { name: '노션 본문 가져오기' }).click();
-  const reference = page.getByLabel('참고 문서 본문', { exact: true });
+  await page.getByLabel('자료 링크').fill(url);
+  await page.getByRole('button', { name: '링크 추가' }).click();
+  await page.getByText('본문 보기·고치기').click();
+  const reference = page.getByLabel('Notion 본문 본문', { exact: true });
   await expect(reference).toHaveValue(/삭제할 메모/);
   await reference.fill('좌석별 상태 표시');
   await page.reload();
-  await page.getByRole('checkbox', { name: /AI로 회의 정리/ }).check();
-  await page.getByText('회의 등록하기').click();
+  await registerWithAI(page);
   const panel = page.getByRole('complementary', { name: '원본 및 참고 자료' });
   await expect(panel.getByText('AI 정리에 사용한 본문 1건')).toBeVisible();
   await expect(panel.getByText('Notion 본문 · 편집본')).toBeVisible();

@@ -1,12 +1,12 @@
 import { Checkbox } from '@/shared/ui/checkbox';
 import { VersionHistory } from './VersionHistory';
 import { scope, scopeNames } from '../../model/revision';
-import type { PinPosition, SelectionContext } from '../../model/meeting';
+import type { Mark, Material, PinPosition, SelectionContext } from '../../model/meeting';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import { Input } from '@/shared/ui/input';
 import { useState, useEffect, useRef } from 'react';
-import { Download, MessageSquarePlus } from 'lucide-react';
+import { Crosshair, Download, MessageSquarePlus, X } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { download } from '../download';
 import { prototypeHtml } from '../../model/prototype';
@@ -14,7 +14,10 @@ import { trackingHtml } from '../../model/tracking-html';
 import { Checklist } from './Checklist';
 import { inDemo, requirementLinks } from '../../model/requirements';
 import { GenerateDialog } from '../GenerateDialog';
+import { RequestMaterials } from '../RequestMaterials';
 import type { Actions } from '../detail/MeetingPage';
+/** 화면 표시 이름: ①②…⑳, 그 뒤는 (21)(22)… */
+const markLabel = (i: number) => (i < 20 ? String.fromCodePoint(0x2460 + i) : '(' + (i + 1) + ')');
 export function Studio({ m, save, show }: Actions) {
   const [selected, select] = useState<number | null>(null);
   const n = selected ?? m.versions.length;
@@ -22,11 +25,20 @@ export function Studio({ m, save, show }: Actions) {
   const [tab, setTab] = useState<'checks' | 'comments'>('checks');
   const frame = useRef<HTMLIFrameElement>(null);
   const [area, target] = useState('화면 전체');
-  const [pick, picking] = useState(false);
+  // 시연에서 위치를 고르는 중인지, 고른 위치가 의견(운영팀과 대화)인지 수정 요청의 화면 표시인지.
+  const [pick, picking] = useState<'comment' | 'mark' | null>(null);
   const [draft, write] = useState('');
   const [reply, respond] = useState('');
   const [generate, open] = useState(false);
   const [request, ask] = useState('');
+  const [marks, setMarks] = useState<Mark[]>([]);
+  const [materials, setMaterials] = useState<Material[]>([]);
+  /** 수정 요청 초안(글·화면 표시·자료)을 비운다. 버전을 바꾸거나 새 버전을 만든 뒤에 쓴다. */
+  function clearRequest() {
+    ask('');
+    setMarks([]);
+    setMaterials([]);
+  }
   const comments = m.comments.filter((c) => c.version === n);
   const latest = n === m.versions.length;
   const [selection, setSelection] = useState<{
@@ -66,7 +78,7 @@ export function Studio({ m, save, show }: Actions) {
   const reveal = useRef('');
   function focus(name: string, choose = false) {
     target(name);
-    picking(choose);
+    picking(choose ? 'comment' : null);
     if (choose) {
       hidePins(false);
       setTab('comments');
@@ -75,13 +87,24 @@ export function Studio({ m, save, show }: Actions) {
     selectThread('');
   }
   function sync() {
-    const markers = position ? [...pins, { id: '', number: comments.length + 1, position }] : pins;
+    const markers = [
+      ...pins,
+      ...(position ? [{ id: '', number: comments.length + 1, position }] : []),
+      ...marks.map((k, i) => ({
+        id: 'mark-' + i,
+        number: k.label,
+        label: '표시 ' + k.label,
+        kind: 'mark',
+        position: k.position,
+      })),
+    ];
     frame.current?.contentWindow?.postMessage(
       {
         area,
-        pick,
+        pick: !!pick,
         pins: hidden ? [] : markers,
-        next: comments.length + 1,
+        next: pick === 'mark' ? markLabel(marks.length) : comments.length + 1,
+        nextKind: pick === 'mark' ? 'mark' : '',
         active,
         reveal: reveal.current,
       },
@@ -101,8 +124,22 @@ export function Studio({ m, save, show }: Actions) {
         focus('화면 전체');
         return;
       }
+      if (pick === 'mark' && e.data.position) {
+        picking(null);
+        setMarks((prev) => [
+          ...prev,
+          {
+            label: markLabel(prev.length),
+            target: e.data.area,
+            position: e.data.position,
+            context: e.data.context,
+            note: '',
+          },
+        ]);
+        return;
+      }
       if (pick && e.data.position) {
-        picking(false);
+        picking(null);
         setSelection({ target: e.data.area, position: e.data.position, context: e.data.context });
         target(e.data.area);
         input.current?.focus();
@@ -143,7 +180,7 @@ export function Studio({ m, save, show }: Actions) {
               respond('');
               toggleResolved(false);
               hidePins(false);
-              ask('');
+              clearRequest();
             }}
           >
             <SelectTrigger aria-label="시연 버전">
@@ -198,16 +235,17 @@ export function Studio({ m, save, show }: Actions) {
             </Button>
           )}
           {latest && (
-            <Button onClick={() => focus('화면 전체', !pick)}>
+            <Button onClick={() => focus('화면 전체', pick !== 'comment')}>
               <MessageSquarePlus />
-              {pick ? '선택 취소' : '의견 남기기'}
+              {pick === 'comment' ? '선택 취소' : '의견 남기기'}
             </Button>
           )}
         </div>
       </header>
       {pick && (
         <p className="notice" role="status">
-          원하는 곳을 클릭하거나 드래그해 영역을 지정하세요. Esc로 취소할 수 있습니다.
+          {pick === 'mark' ? '수정 요청에 표시할' : '의견을 남길'} 곳을 클릭하거나 드래그해 영역을
+          지정하세요. Esc로 취소할 수 있습니다.
         </p>
       )}
       {v.revision !== m.revision && (
@@ -409,7 +447,7 @@ export function Studio({ m, save, show }: Actions) {
                     />
                   </label>
                   <Button
-                    disabled={!draft.trim() || pick}
+                    disabled={!draft.trim() || !!pick}
                     variant="outline"
                     onClick={async () => {
                       if (
@@ -441,18 +479,72 @@ export function Studio({ m, save, show }: Actions) {
             </>
           )}
           {latest ? (
-            <div className="stack request-box">
+            <section className="stack request-box" aria-label="수정 요청">
               <label>
                 수정 요청
                 <Textarea
                   value={request}
-                  placeholder="변경할 동작을 적어주세요."
+                  placeholder="변경할 동작을 적어주세요. 글, 화면 표시, 자료 중 하나만 있어도 됩니다."
                   onChange={(e) => ask(e.target.value)}
                 />
               </label>
+              <div className="stack">
+                <div className="tools line">
+                  <b>화면 표시 {marks.length}곳</b>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      focus('화면 전체');
+                      picking(pick === 'mark' ? null : 'mark');
+                      hidePins(false);
+                    }}
+                  >
+                    <Crosshair />
+                    {pick === 'mark' ? '표시 취소' : '화면에 표시'}
+                  </Button>
+                </div>
+                {marks.map((k, i) => (
+                  <div className="mark" key={i}>
+                    {k.context?.capture && (
+                      <img alt={'표시 ' + k.label + ' 화면'} src={k.context.capture.png} />
+                    )}
+                    <div className="stack grow">
+                      <small>
+                        {k.label} · {k.target}
+                      </small>
+                      <Input
+                        aria-label={'표시 ' + k.label + ' 메모'}
+                        placeholder="이곳을 어떻게 바꿀까요? (선택)"
+                        value={k.note}
+                        onChange={(e) =>
+                          setMarks((prev) =>
+                            prev.map((row, j) => (j === i ? { ...row, note: e.target.value } : row))
+                          )
+                        }
+                      />
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={'표시 ' + k.label + ' 삭제'}
+                      onClick={() =>
+                        setMarks((prev) =>
+                          prev
+                            .filter((_, j) => j !== i)
+                            .map((row, j) => ({ ...row, label: markLabel(j) }))
+                        )
+                      }
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <RequestMaterials materials={materials} change={setMaterials} />
               <p>선택한 의견 {selectedIds.length}개와 답글을 포함합니다.</p>
               <Button onClick={() => open(true)}>수정사항 반영</Button>
-            </div>
+            </section>
           ) : (
             <p>이전 버전입니다. 최신 버전에서 의견을 남길 수 있습니다.</p>
           )}
@@ -463,13 +555,12 @@ export function Studio({ m, save, show }: Actions) {
           m={m}
           save={save}
           close={() => open(false)}
-          feedbackIds={selectedIds}
-          request={request}
+          draft={{ request, feedbackIds: selectedIds, marks, materials }}
           show={() => {
             select(null);
             focus('화면 전체');
             write('');
-            ask('');
+            clearRequest();
             respond('');
           }}
         />

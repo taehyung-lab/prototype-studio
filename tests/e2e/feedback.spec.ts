@@ -27,13 +27,25 @@ test('조회 재진입은 읽기, 새로고침은 수정 초안 복원, 취소�
   await expect(p.getByRole('dialog')).toHaveCount(0);
 });
 test('잘못된 주소는 거절하고 링크 단독 등록 후 요구사항 보완', async ({ page: p }) => {
+  // 노션·피그마 읽기는 가상 응답으로 실패시킨다(로컬 서버가 실제 브라우저를 열지 않게 페이지 안에서 막는다).
+  await p.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) =>
+      url === '/__studio/figma' || url === '/__studio/notion'
+        ? new Response('{}', { status: 422 })
+        : original(url, init);
+  });
   await p.goto('/meetings/new');
-  const link = p.getByLabel(/Notion/);
+  const link = p.getByLabel('자료 링크');
   await link.fill('javascript:alert(1)');
-  await button(p, '회의 등록하기').click();
+  await button(p, '링크 추가').click();
   await expect(p.getByText(/http 또는 https/).first()).toBeVisible();
-  await link.fill('https://www.notion.so/plan\nhttps://www.figma.com/design/example');
-  await button(p, '회의 등록하기').click();
+  await link.fill('https://www.notion.so/plan');
+  await button(p, '링크 추가').click();
+  await link.fill('https://www.figma.com/design/example');
+  await button(p, '링크 추가').click();
+  await expect(p.getByText(/PNG로 내보내/)).toBeVisible();
+  await button(p, 'AI 없이 등록').click();
   await expect(p.getByRole('heading', { name: 'www.notion.so' })).toBeVisible();
   await expect(p.getByRole('link', { name: /www.figma.com/ })).toHaveAttribute(
     'href',
@@ -67,7 +79,7 @@ for (const ext of ['pdf', 'docx'])
       .locator('input[type=file]')
       .setInputFiles({ name: '회의.' + ext, mimeType: 'application/octet-stream', buffer });
     await expect(p.getByText('회의.' + ext, { exact: true })).toBeVisible();
-    await button(p, '회의 등록하기').click();
+    await button(p, 'AI 없이 등록').click();
     await expect(p.getByRole('heading', { name: content })).toBeVisible();
   });
 test('시연 빈 곳의 핀과 영역, 답글, 해결, 복구, Esc', async ({ page: p }) => {
