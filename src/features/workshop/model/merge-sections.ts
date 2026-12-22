@@ -3,10 +3,12 @@ import type { MinutesResult } from './ai-schema';
 import { words } from './changed-sources';
 import type { Point } from './meeting';
 import { sameText } from './organize-minutes';
+import { forDemo } from './requirements';
 
 /**
  * 묶음마다 찾은 항목과 합친 결과를 하나씩 대조한다. 합친 항목은 from에 묶음 항목의 번호를 적어 돌려주고,
- * 앱은 그 말을 그대로 믿지 않고 문구, 숫자, 부정 표현, 개발 처리, 충돌이 남았는지 본다.
+ * 앱은 그 말을 그대로 믿지 않고 문구, 숫자, 부정 표현, 개발 처리, 충돌이 남았는지,
+ * 시연 대상이 아니던 항목이 시연에 들어가지 않는지 본다.
  * 같은 줄에 결정이 여럿일 수 있으므로 근거 줄이 같다는 것만으로 합쳐졌다고 보지 않는다.
  * 문자열로만 보므로 뜻이 같은지는 사람이 정한다. 빠졌거나 어긋나면 막고, 문구가 줄기만 했으면 알리기만 한다.
  */
@@ -23,11 +25,13 @@ export const keyedSections = (sections: MinutesResult[]) =>
 const numbers = (text: string) =>
   new Set(text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/\d+/g) ?? []);
 const denies = (text: string) => /금지|불가|않|없|못|제외|말고/.test(text);
-/** text의 낱말 가운데 whole에 남은 비율. '선택'과 '선택한다'는 같은 낱말로 본다. */
+/** '선택'과 '선택한다'는 같은 낱말로 본다. */
+const hasWord = (text: string, word: string) =>
+  [...words(text)].some((w) => w.startsWith(word) || word.startsWith(w));
+/** text의 낱말 가운데 whole에 남은 비율. */
 function kept(text: string, whole: string) {
   const own = [...words(text)];
-  const others = [...words(whole)];
-  const found = own.filter((w) => others.some((o) => o.startsWith(w) || w.startsWith(o)));
+  const found = own.filter((w) => hasWord(whole, w));
   return own.length ? found.length / own.length : 1;
 }
 /** 번호를 적지 않았을 때는 문구가 양쪽 모두 남은 경우만 같은 항목으로 본다. */
@@ -105,6 +109,44 @@ function dropOthersRefs(points: Item[], sections: MinutesResult[]) {
     whole.refs = whole.refs.filter((ref) => own.has(ref) || !others.has(ref));
   }
 }
+/**
+ * 시연에 들어갈 합친 항목이 묶음에서도 시연 대상이었는지 본다. 합치기는 이미 찾은 결정을 모으는 일이라
+ * 새로 합의시킬 수 없다. 막을 이유를 돌려주고, 묶음이나 이전 결정에 합의가 있으면 undefined다.
+ */
+function promotion(whole: Item, sections: MinutesResult[], points: Item[], existing: Point[]) {
+  if (!forDemo(whole)) return undefined;
+  const items = sections.flatMap((s, i) => s.points.map((item, j) => ({ item, key: keyOf(i, j) })));
+  const own = items.filter(({ item, key }) => wholeOf(item, key, points) === whole);
+  const agreed = [
+    ...own.map(({ item }) => item).filter(forDemo),
+    ...existing.filter((p) => p.id === whole.id && forDemo(p)),
+  ];
+  const outside = items.filter(({ item }) => !forDemo(item));
+  // 번호가 달라 나눈 항목이라도 AI가 합쳤다고 했으면 내용이 섞였을 수 있다.
+  const joined = outside.filter(
+    (x) => own.includes(x) || (claims(whole, x.key) && kept(x.item.text, whole.text) > 0)
+  );
+  const describe = ({ item }: (typeof items)[number]) =>
+    '시연 대상이 아니던 묶음 항목 · ' +
+    item.text +
+    ' (' +
+    [item.status, item.scope].filter(Boolean).join('·') +
+    ')';
+  const excluded = joined.find(({ item }) => item.scope === '제외' || item.scope === '보류');
+  if (excluded) return describe(excluded);
+  if (!agreed.length) return joined[0] ? describe(joined[0]) : '묶음에서 찾지 못한 합의';
+  // 합의한 문구에는 없고 시연 대상이 아니던 항목에만 있는 낱말이 들어왔으면 끼워 넣은 것이다.
+  const added = [...words(whole.text)].filter((w) => !agreed.some((p) => hasWord(p.text, w)));
+  const mixed = outside.find(
+    (x) =>
+      (joined.includes(x) || x.item.refs.some((ref) => whole.refs.includes(ref))) &&
+      added.some((w) => hasWord(x.item.text, w))
+  );
+  if (mixed) return describe(mixed);
+  return whole.status === '합의' && agreed.every((p) => p.status === '방향만 합의')
+    ? '묶음에서는 방향만 합의'
+    : undefined;
+}
 const add = (before: string | undefined, more: string) =>
   [before?.trim(), more].filter(Boolean).join(' · ');
 
@@ -112,7 +154,7 @@ const add = (before: string | undefined, more: string) =>
 export function checkMerged(
   result: MinutesResult,
   sections: MinutesResult[],
-  existing: Pick<Point, 'id' | 'text'>[] = []
+  existing: Point[] = []
 ): MinutesResult {
   const points = result.points.map((p) => ({ ...p }));
   const answered = [...points];
@@ -147,6 +189,9 @@ export function checkMerged(
     })
   );
   for (const whole of answered) {
+    // 이미 충돌을 적은 항목은 그 이유로 확인받는다.
+    const raised = !whole.conflict?.trim() && promotion(whole, sections, points, existing);
+    if (raised) whole.conflict = raised;
     if (!needsEvidence(whole.status)) continue;
     const texts = parts.get(whole) ?? existing.filter((p) => p.id === whole.id).map((p) => p.text);
     const known = new Set(texts.flatMap((text) => [...numbers(text)]));

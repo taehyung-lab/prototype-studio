@@ -225,6 +225,102 @@ describe.each(modes)('묶음 합치기 · %s', (_, from) => {
       blocked(result);
     }
   });
+  const cancel = point('좌석 취소', 'S1:172', { from: ['2-1'] });
+  /** 시연 요청에 실제로 들어가는 요구사항. */
+  const asked = ({ next }: ReturnType<typeof merged>) =>
+    (demoCall(next, emptyDraft, true).input.meeting as Meeting).points.map((p) => p.text);
+  it.each([
+    ['요청 기록', '제외'],
+    ['요청 기록', '보류'],
+    ['요청 기록', '결정 필요'],
+    ['요청 기록', '반영'],
+    ['미확정', '반영'],
+    ['확인·공유', '반영'],
+    ['합의', '제외'],
+    ['합의', '보류'],
+    ['합의', '결정 필요'],
+  ])('묶음에서 %s·%s인 항목을 합의·반영으로 올리면 확인 전에는 시연을 막는다', (status, scope) => {
+    const out = { ...seat, status, scope };
+    for (const claim of [{ from: ['1-1'] }, {}]) {
+      const raised = merged(from, [[out], [cancel]], [{ ...seat, ...claim }, cancel]);
+      expect(raised.open).toEqual(['좌석 선택']);
+      expect(raised.find('좌석 선택')!.review).toContain(
+        status === '합의' ? '개발 처리가 ' + scope + '에서 반영으로 바뀜' : status + '·' + scope
+      );
+      blocked(raised);
+      // 묶음의 상태를 그대로 돌려주면 막지 않고 시연에서만 뺀다.
+      const same = merged(from, [[out], [cancel]], [{ ...out, ...claim }, cancel]);
+      expect(same.open).toEqual([]);
+      expect(same.find('좌석 선택')!.question).toBeUndefined();
+      expect(asked(same)).toEqual(['좌석 취소']);
+    }
+  });
+  it('시연 대상이 아닌 묶음 항목을 문구를 바꿔 올리거나 합의에 끼워 넣어도 확인받는다', () => {
+    const out = point('좌석 선택 요청', 'S1:1', { status: '요청 기록', scope: '제외' });
+    const plain = { ...out, scope: '반영' };
+    const joined = point('좌석 취소, 좌석 선택', 'S1:172');
+    for (const [item, whole] of [
+      [out, { ...seat, from: ['1-1'] }],
+      // 연결을 적지 않아 어느 묶음에서 왔는지 모르는 합의.
+      [out, seat],
+      [out, { ...joined, ...both }],
+      [plain, { ...joined, ...both }],
+      [
+        { ...plain, id: 'R3' },
+        { ...joined, id: 'R9', ...both },
+      ],
+      [plain, { ...joined, refs: ['S1:1', 'S1:172'], from: ['2-1'] }],
+    ] as const) {
+      const rest = 'id' in whole && whole.id === 'R9' ? { ...cancel, id: 'R9' } : cancel;
+      const result = merged(
+        from,
+        [[item], [rest]],
+        whole.text === seat.text ? [whole, cancel] : [whole]
+      );
+      expect(result.open).toEqual([whole.text]);
+      blocked(result);
+    }
+  });
+  it('방향만 합의한 항목을 합의로 올리면 확인받는다', () => {
+    const rough = { ...seat, status: '방향만 합의' };
+    const raised = merged(from, [[rough], []], [{ ...seat, from: ['1-1'] }]);
+    expect(raised.open).toEqual(['좌석 선택']);
+    // 어느 묶음에도 없던 항목은 방향만 합의여도 시연에 넣지 않는다.
+    const made = merged(
+      from,
+      [[seat], []],
+      [seat, { ...rough, text: '대기 안내', refs: ['S1:172'] }]
+    );
+    expect(made.open).toEqual(['대기 안내']);
+    const settled = merged(
+      from,
+      [[rough], [{ ...seat, refs: ['S1:172'] }]],
+      [{ ...seat, ...both }]
+    );
+    expect(settled.open).toEqual([]);
+  });
+  it('요청이 다른 묶음에서 합의됐거나, 제외한 항목이 빠졌거나 제외로 남으면 막지 않는다', () => {
+    const request = point('좌석 선택', 'S1:1', { status: '요청 기록', scope: '결정 필요' });
+    const agreed = { ...seat, refs: ['S1:172'] };
+    const settled = merged(from, [[request], [agreed]], [{ ...agreed, ...both }]);
+    expect(settled.open).toEqual([]);
+    expect(asked(settled)).toEqual(['좌석 선택']);
+    const out = { ...request, scope: '제외' };
+    for (const answer of [[cancel], [cancel, out], [{ ...out, from: ['1-1'] }, cancel]]) {
+      const result = merged(from, [[out], [cancel]], answer);
+      expect(result.open).toEqual([]);
+      expect(asked(result)).toEqual(['좌석 취소']);
+    }
+    // 같은 줄에 있던 요청을 끼워 넣지 않았으면 합의만 남긴다.
+    const line = merged(from, [[{ ...request, text: '좌석 환불' }, seat], []], [seat]);
+    expect(line.open).toEqual([]);
+    // 뺀 요청을 다른 묶음의 합의와 합친 것은 서로 다른 결정이므로 고르게 한다.
+    for (const scope of ['제외', '보류']) {
+      const clash = merged(from, [[{ ...out, scope }], [agreed]], [{ ...agreed, ...both }]);
+      expect(clash.open).toEqual(['좌석 선택']);
+      blocked(clash);
+    }
+  });
   it('뜻이 일부 줄어든 통합은 막지 않고 확인할 내용으로 남긴다', () => {
     const wordy = point('예매 화면에서 좌석을 선택한다', 'S1:172');
     const { next } = merged(from, [[seat], [wordy]], [{ ...seat, from: ['1-1', '2-1'] }]);
