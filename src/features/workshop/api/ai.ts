@@ -45,32 +45,86 @@ const needsContent = (sources: Source[]) => {
   if (!sources.some((s) => s.body.trim() || s.image)) throw Error('본문 필요');
 };
 
-/** 회의 등록의 빠른 초안: 제목, 방향, 안건 10개 이내. 사용자가 확인한 뒤 summarize가 자세히 정리한다. */
-export async function sketch(sources: Source[], title: string, teams: Meeting['teams'] = []) {
-  needsContent(sources);
-  return agenda.parse(
-    await run('agenda', {
-      title,
-      teams,
-      sources: numberedSources(sources),
-      materials: sourceImages(sources),
-    })
-  );
+// 큰 자료만 나누어 읽는다. 각 부분의 원래 줄 번호를 유지해 최종 근거를 원문에서 확인한다.
+export function analysisParts(sources: Source[]) {
+  const text = numberedSources(sources);
+  const images = sourceImages(sources);
+  const parts: { sources: string; materials: ReturnType<typeof sourceImages> }[] = [];
+  let current = '';
+  for (const line of text.split('\n')) {
+    if (line.length > 110000) throw Error('한 줄이 너무 깁니다. 문단으로 나누어 주세요.');
+    if (current.length + line.length > 110000) {
+      parts.push({ sources: current, materials: [] });
+      current = '';
+    }
+    current += (current ? '\n' : '') + line;
+  }
+  if (current) parts.push({ sources: current, materials: [] });
+  let index = 0;
+  for (const image of images) {
+    let part = parts[index];
+    if (
+      part &&
+      (part.materials.length >= 10 ||
+        JSON.stringify(part.materials).length + image.image.length > 10000000)
+    )
+      part = parts[++index];
+    if (!part) {
+      part = { sources: '', materials: [] };
+      parts.push(part);
+    }
+    part.materials.push(image);
+  }
+  return parts;
 }
 
-/**
- * 회의 자료를 AI로 정리한다. again이면 저장된 요구사항을 existing으로 넘겨 키를 유지한다
- * (자료를 덧붙여 다시 정리할 때, 등록 초안을 확인한 뒤 자세히 정리할 때).
- */
+async function analyze(
+  task: 'agenda' | 'minutes',
+  sources: Source[],
+  context: Record<string, unknown>
+) {
+  needsContent(sources);
+  const parts = analysisParts(sources);
+  if (parts.length === 1) return run(task, { ...context, ...parts[0] });
+  const sections = [];
+  for (const [i, part] of parts.entries()) {
+    try {
+      const response = await run(task, { ...context, ...part, partial: true });
+      sections.push(task === 'agenda' ? agenda.parse(response) : minutes.parse(response));
+    } catch (e) {
+      throw Error(
+        '자료 묶음 ' +
+          (i + 1) +
+          '/' +
+          parts.length +
+          ' 분석 실패 · ' +
+          (e instanceof Error ? e.message : '다시 시도하세요.'),
+        { cause: e }
+      );
+    }
+  }
+  return run(task, { ...context, sections });
+}
+
+export async function sketch(sources: Source[], title: string, teams: Meeting['teams'] = []) {
+  return agenda.parse(await analyze('agenda', sources, { title, teams }));
+}
+
 export async function summarize(m: Meeting, title: string, again = false) {
-  needsContent(m.sources);
   const result = minutes.parse(
-    await run('minutes', {
+    await analyze('minutes', m.sources, {
       title,
       date: m.date,
       teams: m.teams ?? [],
-      sources: numberedSources(m.sources),
-      materials: sourceImages(m.sources),
+      decisions: again
+        ? m.points.map(({ id, status, scope, owner, decidedByDeveloper }) => ({
+            id,
+            status,
+            scope,
+            owner,
+            decidedByDeveloper,
+          }))
+        : [],
       existing: again ? m.points.map(({ id, text }) => ({ id, text })) : [],
     })
   );

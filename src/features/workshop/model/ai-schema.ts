@@ -3,6 +3,7 @@ import { agreementStates, planStates } from './agreement';
 
 const text = z.string().trim().min(1);
 // refs는 'S2:14' 형식의 원문 줄 번호다. 형식이 틀린 근거는 앱이 '근거 확인 안 됨'으로 처리한다.
+export const developmentScope = z.enum(['반영', '제외', '보류', '결정 필요']);
 const refs = z.array(z.string()).max(12);
 export const minutes = z.object({
   title: text.max(160),
@@ -14,6 +15,9 @@ export const minutes = z.object({
       z.object({
         id: z.string().regex(/^(R[1-9]\d*)?$/),
         text,
+        scope: developmentScope.optional(),
+        quote: z.string().max(160).optional(),
+        conflict: z.string().max(300).optional(),
         refs,
         status: z.enum(agreementStates),
         // 다음에 이 항목을 정하거나 처리할 팀. 없으면 빈 문자열.
@@ -36,7 +40,15 @@ export const minutes = z.object({
 export const agenda = z.object({
   title: text.max(160),
   summary: z.string().max(1000),
-  items: z.array(z.object({ text: text.max(400), status: z.enum(agreementStates) })).max(10),
+  items: z
+    .array(
+      z.object({
+        text: text.max(400),
+        status: z.enum(agreementStates),
+        scope: developmentScope.optional(),
+      })
+    )
+    .max(10),
 });
 export type Agenda = z.infer<typeof agenda>;
 
@@ -56,7 +68,7 @@ export const design = z
     screens: z
       .array(z.object({ title: text, items: z.array(item).min(1).max(60) }))
       .min(1)
-      .max(12),
+      .max(60),
   })
   .refine(({ screens }) => {
     const ids = new Set<string>();

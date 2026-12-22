@@ -5,7 +5,11 @@ import { shownByDefault, type AgreementState } from './agreement';
 /** 합의 상태. 직접 쓴 요구사항은 상태가 없으며 합의로 본다. */
 export const statusOf = (p: Point): AgreementState => p.status ?? '합의';
 /** 시연과 확인표, 수정 요청에 들어가는 요구사항: 합의·방향만 합의이거나 개발자가 직접 넣은 것. */
-export const inDemo = (p: Point) => shownByDefault(statusOf(p)) || p.included === true;
+export const inDemo = (p: Point) =>
+  (!p.review || p.decidedByDeveloper === true) &&
+  p.scope !== '제외' &&
+  p.scope !== '보류' &&
+  (p.included === true || (p.scope !== '결정 필요' && shownByDefault(statusOf(p))));
 
 // 요구사항은 회의 안에서 다시 쓰지 않는 키(R1, R2…)로 화면 요소와 연결한다.
 // 순번으로 연결하면 요구사항을 지우거나 추가했을 때 이전 화면 요소가 다른 요구사항을 가리킨다.
@@ -115,7 +119,7 @@ export function requirementLinks(v: Version): Map<string, string[]> {
       add(el.dataset.point!, el.dataset.area!);
   } else if (v.kind === 'check') {
     // 점검표 예시는 요구사항마다 한 줄을 그리므로 그 줄이 연결 대상이다.
-    v.notes.points.forEach((p, i) => add(p.id, '요구사항 ' + (i + 1)));
+    v.notes.points.filter(inDemo).forEach((p, i) => add(p.id, '요구사항 ' + (i + 1)));
   }
   // 환불·가입 예시는 고정된 화면이라 어떤 요구사항을 구현했는지 알 수 없다. 연결을 짐작하지 않고
   // 모든 요구사항을 '연결된 화면 없음'으로 두어 개발자가 확인표에서 직접 판단하게 한다.

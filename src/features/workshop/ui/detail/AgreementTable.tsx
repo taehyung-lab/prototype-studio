@@ -41,7 +41,9 @@ export function AgreementTable({ rows }: { rows: TrackingRow[] }) {
               {g.items.map((r) => (
                 <li key={r.id}>
                   <b>{r.id}</b> [{r.status}
-                  {r.session && ' · ' + r.session}] {r.text}
+                  {r.session && ' · ' + r.session}] {r.text}{' '}
+                  {r.scope && <span className="badge">{r.scope}</span>}{' '}
+                  {r.review && <strong>{r.review}</strong>}
                 </li>
               ))}
             </ul>
@@ -66,7 +68,8 @@ export function AgreementTable({ rows }: { rows: TrackingRow[] }) {
                 <th scope="row">{r.id}</th>
                 <td>{r.session || '-'}</td>
                 <td>
-                  {r.text}
+                  {r.text} {r.scope && <span className="badge">{r.scope}</span>}{' '}
+                  {r.review && <strong>{r.review}</strong>}
                   {r.inAgreementDoc && <span className="badge">합의서 확인</span>}
                   {!r.shown && <span className="badge">시연 제외</span>}
                   {r.hasRefs && (

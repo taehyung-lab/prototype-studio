@@ -27,6 +27,7 @@ export function GenerateDialog({
   draft = emptyDraft,
 }: Actions & { close: () => void; draft?: Omit<RevisionDraft, 'checkIds'> }) {
   const { request, feedbackIds, marks } = draft;
+  const [reading, setReading] = useState(false);
   const previous = m.versions.at(-1);
   const feedback = selectedFeedback(m, feedbackIds);
   const text = feedback
@@ -115,8 +116,8 @@ export function GenerateDialog({
           <div className="max-h-36 overflow-auto">
             {m.points.some((p) => !inDemo(p)) && (
               <p>
-                미확정·요청 기록·확인·공유 {m.points.filter((p) => !inDemo(p)).length}개는 시연에서
-                뺍니다. 회의 조회의 내용 수정에서 포함할 수 있습니다.
+                개발 범위 밖이거나 확인이 필요한 {m.points.filter((p) => !inDemo(p)).length}개는
+                시연에서 뺍니다. 회의 조회의 내용 수정에서 확인하세요.
               </p>
             )}
             {m.points.filter(inDemo).map((p) => (
@@ -150,7 +151,7 @@ export function GenerateDialog({
               ))}
             </div>
           )}
-          <RequestMaterials materials={materials} change={setMaterials} />
+          <RequestMaterials onReading={setReading} materials={materials} change={setMaterials} />
           <label>
             추가 요청 (선택)
             <Textarea
@@ -271,7 +272,7 @@ export function GenerateDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             취소
           </Button>
-          <Button disabled={busy || unclear} onClick={() => void submit(!example, free)}>
+          <Button disabled={busy || unclear || reading} onClick={() => void submit(!example, free)}>
             {busy
               ? '생성 중…'
               : example

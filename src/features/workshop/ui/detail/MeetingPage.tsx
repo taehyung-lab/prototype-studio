@@ -153,7 +153,7 @@ function Detail({ m, save, show }: Actions) {
                   edit({
                     ...draft,
                     points: draft.points.map((x) =>
-                      x.id === p.id ? { ...x, text: e.target.value } : x
+                      x.id === p.id ? { ...x, text: e.target.value, decidedByDeveloper: true } : x
                     ),
                   })
                 }
@@ -200,23 +200,74 @@ function Detail({ m, save, show }: Actions) {
                   })
                 }
               />
-              {!shownByDefault(statusOf(p)) && (
-                <label className="tools include">
-                  <Checkbox
-                    aria-label={'요구사항 ' + (i + 1) + ' 시연에 포함'}
-                    checked={p.included === true}
-                    onCheckedChange={(on) =>
+              <Select
+                value={p.scope ?? '자동'}
+                onValueChange={(value) =>
+                  value &&
+                  edit({
+                    ...draft,
+                    points: draft.points.map((x) =>
+                      x.id === p.id
+                        ? {
+                            ...x,
+                            scope: value === '자동' ? undefined : (value as typeof p.scope),
+                            decidedByDeveloper: true,
+                            included: false,
+                          }
+                        : x
+                    ),
+                  })
+                }
+              >
+                <SelectTrigger aria-label={'요구사항 ' + (i + 1) + ' 개발 처리'}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {['자동', '반영', '제외', '보류', '결정 필요'].map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {p.review && (
+                <div>
+                  {p.review}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
                       edit({
                         ...draft,
                         points: draft.points.map((x) =>
-                          x.id === p.id ? { ...x, included: on === true } : x
+                          x.id === p.id ? { ...x, review: undefined, decidedByDeveloper: true } : x
                         ),
                       })
                     }
-                  />
-                  {statusOf(p)} · 시연에 포함
-                </label>
+                  >
+                    현재 내용 확인
+                  </Button>
+                </div>
               )}
+              {p.scope !== '제외' &&
+                p.scope !== '보류' &&
+                (!shownByDefault(statusOf(p)) || p.scope === '결정 필요') && (
+                  <label className="tools include">
+                    <Checkbox
+                      aria-label={'요구사항 ' + (i + 1) + ' 시연에 포함'}
+                      checked={p.included === true}
+                      onCheckedChange={(on) =>
+                        edit({
+                          ...draft,
+                          points: draft.points.map((x) =>
+                            x.id === p.id ? { ...x, included: on === true } : x
+                          ),
+                        })
+                      }
+                    />
+                    {statusOf(p)} · 시연에 포함
+                  </label>
+                )}
             </div>
             <Button
               variant="ghost"

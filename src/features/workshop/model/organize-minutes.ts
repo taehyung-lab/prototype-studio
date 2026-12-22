@@ -25,11 +25,19 @@ export function numberedSources(sources: Source[]) {
     .filter(Boolean)
     .join('\n\n');
 }
+const indexed = new WeakMap<Source, { body: string; lines: string[] }>();
+function sourceLines(source: Source) {
+  const cached = indexed.get(source);
+  if (cached?.body === source.body) return cached.lines;
+  const lines = source.body.split('\n');
+  indexed.set(source, { body: source.body, lines });
+  return lines;
+}
 function sourceOf(sources: Source[], ref: string) {
   const match = refPattern.exec(ref);
   if (!match) return undefined;
   const source = sources[Number(match[1]) - 1];
-  const line = source?.body.split('\n')[Number(match[2]) - 1]?.trim();
+  const line = source && sourceLines(source)[Number(match[2]) - 1]?.trim();
   return source && line ? { source, line } : undefined;
 }
 /** 근거 줄의 원문. 없는 자료나 빈 줄을 가리키면 undefined. */
@@ -95,9 +103,9 @@ export function sessionOf(sources: Source[], ref: string) {
   const source = match && sources[Number(match[1]) - 1];
   if (!source) return undefined;
   if (source.kind === '합의서') return '합의서';
-  const lines = source.body.split('\n').slice(0, Number(match[2]));
-  for (const line of lines.reverse()) {
-    const found = headingSession(line.trim());
+  const lines = sourceLines(source);
+  for (let i = Math.min(lines.length, Number(match[2])) - 1; i >= 0; i--) {
+    const found = headingSession(lines[i]!.trim());
     if (found) return found + '회차';
   }
   return (source.round ?? 1) + '차';
@@ -126,7 +134,11 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
   const registered = (m.teams ?? []).map((t) => t.name);
   const hasPlan = m.sources.some((s) => s.kind === '개발 기획' && s.body.trim());
   const points = drafted.map((p): Point => {
-    const refs = validRefs(m.sources, p.refs);
+    const wrongQuote =
+      p.quote !== undefined &&
+      needsEvidence(p.status) &&
+      (!p.quote.trim() || !evidenceLine(m.sources, p.refs[0] ?? '')?.includes(p.quote.trim()));
+    const refs = wrongQuote ? [] : validRefs(m.sources, p.refs);
     const id = p.id || fresh.shift()!.id;
     // 개발자의 선택(시연에 포함, 직접 고친 상태·담당)은 같은 키로 남은 요구사항에 그대로 둔다.
     const before = keep ? m.points.find((x) => x.id === id) : undefined;
@@ -134,13 +146,37 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
     const decided = before?.decidedByDeveloper === true;
     // AI가 합의라고 해도 원문에 있는 근거 줄이 없으면 합의로 두지 않는다.
     const proposed: AgreementState = needsEvidence(p.status) && !refs.length ? '미확정' : p.status;
-    const status = decided ? (before.status ?? proposed) : proposed;
+    const status = decided ? (before.status ?? '합의') : proposed;
     const owner = decided ? before.owner : ownerOf(p.owner, registered);
+    const changed =
+      decided &&
+      before &&
+      (before.text !== p.text ||
+        before.status !== proposed ||
+        (before.scope && before.scope !== p.scope));
+    const scopeChanged = before?.scope && p.scope && before.scope !== p.scope;
+    const review = scopeChanged
+      ? '개발 처리 변경 제안 · ' + before.scope + ' → ' + p.scope
+      : wrongQuote
+        ? '원문 인용과 근거 위치 불일치'
+        : p.conflict ||
+          (changed
+            ? '개발자 결정과 다름 · 제안 ' +
+              p.text +
+              ' (' +
+              proposed +
+              ' / ' +
+              (p.scope ?? '미지정') +
+              ')'
+            : '');
+    const scope = before?.scope && (decided || !p.scope || scopeChanged) ? before.scope : p.scope;
     const plan = hasPlan && p.plan.state ? checkPlan(m.sources, p.plan) : undefined;
     return {
       id,
-      text: p.text,
-      refs,
+      text: (changed || scopeChanged) && before ? before.text : p.text,
+      ...(scope && { scope }),
+      ...(review && { review }),
+      refs: (changed || scopeChanged) && before?.refs ? before.refs : refs,
       status,
       ...(owner && { owner }),
       ...(plan && { plan }),
@@ -149,6 +185,9 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
     };
   });
 
+  for (const p of existing) {
+    if (!kept.has(p.id)) points.push({ ...p, review: '상세 분석에서 누락 · 기존 내용 확인 필요' });
+  }
   const columns = new Map<string, TeamNote['items']>(registered.map((name) => [name, []]));
   for (const { team, items } of result.teams) {
     const known = !registered.length || registered.includes(team) || team === unknownTeam;

@@ -62,7 +62,12 @@ export function reviewRequest(
   return {
     meetingId: m.id,
     // 미확정·요청 기록·확인·공유 항목은 개발자가 넣지 않는 한 시연 대상에서 뺀다.
-    meeting: { ...notesOf(m), points: m.points.filter(inDemo) },
+    meeting: {
+      ...notesOf(m),
+      points: m.points
+        .filter(inDemo)
+        .map(({ id, text, status, scope }) => ({ id, text, status, scope })),
+    },
     revision: m.revision,
     base: base
       ? { version: m.versions.length, notes: base.notes, html: base.source ?? prototypeHtml(base) }

@@ -41,20 +41,78 @@ function wordText(bytes: Uint8Array) {
     Array.from(p.getElementsByTagNameNS('*', 't'), (node) => node.textContent).join('')
   ).join('\n');
 }
+function workbookText(bytes: Uint8Array) {
+  let remaining = 20000000;
+  const xml = unzipSync(bytes, {
+    filter: (e) => {
+      if (!/^xl\/(sharedStrings|workbook|worksheets\/sheet\d+)\.xml$/.test(e.name)) return false;
+      remaining -= e.originalSize;
+      if (remaining < 0) throw Error();
+      return true;
+    },
+  });
+  function nodes(path: string, tag: string) {
+    const data = xml['xl/' + path + '.xml'];
+    if (!data) return [];
+    const doc = new DOMParser().parseFromString(new TextDecoder().decode(data), 'application/xml');
+    if (doc.querySelector('parsererror')) throw Error();
+    return Array.from(doc.getElementsByTagNameNS('*', tag));
+  }
+  const strings = nodes('sharedStrings', 'si').map((el) => el.textContent);
+  const names = nodes('workbook', 'sheet');
+  let length = 0;
+  return Object.keys(xml)
+    .filter((k) => k.startsWith('xl/worksheets/'))
+    .map((path) => {
+      const sheet = path.slice(3, -4);
+      const rows = nodes(sheet, 'row')
+        .map((row) => {
+          const values: string[] = [];
+          for (const c of Array.from(row.children)) {
+            const letters = c.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
+            const idx = letters
+              ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1
+              : values.length;
+            if (idx > 16383) throw Error();
+            const value = c.getElementsByTagNameNS('*', 'v')[0]?.textContent ?? '';
+            const type = c.getAttribute('t');
+            values[idx] =
+              type === 's'
+                ? (strings[Number(value)] ?? '')
+                : type === 'inlineStr'
+                  ? c.textContent
+                  : value;
+            length += values[idx]!.length;
+            if (length > 500000) throw Error();
+          }
+          length += values.length;
+          return values.join('\t');
+        })
+        .filter((r) => r.trim());
+      const name = names
+        .find((n) => n.getAttribute('sheetId') === sheet.replace(/\D/g, ''))
+        ?.getAttribute('name');
+      return rows.length ? [name ?? sheet, ...rows].join('\n') : '';
+    })
+    .join('\n');
+}
+
 export async function readDocument(file: File): Promise<Source> {
   const ext = file.name.split('.').pop()?.toLowerCase();
-  if (!ext || !['txt', 'md', 'pdf', 'docx', 'html', 'htm'].includes(ext))
-    throw Error(file.name + ' · TXT, MD, PDF, DOCX, HTML 파일을 선택하세요.');
+  if (!ext || !['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm'].includes(ext))
+    throw Error(file.name + ' · TXT, MD, PDF, DOCX, XLSX, HTML 파일을 선택하세요.');
   if (file.size > 10000000) throw Error(file.name + ' · 파일 크기는 최대 10MB입니다.');
   let body: string;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     body =
-      ext === 'pdf'
-        ? await pdfText(bytes)
-        : ext === 'docx'
-          ? wordText(bytes)
-          : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      ext === 'xlsx'
+        ? workbookText(bytes)
+        : ext === 'pdf'
+          ? await pdfText(bytes)
+          : ext === 'docx'
+            ? wordText(bytes)
+            : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (ext === 'html' || ext === 'htm') {
       const template = new DOMParser().parseFromString('', 'text/html').createElement('template');
       template.innerHTML = body;

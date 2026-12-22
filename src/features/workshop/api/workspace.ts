@@ -18,6 +18,10 @@ async function post<T>(path: string, data: unknown): Promise<T> {
 export const storedMeetings = () => post<Meeting[] | null>('meetings', { op: 'list' });
 export const writeMeeting = (meeting: Meeting, op = 'save') =>
   post<{ saved: boolean } | null>('meetings', { op, meeting });
-export const importNotion = (url: string) => post<{ body: string }>('notion', { url });
+export type Related = { name: string; link?: string; file?: string };
+export const importNotion = (url: string, round = 1) =>
+  post<{ body: string; links?: Related[] }>('notion', { url, round });
+export const importAttachment = (url: string, file: string) =>
+  post<{ bytes: string }>('notion', { url, file });
 /** 로그인된 브라우저로 피그마 링크를 열어 보이는 화면을 PNG data URL로 받는다. */
 export const importFigma = (url: string) => post<{ image: string }>('figma', { url });

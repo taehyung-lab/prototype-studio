@@ -1,3 +1,4 @@
+import { inDemo } from './requirements';
 import { layoutHtml } from './layout-html';
 import { designedHtml } from './designed-screen';
 import { bridgeScript, type Bridge } from './annotation-bridge';
@@ -15,7 +16,7 @@ const style = `
 export function prototypeHtml(v: Version, bridge: Bridge = 'none') {
   if (v.layout) return layoutHtml(v.layout, bridge);
   if (v.design) return designedHtml(v.design, bridge);
-  const points = v.notes.points;
+  const points = v.notes.points.filter(inDemo);
   const refund = v.kind === 'refund';
   const signup = v.kind === 'signup';
   const items = refund

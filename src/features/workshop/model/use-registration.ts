@@ -1,4 +1,4 @@
-import { generate, sketch, sourceImages, summarize } from '../api/ai';
+import { generate, sketch, analysisParts, summarize } from '../api/ai';
 import { useEffect, useState, useRef } from 'react';
 import { z } from 'zod';
 import { useSaveForm, FormRejection } from '@boosterlab/web-kit/form';
@@ -53,13 +53,13 @@ function draft(): { values: Fields; materials: Material[] } {
   return { values: { ...empty, ...saved.values }, materials: saved.materials ?? files };
 }
 /** 붙인 자료를 회의 자료(sources)로 바꾼다. 노션은 본문, 피그마는 화면 이미지, 그 밖의 링크는 주소만 남는다. */
-function materialSources(materials: Material[]): Source[] {
+export function materialSources(materials: Material[]): Source[] {
   return materials.map((m) => {
     if (m.kind === 'image') return { name: m.name, body: '', image: m.image, link: m.link };
     if (m.kind === 'link') return { name: new URL(m.link!).hostname, body: '', link: m.link };
     if (m.link)
       return {
-        name: m.edited ? 'Notion 본문 · 편집본' : 'Notion 본문',
+        name: m.name + (m.edited ? ' · 편집본' : ''),
         body: m.body ?? '',
         link: m.link,
         kind: m.sourceKind ?? '기타',
@@ -174,7 +174,7 @@ export function useRegistration({
         points: keyedPoints(
           agenda.items.map((i) => i.text),
           []
-        ).map((p, i) => ({ ...p, status: agenda.items[i]!.status })),
+        ).map((p, i) => ({ ...p, status: agenda.items[i]!.status, scope: agenda.items[i]!.scope })),
         ai: true,
       });
       finish();
@@ -193,9 +193,21 @@ export function useRegistration({
       });
       return;
     }
+    if (m.points.some((p) => p.review)) {
+      setProgress({
+        step: 'failed',
+        id: m.id,
+        message: '충돌하거나 누락된 항목이 있습니다. 회의 조회에서 근거와 개발 처리를 확인하세요.',
+      });
+      return;
+    }
     setProgress({ step: 'demo' });
     try {
-      const v = await generate(m, { ...emptyDraft, materials: sourceImages(m.sources) });
+      const v = await generate(
+        m,
+        { ...emptyDraft, materials: analysisParts(m.sources)[0]?.materials ?? [] },
+        m.points.length > 5 || m.points.some((p) => p.scope !== undefined)
+      );
       m = await storeMeeting({ ...m, versions: [v] });
     } catch (e) {
       setProgress({

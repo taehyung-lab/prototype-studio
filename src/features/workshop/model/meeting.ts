@@ -42,6 +42,8 @@ export type Point = {
   status?: AgreementState;
   owner?: string;
   plan?: PlanCheck;
+  scope?: '반영' | '제외' | '보류' | '결정 필요';
+  review?: string;
   included?: boolean;
   /** 개발자가 합의 상태나 다음 담당을 직접 고쳤다. 다시 정리해도 AI 제안으로 덮지 않는다. */
   decidedByDeveloper?: boolean;
@@ -117,6 +119,7 @@ export type Material = {
   kind: 'image' | 'document' | 'link';
   /** 회의 등록에서 문서의 자료 종류(합의서·개발 기획 등). 없으면 파일 이름으로 짐작한다. */
   sourceKind?: SourceKind;
+  file?: string;
   /** 회의 등록에서 사용자가 문서 본문을 고쳤는지. 노션 본문을 고치면 '편집본'으로 남긴다. */
   edited?: boolean;
   image?: string;
@@ -133,7 +136,9 @@ export type Comment = {
   text: string;
   replies: string[];
 };
+export type Presentation = { version: number; createdAt: string; files: Record<string, string> };
 export type Meeting = Notes & {
+  presentations?: Presentation[];
   ai?: boolean;
   teams?: Team[];
   id: string;

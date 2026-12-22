@@ -1,13 +1,14 @@
 import type { Material } from '../model/meeting';
-import { importFigma, importNotion } from './workspace';
+import { importFigma, importNotion, type Related } from './workspace';
 
 const figmaLink = /^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\//i;
 const notionLink = /^https:\/\/((www|app)\.)?notion\.(so|com)\//i;
 
 /** 링크를 자료로 만든다(이미지 축소는 use-request-materials가 맡는다). 피그마는 화면 이미지, 노션은 본문을 읽고, 읽지 못하거나 다른 주소면 주소만 남긴다. */
 export async function readMaterialLink(
-  raw: string
-): Promise<{ material: Material; notice: string; failed?: boolean }> {
+  raw: string,
+  round = 1
+): Promise<{ material: Material; notice: string; failed?: boolean; links?: Related[] }> {
   const link = raw.trim();
   if (!/^https?:\/\//i.test(link) || !URL.canParse(link))
     throw Error('http 또는 https 주소를 넣어 주세요.');
@@ -30,9 +31,10 @@ export async function readMaterialLink(
   }
   if (notionLink.test(link)) {
     try {
-      const { body } = await importNotion(link);
+      const { body, links } = await importNotion(link, round);
       return {
         material: { name: 'Notion 본문', kind: 'document', body, link },
+        links,
         notice: '노션 본문을 가져왔습니다.',
       };
     } catch {

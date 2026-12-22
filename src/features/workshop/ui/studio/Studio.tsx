@@ -1,4 +1,5 @@
 import { Checkbox } from '@/shared/ui/checkbox';
+import { PresentationDialog } from './PresentationDialog';
 import { VersionHistory } from './VersionHistory';
 import { scope, scopeNames } from '../../model/revision';
 import type { Mark, Material, PinPosition, SelectionContext } from '../../model/meeting';
@@ -19,6 +20,8 @@ import type { Actions } from '../detail/MeetingPage';
 /** 화면 표시 이름: ①②…⑳, 그 뒤는 (21)(22)… */
 const markLabel = (i: number) => (i < 20 ? String.fromCodePoint(0x2460 + i) : '(' + (i + 1) + ')');
 export function Studio({ m, save, show }: Actions) {
+  const [reading, setReading] = useState(false);
+  const [present, presenting] = useState(false);
   const [selected, select] = useState<number | null>(null);
   const n = selected ?? m.versions.length;
   const v = m.versions[n - 1]!;
@@ -229,6 +232,25 @@ export function Studio({ m, save, show }: Actions) {
             <Download />
             합의 시연본 다운로드
           </Button>
+          <Button variant="outline" onClick={() => presenting(true)}>
+            시연본 관리
+          </Button>
+          {present && (
+            <PresentationDialog
+              m={m}
+              save={save}
+              n={n}
+              close={(updated) => {
+                presenting(false);
+                if (updated) {
+                  select(null);
+                  focus('화면 전체');
+                  clearRequest();
+                  back();
+                }
+              }}
+            />
+          )}
           {pins.length > 0 && !pick && (
             <Button variant="outline" onClick={() => hidePins(!hidden)}>
               {hidden ? '핀 보기' : '핀 숨기기'}
@@ -541,9 +563,15 @@ export function Studio({ m, save, show }: Actions) {
                   </div>
                 ))}
               </div>
-              <RequestMaterials materials={materials} change={setMaterials} />
+              <RequestMaterials
+                onReading={setReading}
+                materials={materials}
+                change={setMaterials}
+              />
               <p>선택한 의견 {selectedIds.length}개와 답글을 포함합니다.</p>
-              <Button onClick={() => open(true)}>수정사항 반영</Button>
+              <Button disabled={reading} onClick={() => open(true)}>
+                수정사항 반영
+              </Button>
             </section>
           ) : (
             <p>이전 버전입니다. 최신 버전에서 의견을 남길 수 있습니다.</p>
