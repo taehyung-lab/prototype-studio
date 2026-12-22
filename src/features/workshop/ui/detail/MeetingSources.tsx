@@ -38,6 +38,9 @@ export function MeetingSources({ sources, ai }: { sources: Source[]; ai?: boolea
                 <span className="material-info">
                   <b>{sourceLabel(s, sources.indexOf(s))}</b> · {kind} ·{' '}
                   {s.body.length.toLocaleString('ko-KR')}자{s.added && ' · ' + s.added + ' 추가'}
+                  {s.gaps?.map((gap) => ' · ' + gap)}
+                  {s.sheets?.map((x) => x.hidden && ' · 숨김 시트 ' + x.name)}
+                  {s.lookup?.map((name) => ' · 값만 찾기 ' + (name || '문서 전체'))}
                 </span>
                 <span className="excerpt">
                   {preview.slice(0, 100)}

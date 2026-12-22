@@ -1,3 +1,4 @@
+import { sendScope } from './analysis-parts';
 import { expect, it } from 'vitest';
 import { inDemo } from './requirements';
 import { makeMeeting, type Point } from './meeting';
@@ -84,7 +85,7 @@ it('전달한 회차를 보존하고 다음 차수는 직전 전달본과 비교
 });
 
 it('자료 묶음이 바뀌어도 원문 번호와 전체 이미지가 남는다', async () => {
-  const { analysisParts } = await import('../api/ai');
+  const { analysisParts } = await import('./analysis-parts');
   const parts = analysisParts([
     { name: '가상', body: 'a'.repeat(65000) + '\n' + 'b'.repeat(65000) },
     ...Array.from({ length: 11 }, (_, i) => ({ name: '화면' + i, body: '', image: 'png' + i })),
@@ -114,4 +115,33 @@ it('점검표 화면과 연결, 회차 문서는 합의와 별도로 개발 범�
   expect(files['결정필요항목.md']).toMatch(/R3 환불.*보류/);
   expect(files['시연진행자료.md']).not.toMatch(/정산|환불/);
   expect(files['합의사항.md']).toContain('제외');
+});
+
+it('엑셀의 읽지 않는 셀 메모를 위치와 함께 알린다', async () => {
+  const sheet = '<worksheet><row><c r="A1"><v>1</v></c></row></worksheet>';
+  const file = (extra: Record<string, Uint8Array>) =>
+    new File(
+      [new Uint8Array(zipSync({ 'xl/worksheets/sheet1.xml': strToU8(sheet), ...extra }))],
+      '가상.xlsx'
+    );
+  const comments =
+    '<comments><commentList><comment ref="B3"><text/></comment></commentList></comments>';
+  const read = await readDocument(file({ 'xl/comments1.xml': strToU8(comments) }));
+  expect(read.gaps).toEqual(['셀 메모 1개(B3)를 읽지 않음']);
+  expect((await readDocument(file({}))).gaps).toBeUndefined();
+});
+it('보내는 범위는 본문 없는 링크, 읽지 않은 부분, 너무 큰 자료를 이름으로 알린다', () => {
+  const kind = '회의록' as const;
+  const scope = sendScope([
+    { name: '회의 내용', body: '가'.repeat(100), kind },
+    { name: '표.xlsx', body: '값', kind, gaps: ['셀 메모 1개(B3)를 읽지 않음'] },
+    { name: '정책', body: '', kind: '기타', link: 'https://example.com/policy' },
+    { name: '긴 줄', body: '나'.repeat(120000), kind },
+  ]);
+  expect(scope).toMatchObject({
+    documents: 3,
+    links: ['https://example.com/policy'],
+    gaps: ['표.xlsx · 셀 메모 1개(B3)를 읽지 않음'],
+    oversized: ['긴 줄 · 한 줄이 11만 자를 넘습니다'],
+  });
 });

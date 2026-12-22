@@ -1,12 +1,22 @@
-import { useState } from 'react';
+import { useImperativeHandle, useMemo, useState, type Ref } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { guessKind, type Material, type Source } from '../model/meeting';
+import type { ReadTime } from '../model/use-read-time';
+import { timeText } from '../model/work-times';
+import { materialSources } from '../model/use-registration';
+import { MaterialAreas } from './MaterialAreas';
 import { SourceKindSelect } from './SourceKindSelect';
-import { materialAccept, useRequestMaterials } from '../model/use-request-materials';
+import {
+  materialAccept,
+  useRequestMaterials,
+  type PendingLink,
+} from '../model/use-request-materials';
 
+/** 보내기 전에 부른다. 링크 칸에 추가하지 않은 주소가 있으면 '링크 추가'와 같은 방법으로 읽는다. */
+export type MaterialsHandle = { readPendingLink: () => Promise<PendingLink> };
 const kindNames = { image: '이미지', document: '문서', link: '링크' };
 
 /**
@@ -20,6 +30,8 @@ export function RequestMaterials({
   round = 1,
   known = [],
   onReading,
+  readTime,
+  ref,
 }: {
   materials: Material[];
   change: (update: (prev: Material[]) => Material[]) => void;
@@ -28,20 +40,34 @@ export function RequestMaterials({
   /** 이미 등록한 회의 자료. 같은 링크를 다시 읽을 때 내용이 같으면 더하지 않는다. */
   known?: Source[];
   onReading?: (value: boolean) => void;
+  /** 읽느라 기다린 시간을 모으는 곳. AI 작업을 맡길 때 함께 넘긴다. */
+  readTime: ReadTime;
+  ref?: Ref<MaterialsHandle>;
 }) {
   const [link, setLink] = useState('');
   const { busy, notice, addFiles, addLink } = useRequestMaterials(change, round, [
     ...known,
     ...materials,
   ]);
+  const sources = useMemo(() => materialSources(materials), [materials]);
   async function read<T>(work: Promise<T>) {
     onReading?.(true);
+    const started = Date.now();
     try {
       return await work;
     } finally {
+      readTime.add(Date.now() - started);
       onReading?.(false);
     }
   }
+  async function addTyped() {
+    if (!(await read(addLink(link.trim())))) return false;
+    setLink('');
+    return true;
+  }
+  useImperativeHandle(ref, () => ({
+    readPendingLink: async () => (!link.trim() ? '' : (await addTyped()) ? 'read' : 'invalid'),
+  }));
   return (
     <div className="stack attachments" aria-busy={busy}>
       <b>자료 {materials.length}개</b>
@@ -66,6 +92,9 @@ export function RequestMaterials({
                 )}
               </small>
             )}
+            {item.gaps?.map((gap) => (
+              <small key={gap}>{gap}</small>
+            ))}
             {withKind && item.kind === 'document' && (
               // AI에 보내기 전에 문서 본문을 보고 뺄 부분을 지울 수 있다.
               <details>
@@ -82,6 +111,14 @@ export function RequestMaterials({
                   }
                 />
               </details>
+            )}
+            {withKind && item.kind === 'document' && (
+              <MaterialAreas
+                source={sources[i]!}
+                change={(lookup) =>
+                  change((prev) => prev.map((row, j) => (j === i ? { ...row, lookup } : row)))
+                }
+              />
             )}
           </span>
           {withKind && item.kind === 'document' && (
@@ -129,14 +166,15 @@ export function RequestMaterials({
           type="button"
           variant="outline"
           disabled={busy || !link.trim()}
-          onClick={async () => {
-            if (await read(addLink(link))) setLink('');
-          }}
+          onClick={() => void addTyped()}
         >
           링크 추가
         </Button>
       </div>
       {busy && <p role="status">자료를 읽고 있습니다.</p>}
+      {!busy && readTime.readMs > 0 && (
+        <p>자료 읽기에 {timeText(readTime.readMs)} 걸렸습니다. AI에 보내기 전의 시간입니다.</p>
+      )}
       {notice && <p role={notice.failed ? 'alert' : 'status'}>{notice.text}</p>}
     </div>
   );

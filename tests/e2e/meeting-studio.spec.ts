@@ -116,6 +116,8 @@ test('링크와 파일 원문과 사용자 점검표를 분리한다', async ({ 
   ]);
   await expect(page.getByText('기록.txt', { exact: true })).toBeVisible();
   await click('AI 없이 등록');
+  // 등록 화면에도 같은 파일 이름이 있으므로 회의 화면이 열린 뒤에 누른다.
+  await expect(page.getByRole('button', { name: '내용 수정' })).toBeVisible();
   await page.getByText('기록.txt', { exact: true }).click();
   await expect(page.locator('.original:visible')).toHaveText('기존 예약은 유지');
   await click('프로토타입 생성');

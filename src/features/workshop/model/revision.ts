@@ -1,4 +1,4 @@
-import { evidenceOf, evidenceRoom, imagesFor } from './generation-input';
+import { evidenceOf, evidenceRoom, referencesOf, imagesFor, unreadText } from './generation-input';
 import {
   version,
   type Comment,
@@ -9,9 +9,9 @@ import {
   type Version,
 } from './meeting';
 import { prototypeHtml } from './prototype';
-import { inDemo, openChecks } from './requirements';
+import { inDemo, openChecks, requirementLinks } from './requirements';
 
-export function scope(c: Comment) {
+export function scope(c: Comment): keyof typeof scopeNames {
   if (!c.position) return 'screen';
   return c.position.w || c.position.h ? 'region' : 'point';
 }
@@ -52,6 +52,68 @@ export function draftRecord({ marks, materials }: RevisionDraft): Partial<Versio
     ...(marks.length ? { marks } : {}),
     ...(materials.length ? { materials } : {}),
   };
+}
+/**
+ * 요청 한 건. 위치(area)나 요구사항(point)을 알면 결과를 그곳에서 찾고, 모르면 화면 전체 요청으로 본다.
+ */
+export type RequestedItem = {
+  id: string;
+  kind: 'comment' | 'check' | 'mark' | 'text';
+  text: string;
+  /** 화면에 보이는 위치 이름이나 확인표 상태. */
+  target: string;
+  area?: string;
+  point?: string;
+  scope?: keyof typeof scopeNames;
+  replies?: string[];
+};
+/** 지금 고른 요청을 그대로 옮겨 담는다. 버전과 시도 기록에 남긴다. */
+export function requestedItems(m: Meeting, draft: RevisionDraft): RequestedItem[] {
+  const base = m.versions.at(-1);
+  const links = [...(base ? requirementLinks(base) : [])];
+  const at = (area?: string) => {
+    const point = area && links.find(([, areas]) => areas.includes(area))?.[0];
+    return { ...(area && { area }), ...(point && { point }) };
+  };
+  const text = draft.request.trim();
+  const names = draft.materials.map((x) => x.name).join(', ');
+  return [
+    ...selectedFeedback(m, draft.feedbackIds).map((c) => ({
+      id: c.id,
+      kind: 'comment' as const,
+      text: c.text,
+      target: c.position ? c.target : '화면 전체',
+      scope: scope(c),
+      replies: [...c.replies],
+      ...at(c.position?.anchor),
+    })),
+    ...draft.marks.map((k) => ({
+      id: 'mark-' + k.label,
+      kind: 'mark' as const,
+      text: k.note.trim() || '표시한 곳',
+      target: k.label + ' ' + k.target,
+      ...at(k.position.anchor),
+    })),
+    ...openChecks(m)
+      .filter((c) => draft.checkIds.includes(c.id))
+      .map((c) => ({
+        id: 'check-' + c.id,
+        kind: 'check' as const,
+        text: c.note || c.text,
+        target: c.id + ' · ' + c.state,
+        point: c.id,
+      })),
+    ...(text || (names && !draft.marks.length)
+      ? [
+          {
+            id: 'text',
+            kind: 'text' as const,
+            text: text || names,
+            target: text ? '수정 요청' : '붙인 자료',
+          },
+        ]
+      : []),
+  ];
 }
 export function reviewRequest(
   m: Meeting,
@@ -100,7 +162,19 @@ export function reviewRequest(
     settings: { kind, live: kind === 'refund' && live },
   };
   const { evidence, omitted } = evidenceOf(m, targets, evidenceRoom(sent));
-  return { ...sent, evidence, omitted: [...omitted, ...images.omitted] };
+  const { references, unverified } = referencesOf(m, targets, evidenceRoom({ ...sent, evidence }));
+  return {
+    ...sent,
+    evidence,
+    references,
+    unverified,
+    omitted: [
+      ...omitted,
+      ...images.omitted,
+      ...unverified.map((u) => '값 미확인 · ' + u.point + ' ' + u.columns.join(', ')),
+      ...(m.analysis?.unread ?? []).map(unreadText),
+    ],
+  };
 }
 /**
  * 고칠 기준이 되는 직전 버전. 이전 회의 정리는 옛 결정이 섞이므로 보내지 않고,
@@ -130,7 +204,11 @@ export function createRevision(
   kind: Version['kind'],
   live: boolean
 ) {
-  const next = { ...version(m, draft.request, kind, live), ...draftRecord(draft) };
+  const next = {
+    ...version(m, draft.request, kind, live),
+    ...draftRecord(draft),
+    requested: requestedItems(m, draft),
+  };
   const prev = m.versions.at(-1);
   const updates: string[] = [];
   if (!prev) updates.push('최초 생성');

@@ -25,7 +25,7 @@ export async function registerWithAI(page: Page) {
   const dialog = page.getByRole('dialog', { name: '이렇게 정리할까요?' });
   await dialog.getByRole('button', { name: '확인하고 시연 만들기' }).click();
   const toMeeting = dialog.getByRole('button', { name: '회의 조회로 이동' });
-  await expect(toMeeting.or(page.locator('iframe'))).toBeVisible();
+  await expect(toMeeting.or(page.getByTitle('시연 화면', { exact: true }))).toBeVisible();
   if (await toMeeting.isVisible()) await toMeeting.click();
   else await page.locator('button.back').click();
   await expect(page.getByRole('button', { name: '내용 수정' })).toBeVisible();

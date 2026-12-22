@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './studio-test';
 import { registerWithAI } from './registration';
 import { copyFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -172,7 +172,7 @@ test('AI 응답 오류가 나면 기존 시연 유지', async ({ page }) => {
 });
 
 test('다른 사이트에서 시작한 요청은 Codex 실행 전에 거절한다', async ({ request }) => {
-  const res = await request.post('/__studio/ai', {
+  const res = await request.post('/__studio/jobs', {
     headers: { origin: 'https://example.com', 'sec-fetch-site': 'cross-site' },
     data: { task: 'invalid' },
   });

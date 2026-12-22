@@ -10,7 +10,11 @@ import { meetingRows } from '../../model/tracking';
 import { statusOf } from '../../model/requirements';
 import { addPoint, keyedPoints, usedPoints } from '../../model/requirements';
 import { decisionChoices, resolvePoint, type DecisionChoice } from '../../model/decision';
+import { applyNotes } from '../../model/draft-edits';
+import { analysisState } from '../../model/meeting';
+import { partialNotice } from '../../model/generation-input';
 import { exportNotes } from '../download';
+import { AnalysisPanel } from './AnalysisPanel';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { DecisionReview } from '../DecisionReview';
 import { GenerateDialog } from '../GenerateDialog';
@@ -109,13 +113,15 @@ function Detail({ m, save, show }: Actions) {
   const [menu, toggle] = useState(false);
   const latest = m.versions.at(-1);
   const changed = latest && latest.revision !== m.revision;
+  // 상세 분석을 마치지 않은 초안은 이어서 분석하는 것이 주 동작이고, 시연은 '초안으로 미리보기'로 만든다.
+  const unfinished = ['pending', 'failed'].includes(analysisState(m));
   if (draft)
     return (
       <form
         className="stack narrow"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!pending || (await save({ ...m, ...draft, revision: m.revision + 1 }))) edit(null);
+          if (!pending || (await save(applyNotes(m, draft)))) edit(null);
         }}
       >
         <h1>내용 수정</h1>
@@ -378,7 +384,9 @@ function Detail({ m, save, show }: Actions) {
                 ? '수정본'
                 : !['refund', 'signup'].includes(m.id)
                   ? m.ai
-                    ? 'Codex 정리본'
+                    ? unfinished
+                      ? 'AI 초안 · 상세 분석 전'
+                      : 'Codex 정리본'
                     : '원문 기반 초안'
                   : '예시 회의'}
           </p>
@@ -415,7 +423,7 @@ function Detail({ m, save, show }: Actions) {
               시연 열기
             </Button>
           )}
-          {m.points.length > 0 && (!latest || changed) && (
+          {m.points.length > 0 && (latest ? changed : !unfinished) && (
             <Button onClick={() => setGenerate(true)}>
               {latest ? '변경사항 반영' : '프로토타입 생성'}
             </Button>
@@ -438,7 +446,7 @@ function Detail({ m, save, show }: Actions) {
               variant="outline"
               key={f}
               onClick={() => {
-                exportNotes(m, f);
+                exportNotes(m, f, partialNotice(m));
                 toggle(false);
               }}
             >
@@ -472,6 +480,12 @@ function Detail({ m, save, show }: Actions) {
             ))}
         </div>
       )}
+      {partialNotice(m) && <p className="notice printonly">{partialNotice(m)}</p>}
+      <AnalysisPanel
+        m={m}
+        blocked={!!pending}
+        preview={unfinished && !latest && m.points.length ? () => setGenerate(true) : undefined}
+      />
       {!generate && <DecisionReview m={m} save={save} blocked={!!pending} />}
       <div className="reading">
         <div>
@@ -481,6 +495,13 @@ function Detail({ m, save, show }: Actions) {
               핵심 요약
             </h2>
             <div className="lead">{m.summary || '내용 필요'}</div>
+            {m.summaryProposal && (
+              <details className="noprint">
+                <summary>상세 분석이 쓴 요약 보기</summary>
+                <p>{m.summaryProposal}</p>
+                <p>직접 고친 요약을 유지하고 있습니다. 바꾸려면 내용 수정에서 고치세요.</p>
+              </details>
+            )}
           </section>
           {!!m.teamNotes?.length && (
             <section>

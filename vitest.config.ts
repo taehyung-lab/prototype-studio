@@ -17,6 +17,6 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     // render-watch(다시 그린 줄 세기)는 React DOM보다 먼저 실행돼야 해서 맨 앞에 둔다.
     setupFiles: ['@boosterlab/web-kit/testing/render-watch', './src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'server/**/*.test.ts'],
   },
 });

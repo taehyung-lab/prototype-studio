@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './studio-test';
 
 // 1차 등록부터 2차 변경까지 가상 예매 회의로 확인한다. AI·노션·피그마 응답은 모두 가짜다.
 type Sent = {
@@ -338,12 +338,12 @@ test('시안이 12장이면 보내지 못한 2장의 이름을 알리고 만든 
   await expect(p.getByRole('alert')).toContainText('시연을 만들지 못했습니다');
   await click(p, '회의 조회로 이동');
   await click(p, '프로토타입 생성');
-  const notice = p.getByRole('dialog').getByText('한도를 넘어 보내지 않는 자료 2건');
+  const notice = p.getByRole('dialog').getByText('보내지 않거나 확인하지 못한 자료 2건');
   await expect(notice).toBeVisible();
   await expect(p.getByRole('dialog')).toContainText('시안11.png');
   await expect(p.getByRole('dialog')).toContainText('시안12.png');
   await p.evaluate(() => sessionStorage.removeItem('fail'));
   await click(p, 'AI로 시연 생성');
-  await expect(p.getByText('만들 때 보내지 못한 자료 2건')).toBeVisible();
+  await expect(p.getByText('만들 때 보내지 않았거나 확인하지 못한 자료 2건')).toBeVisible();
   expect((await sent(p)).at(-1)!.input.materials).toHaveLength(10);
 });

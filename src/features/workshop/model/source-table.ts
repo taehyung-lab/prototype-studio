@@ -27,6 +27,10 @@ function blockAround(lines: string[], index: number, belongs: (line?: string) =>
   return { start, end };
 }
 
+/** 표 한 줄의 칸. */
+export const tableCells = (line = '') =>
+  (line.includes('\t') ? line.split('\t') : barCells(line)).map((cell) => cell.trim());
+
 /** 표에 속한 줄이면 그 표의 머리글 줄 번호, 아니면 undefined. */
 export function tableHeader(lines: string[], index: number) {
   const hasBar = (line?: string) => barCells(line).length > 0;
@@ -46,4 +50,39 @@ export function tableHeader(lines: string[], index: number) {
     if (rows.length === 2 && rows[0]! <= index) return rows[0];
   }
   return undefined;
+}
+/**
+ * 값의 뜻을 알려 줄 머리글 후보. 시트 안에서는 한 칸짜리 줄이 표를 끊을 수 있어 시트의 첫 표 줄도 함께 준다.
+ * 한 시트에 표가 둘이면 어느 쪽이 머리글인지 모양만으로 정할 수 없으므로 둘 다 돌려준다.
+ */
+export function tableHeaders(lines: string[], index: number, sheetStart?: number) {
+  const near = tableHeader(lines, index);
+  if (sheetStart === undefined || !lines[index]?.includes('\t'))
+    return near === undefined ? [] : [near];
+  let first = sheetStart;
+  while (first < index && tabCells(lines[first]) < 2) first++;
+  return [...new Set([first, near ?? first])].filter((n) => n < index || n === near);
+}
+
+export type TableRow = { line: number; header: number; cells: string[] };
+/** start부터 end 앞까지의 표를 값의 행으로 나눈다. 시트는 전체를 한 표로 본다. */
+export function tableRows(lines: string[], start: number, end: number, sheet: boolean) {
+  const tables: TableRow[][] = [];
+  let current: TableRow[] | undefined;
+  let header: number | undefined;
+  for (let i = start; i < end; i++) {
+    const tab = lines[i]!.includes('\t');
+    const bar = !tab && barCells(lines[i]).length > 0;
+    if (!tab && !bar) {
+      if (!sheet) header = undefined;
+      continue;
+    }
+    if (isDivider(lines[i])) continue;
+    if (tab ? tabCells(lines[i]) < 2 : header === undefined && !isDivider(lines[i + 1])) continue;
+    if (header === undefined) {
+      header = i;
+      tables.push((current = []));
+    } else current!.push({ line: i, header, cells: tableCells(lines[i]) });
+  }
+  return tables.filter((rows) => rows.length);
 }

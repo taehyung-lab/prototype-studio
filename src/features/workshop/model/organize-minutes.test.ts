@@ -1,3 +1,4 @@
+import { analysisParts } from './analysis-parts';
 import { describe, expect, it } from 'vitest';
 import { inDemo, keyedPoints, upgradeMeeting } from './requirements';
 import { makeMeeting, type Meeting, type Source } from './meeting';
@@ -8,7 +9,6 @@ type Minutes = z.infer<typeof minutes>;
 import {
   evidenceLine,
   inAgreementDoc,
-  numberedSources,
   organizeMinutes,
   parseTeams,
   sessionOf,
@@ -64,7 +64,7 @@ describe('AI 회의 정리 반영', () => {
       { name: '노션 링크', body: '', link: 'https://example.com/doc', round: 1 },
       { name: '2차 회의록', kind: '회의록', round: 2, body: '운영팀 김가상: 사유도 적고 싶어요.' },
     ];
-    const sent = numberedSources(mixed);
+    const sent = analysisParts(mixed)[0]!.sources;
     expect(sent).toContain('S3 · 회의록 · 2차 · 2차 회의록');
     const lines = sent.split('\n').filter((line) => /^S\d+:\d+ /.test(line));
     expect(lines).toHaveLength(4);
@@ -75,7 +75,7 @@ describe('AI 회의 정리 반영', () => {
   });
 
   it('원문 줄마다 자료 번호와 줄 번호를 붙이고, 빈 줄도 번호를 차지한다', () => {
-    const text = numberedSources(sources);
+    const text = analysisParts(sources)[0]!.sources;
     expect(text).toContain('S1:1 운영팀 김가상: 고를 때 합계를 보고 싶어요.');
     expect(text).toContain('S1:3 개발팀 박가상: 승인 창에서 보여 줄게요.');
     expect(text).toContain('S2 · 합의서 · 1차');

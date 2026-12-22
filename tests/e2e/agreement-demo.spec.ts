@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './studio-test';
 import { registerWithAI } from './registration';
 import { copyFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';

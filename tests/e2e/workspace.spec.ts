@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './studio-test';
 import { registerWithAI } from './registration';
 test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 정리에 사용한다', async ({ page }) => {
   await page.addInitScript(() => {

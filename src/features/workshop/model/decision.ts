@@ -77,6 +77,7 @@ export function resolvePoint(p: Point, choice: DecisionChoice): Point {
           ...current,
           owner: undefined,
           included: undefined,
+          wording: undefined,
           ...proposed,
           ...(!sameText(proposal.text, current.text) && {
             pastRefs: pastRefsAfter(current, proposal.refs),

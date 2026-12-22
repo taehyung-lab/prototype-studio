@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './studio-test';
 import { openMore, registerWithAI } from './registration';
 
 // 가상 환불 회의: 회의록과 합의서를 함께 등록하고 참석 팀을 적는다.

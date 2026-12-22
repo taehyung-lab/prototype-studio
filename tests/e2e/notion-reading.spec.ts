@@ -12,7 +12,14 @@ const block = (key: string, content: string, type = 'text') =>
 const doc = (n: number, name: string) =>
   `<a href="https://app.notion.com/p/${String(n).padStart(32, '0')}">${name}</a>`;
 
-async function read(page: Page, rows: string[], round = 1, child = false): Promise<Read> {
+/** onWait는 읽기 코드가 다음 관찰까지 기다릴 때마다 몇 번째 기다림인지와 함께 부른다. */
+async function read(
+  page: Page,
+  rows: string[],
+  round = 1,
+  child = false,
+  onWait: (count: number) => Promise<unknown> = async () => {}
+): Promise<Read> {
   await page.route('**/*', (route) =>
     route.request().url().startsWith('https://app.notion.com/')
       ? route.fulfill({
@@ -22,12 +29,13 @@ async function read(page: Page, rows: string[], round = 1, child = false): Promi
       : route.abort()
   );
   const lines: string[] = [];
+  let waits = 0;
   const space = {
     page: () =>
       new Proxy(page, {
         get: (target, key) =>
           key === 'waitForTimeout'
-            ? () => target.waitForTimeout(5)
+            ? () => onWait(++waits)
             : (Reflect.get(target, key) as () => unknown).bind(target),
       }),
     finish: async () => {},
@@ -113,16 +121,34 @@ test('단 나누기와 토글 안의 시연 구획도 순서대로 자르고 앞
   }
 });
 
-test('나중에 펼쳐진 토글의 내용도 문서 순서를 지킨다', async ({ page }) => {
-  const toggle = `<div data-block-id="t" class="notion-toggle-block"><div role="button" aria-expanded="false" aria-label="열기" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>this.parentElement.insertAdjacentHTML('beforeend','<div data-block-id=&quot;in&quot; class=&quot;notion-text-block&quot;>토글 속 결정</div>'),20)">회의 정리</div></div>`;
-  const result = await read(page, [toggle, block('z', '마지막 줄')]);
-  expect(result.body.split('\n').filter(Boolean)).toEqual([
-    '가상 문서',
-    '회의 정리',
-    '토글 속 결정',
-    '마지막 줄',
-  ]);
-});
+// 토글을 누른 첫 관찰 뒤 세 번 연속 같아야 읽기를 끝낸다. 시간을 재지 않고 관찰 사이의 정한 순서에 내용을 넣는다.
+for (const [when, wait] of [
+  ['첫 관찰 바로 뒤', 1],
+  ['끝내기 직전', 3],
+] as const)
+  test('나중에 펼쳐진 토글의 내용도 문서 순서를 지킨다 · ' + when, async ({ page }) => {
+    const toggle = block(
+      't',
+      `<div role="button" aria-expanded="false" aria-label="열기" onclick="this.setAttribute('aria-expanded','true')">회의 정리</div>`,
+      'toggle'
+    );
+    const inside = block('in', '토글 속 결정');
+    const result = await read(page, [toggle, block('z', '마지막 줄')], 1, false, async (count) => {
+      if (count !== wait) return;
+      // 첫 관찰이 토글을 눌렀고 그때는 내용이 없었다.
+      await expect(page.locator('[aria-expanded=true]')).toHaveCount(1);
+      await expect(page.getByText('토글 속 결정')).toHaveCount(0);
+      await page
+        .locator('[data-block-id=t]')
+        .evaluate((el, html) => el.insertAdjacentHTML('beforeend', html), inside);
+    });
+    expect(result.body.split('\n').filter(Boolean)).toEqual([
+      '가상 문서',
+      '회의 정리',
+      '토글 속 결정',
+      '마지막 줄',
+    ]);
+  });
 
 test('하위 회의록은 시연 제목이 있어도 본문을 끝까지 읽는다', async ({ page }) => {
   const rows = [block('a', '1차 시연'), block('b', '시연에서 확인할 좌석 결정')];

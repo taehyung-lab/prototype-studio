@@ -1,6 +1,5 @@
-import type { z } from 'zod';
-import type { minutes } from './ai-schema';
-import type { Meeting, Point, Source, Team, TeamNote } from './meeting';
+import type { MinutesResult as Minutes } from './ai-schema';
+import type { Meeting, Point, RemovedPoint, Source, Team, TeamNote } from './meeting';
 import { forDemo, keyedPoints, statusOf, usedPoints } from './requirements';
 import { needsEvidence, type AgreementState, type PlanCheck } from './agreement';
 
@@ -11,19 +10,6 @@ const refPattern = /^S(\d+):(\d+)$/;
 
 export function sourceLabel(s: Source, index: number) {
   return ['S' + (index + 1), s.kind ?? '기타', (s.round ?? 1) + '차'].join(' · ');
-}
-export function numberedSources(sources: Source[]) {
-  return sources
-    .map((s, i) => {
-      if (!s.body.trim()) return '';
-      const lines = s.body
-        .split('\n')
-        .map((line, n) => (line.trim() ? 'S' + (i + 1) + ':' + (n + 1) + ' ' + line.trim() : ''))
-        .filter(Boolean);
-      return [sourceLabel(s, i) + ' · ' + s.name, ...lines].join('\n');
-    })
-    .filter(Boolean)
-    .join('\n\n');
 }
 const indexed = new WeakMap<Source, { body: string; lines: string[] }>();
 function sourceLines(source: Source) {
@@ -71,7 +57,6 @@ export function parseTeams(text: string): Team[] {
     .filter((t) => t.name);
 }
 
-type Minutes = z.infer<typeof minutes>;
 /**
  * 다음 담당. '운영팀·개발팀'처럼 여러 팀이 함께 맡을 수 있다. 참석 팀을 적었으면 모든 팀이 그 안에 있어야 하고,
  * 하나라도 모르는 이름(사람 이름, 등록하지 않은 팀)이면 '팀 확인 필요'로 둔다.
@@ -167,12 +152,20 @@ function mergePoint(
   const known = linesOf([...(before?.refs ?? []), ...(before?.pastRefs ?? [])]);
   const newEvidence = found.some((ref) => !known.has(lineOf(ref)));
   const decided = before?.decidedByDeveloper === true;
-  const textChanged = !!before && !sameText(before.text, p.text);
+  // 사용자가 쓴 문구는 덮지 않고 AI의 문구를 제안으로만 남긴다. 새 근거가 결정을 바꾸는 경우는 아래에서 고르게 한다.
+  const keepsWording =
+    before?.wording === 'user' &&
+    !sameText(before.text, p.text) &&
+    !(before.refs?.length && newEvidence);
+  const text = keepsWording ? before.text : p.text;
+  const wordingNote =
+    keepsWording && '상세 분석 문구 제안 · ' + p.text + ' · 원문과 뜻이 같은지 확인하세요';
+  const textChanged = !!before && !sameText(before.text, text);
 
   // 같은 문구에 이미 붙은 근거. 이전 결정의 줄만 대던 제안은 새 근거를 찾으면 그 근거로 바꾼다.
   const pending = before?.review ? before.proposal : undefined;
   const pendingEvidence = !!pending?.refs?.some((ref) => !known.has(lineOf(ref)));
-  const repeats = !!pending && sameText(pending.text, p.text);
+  const repeats = !!pending && sameText(pending.text, text);
   const held = [
     ...(before && !textChanged && (decided || pending) ? (before.refs ?? []) : []),
     ...(repeats && (pendingEvidence || !newEvidence) ? (pending.refs ?? []) : []),
@@ -184,7 +177,8 @@ function mergePoint(
   const status: AgreementState = needsEvidence(p.status) && !refs.length ? '미확정' : p.status;
   const proposed: Point = {
     id,
-    text: p.text,
+    text,
+    ...(before?.wording && !textChanged && { wording: before.wording }),
     ...((p.scope ?? before?.scope) && { scope: p.scope ?? before?.scope }),
     refs,
     status,
@@ -222,6 +216,7 @@ function mergePoint(
   }
   // 확인하지 않은 이유는 다음 정리에서 언급되지 않아도 남긴다.
   if (!reasons.length && before?.review) reasons.push(before.review);
+  if (reasons.length && wordingNote) reasons.push(wordingNote);
   const reason = (repeats ? [before!.review, ...reasons.filter(unseen)] : reasons).join(' / ');
 
   if (reason && (touchesDemo || before?.review)) {
@@ -249,21 +244,61 @@ function mergePoint(
     ...(keepBefore
       ? { ...before, refs: textChanged || scopeChanged ? before.refs : refs }
       : proposed),
-    question: note || undefined,
+    question: (reason ? note : [wordingNote, note].filter(Boolean).join(' / ')) || undefined,
+  };
+}
+/**
+ * 사용자가 뺀 안건을 정리가 다시 찾았을 때. 시연에 되돌리지 않고 보류로 두어 뺀 이유를 확인하게 한다.
+ * 전에 없던 근거가 새로 나왔으면 undefined를 돌려주고, 보통의 변경처럼 이전 결정과 비교해 고르게 한다.
+ */
+function staysRemoved(
+  sources: Source[],
+  out: RemovedPoint,
+  before: Point | undefined,
+  p: Minutes['points'][number],
+  owner: string
+): Point | undefined {
+  const refs = validRefs(sources, p.refs);
+  if (before) {
+    const lines = new Set(before.refs?.map((ref) => evidenceLine(sources, ref)));
+    const settled = before.scope === '보류' || before.scope === '제외';
+    return settled && refs.every((ref) => lines.has(evidenceLine(sources, ref)))
+      ? before
+      : undefined;
+  }
+  return {
+    id: out.id,
+    text: p.text,
+    refs,
+    status: needsEvidence(p.status) && !refs.length ? '미확정' : p.status,
+    scope: p.scope === '제외' ? '제외' : '보류',
+    ...(owner && { owner }),
+    question:
+      '이번 초안에서 뺀 안건이 자료에서 다시 발견됨 · ' +
+      (out.reason ? '뺀 이유: ' + out.reason : '뺀 이유를 확인하세요'),
   };
 }
 /**
  * AI 정리 결과를 회의 정리로 바꾼다.
  * keep: 이미 저장한 회의를 다시 정리하면 기존 요구사항 키를 유지한다. 등록 중이면 false.
+ * onlyChanged: 바뀐 자료만 읽은 결과라 돌아오지 않은 항목은 누락이 아니라 그대로인 것이다.
  */
-export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
+export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean, onlyChanged = false) {
   const existing = keep ? m.points : [];
   const used: Point[] = keep ? usedPoints(m) : m.versions.flatMap((v) => v.notes.points);
   const kept = new Set<string>();
-  const drafted = result.points.map((p) => {
-    const id = existing.some((e) => e.id === p.id) && !kept.has(p.id) ? p.id : '';
-    if (id) kept.add(id);
-    return { ...p, id };
+  const removed = keep ? (m.removed ?? []) : [];
+  const removedAs = (p: Minutes['points'][number]) =>
+    removed.find((r) => r.id === p.id) ??
+    (existing.some((e) => e.id === p.id)
+      ? undefined
+      : removed.find((r) => sameText(r.text, p.text)));
+  const drafted = result.points.flatMap((p) => {
+    const known = existing.some((e) => e.id === p.id) ? p.id : removedAs(p)?.id;
+    // 뺀 안건을 두 번 돌려주면 두 번째가 새 안건으로 되살아나므로 버린다.
+    if (known && kept.has(known)) return removedAs(p) ? [] : [{ ...p, id: '' }];
+    if (known) kept.add(known);
+    return [{ ...p, id: known ?? '' }];
   });
   const fresh = keyedPoints(
     drafted.filter((p) => !p.id).map((p) => p.text),
@@ -275,18 +310,46 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
     const id = p.id || fresh.shift()!.id;
     const before = existing.find((x) => x.id === id);
     const plan = hasPlan && p.plan.state ? checkPlan(m.sources, p.plan) : undefined;
+    const owner = ownerOf(p.owner, registered);
+    const out = removed.find((r) => r.id === id);
+    const next =
+      (out && staysRemoved(m.sources, out, before, p, owner)) ||
+      mergePoint(m.sources, id, before, p, owner);
     return {
-      ...mergePoint(m.sources, id, before, p, ownerOf(p.owner, registered)),
-      ...(plan && { plan }),
+      ...next,
+      ...(p.note && { question: [next.question, p.note].filter(Boolean).join(' / ') }),
+      ...(plan ? { plan } : onlyChanged && before?.plan && { plan: before.plan }),
     };
   });
 
   for (const p of existing) {
     if (kept.has(p.id)) continue;
+    if (onlyChanged) {
+      points.push(p);
+      continue;
+    }
     const reason = p.review ?? '상세 분석에서 누락 · 기존 내용 확인 필요';
-    points.push(forDemo(p) || p.review ? { ...p, review: reason } : { ...p, question: reason });
+    // 등록 초안에서 온 안건은 근거를 찾은 적이 없다. 유지하기로 고르면 시연에는 넣되 합의로 적지 않는다.
+    const ungrounded = !p.decidedByDeveloper && !p.refs?.length && (p.refs || p.wording);
+    const next: Point = ungrounded
+      ? { ...p, status: '미확정', ...(forDemo(p) && { included: true }) }
+      : p;
+    points.push(
+      forDemo(p) || p.review ? { ...next, review: reason } : { ...next, question: reason }
+    );
   }
+  if (m.userSet?.order && keep) {
+    const place = (p: Point) => {
+      const at = existing.findIndex((e) => e.id === p.id);
+      return at < 0 ? existing.length : at;
+    };
+    points.sort((a, b) => place(a) - place(b));
+  }
+  const ownSummary = keep && !!m.userSet?.summary && !!m.summary.trim();
   const columns = new Map<string, TeamNote['items']>(registered.map((name) => [name, []]));
+  if (onlyChanged) for (const { team, items } of m.teamNotes ?? []) columns.set(team, [...items]);
+  const joined = (before: string, after: string) =>
+    onlyChanged ? [before, after].filter((x) => x.trim()).join('\n') : after;
   for (const { team, items } of result.teams) {
     const known = !registered.length || registered.includes(team) || team === unknownTeam;
     const name = known ? team : unknownTeam;
@@ -303,9 +366,11 @@ export function organizeMinutes(m: Meeting, result: Minutes, keep: boolean) {
     .sort((a, b) => Number(a.team === unknownTeam) - Number(b.team === unknownTeam));
   return {
     title: result.title,
-    summary: result.summary,
-    tasks: result.tasks,
-    questions: result.questions,
+    summary: ownSummary ? m.summary : result.summary,
+    summaryProposal:
+      ownSummary && !sameText(result.summary, m.summary) ? result.summary : undefined,
+    tasks: joined(m.tasks, result.tasks),
+    questions: joined(m.questions, result.questions),
     points,
     teamNotes,
   };

@@ -13,7 +13,8 @@ import {
   type ListColumn,
 } from '@/shared/ui/web-kit/list';
 import { useMeetings } from '../../model/use-workshop';
-import { type Meeting, status } from '../../model/meeting';
+import { type Meeting, meetingStatuses, status } from '../../model/meeting';
+import { evidenceWarning } from '../../model/generation-input';
 import { WorkshopLayout } from '../WorkshopLayout';
 
 export function MeetingListPage({
@@ -55,8 +56,15 @@ export function MeetingListPage({
       key: 'status',
       header: '진행 상태',
       cell: (m) => (
-        <span className={m.versions.length ? 'phase ready' : 'phase'}>
+        <span
+          className={
+            m.versions.length && !evidenceWarning(m, m.versions.at(-1)!) ? 'phase ready' : 'phase'
+          }
+        >
           {status(m)} {m.versions.length ? ' · v' + m.versions.length : ''}
+          {m.versions.length > 0 &&
+            evidenceWarning(m, m.versions.at(-1)!) &&
+            ' · ' + evidenceWarning(m, m.versions.at(-1)!).split(' · ')[0]}
         </span>
       ),
     },
@@ -121,7 +129,7 @@ export function MeetingListPage({
             label="진행 상태"
             placeholder="전체"
             clearLabel="전체"
-            nodes={['정리 완료', '시연 가능', '수정됨', '내용 필요'].map((value) => ({
+            nodes={meetingStatuses.map((value) => ({
               value,
               label: value,
             }))}

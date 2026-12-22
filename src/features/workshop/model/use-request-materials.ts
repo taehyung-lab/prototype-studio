@@ -18,6 +18,12 @@ const imageTypes = ['png', 'jpg', 'jpeg', 'webp'];
 const documentTypes = ['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm'];
 export const materialAccept = [...imageTypes, ...documentTypes].map((ext) => '.' + ext).join(',');
 const longestSide = 1600;
+/** 추가를 누르지 않고 남겨 둔 주소를 처리한 결과. 남은 주소가 없으면 빈 문자열이다. */
+export type PendingLink = '' | 'read' | 'invalid';
+export const pendingLinkMessages = {
+  read: '링크 칸에 남아 있던 주소를 먼저 읽었습니다. 아직 AI에 보내지 않았습니다. 읽은 자료를 확인하고 다시 눌러 주세요.',
+  invalid: '링크 칸에 남은 주소를 읽을 수 없습니다. 주소를 고치거나 지운 뒤 다시 눌러 주세요.',
+};
 
 async function shrinkImage(image: Blob) {
   const bitmap = await createImageBitmap(image);
@@ -48,8 +54,7 @@ async function readMaterialFile(file: File): Promise<Material> {
     throw Error(
       file.name + ' · PNG, JPG, WEBP 이미지나 TXT, MD, PDF, DOCX, XLSX, HTML 파일을 선택하세요.'
     );
-  const { name, body } = await readDocument(file);
-  return { name, kind: 'document', body };
+  return { ...(await readDocument(file)), kind: 'document' };
 }
 
 export function useRequestMaterials(
@@ -119,6 +124,11 @@ export function useRequestMaterials(
             material = read.material;
             if (read.failed) throw Error();
             excluded.push(...(read.excluded ?? []));
+            if (read.excluded?.length)
+              material = {
+                ...material,
+                gaps: read.excluded.map((title) => '‘' + title + '’ 구획부터 제외'),
+              };
             if (target.name)
               material = { ...material, name: target.name, sourceKind: guessKind(target.name) };
             if (material.image)

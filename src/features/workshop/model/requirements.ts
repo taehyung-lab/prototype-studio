@@ -1,5 +1,6 @@
 import { layoutHtml } from './layout-html';
 import type { Meeting, Point, Version } from './meeting';
+import { workLinks } from './work-rules';
 import { shownByDefault, type AgreementState } from './agreement';
 
 /** 합의 상태. 직접 쓴 요구사항은 상태가 없으며 합의로 본다. */
@@ -29,11 +30,12 @@ export function keyedPoints(texts: string[], used: Point[]): Point[] {
   const last = lastKey(used);
   return texts.map((text, i) => ({ id: 'R' + (last + i + 1), text }));
 }
-export function usedPoints(m: Pick<Meeting, 'points' | 'versions'>) {
-  return [...m.points, ...m.versions.flatMap((v) => v.notes.points)];
+type Keyed = Pick<Meeting, 'points' | 'versions' | 'removed'>;
+export function usedPoints(m: Keyed): Point[] {
+  return [...m.points, ...(m.removed ?? []), ...m.versions.flatMap((v) => v.notes.points)];
 }
 /** 수정 중인 요구사항 목록 끝에 빈 항목을 더한다. 작성 중인 항목과 저장된 모든 버전의 키를 피한다. */
-export function addPoint(m: Pick<Meeting, 'points' | 'versions'>, editing: Point[]) {
+export function addPoint(m: Keyed, editing: Point[]) {
   return [...editing, ...keyedPoints([''], [...editing, ...usedPoints(m)])];
 }
 
@@ -118,6 +120,8 @@ export function requirementLinks(v: Version): Map<string, string[]> {
     const doc = new DOMParser().parseFromString(layoutHtml(v.layout, 'none'), 'text/html');
     for (const el of doc.querySelectorAll<HTMLElement>('[data-point]'))
       add(el.dataset.point!, el.dataset.area!);
+    for (const { point, area } of workLinks(v.layout))
+      if (!links.get(point)?.includes(area)) add(point, area);
   } else if (v.kind === 'check') {
     // 점검표 예시는 요구사항마다 한 줄을 그리므로 그 줄이 연결 대상이다.
     v.notes.points.filter(inDemo).forEach((p, i) => add(p.id, '요구사항 ' + (i + 1)));
@@ -129,7 +133,11 @@ export function requirementLinks(v: Version): Map<string, string[]> {
 
 /** AI가 돌려준 화면이 현재 요구사항 목록에 없는 키를 쓰면 그 키를 돌려준다. */
 export function unknownKeys(v: Version, points: Point[]) {
-  return [...requirementLinks(v).keys()].filter((key) => !points.some((p) => p.id === key));
+  const used = [
+    ...requirementLinks(v).keys(),
+    ...(v.layout?.unsupported ?? []).map((u) => u.point),
+  ];
+  return [...new Set(used)].filter((key) => !points.some((p) => p.id === key));
 }
 
 /** 최신 버전 확인표에서 반영되지 않은 현재 요구사항. 수정사항 반영에서 골라 요청에 넣는다. */

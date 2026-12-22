@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { NotebookPen } from 'lucide-react';
 import { Form } from '@/shared/ui/web-kit/form/form';
 import { Button } from '@/shared/ui/button';
 import { WorkshopLayout } from '../WorkshopLayout';
 import { useRegistration, type Fields } from '../../model/use-registration';
 import { sourceKinds } from '../../model/meeting';
-import { RequestMaterials } from '../RequestMaterials';
+import { RequestMaterials, type MaterialsHandle } from '../RequestMaterials';
+import { SendScope } from '../SendScope';
+import { WorkProgress } from '../WorkProgress';
 import { AgendaReviewDialog } from './AgendaReviewDialog';
 const kindOptions = sourceKinds.map((value) => ({ value, label: value }));
 const F = Form.of<Fields>();
@@ -20,17 +22,31 @@ export function MeetingCreatePage({
   demo: (id: string) => Promise<void>;
 }) {
   const [reading, setReading] = useState(false);
+  const attached = useRef<MaterialsHandle>(null);
   const {
     editor,
     materials,
     setMaterials,
+    readTime,
     warning,
+    sources,
     review,
-    progress,
+    sketching,
+    cancelSketch,
+    busy,
+    job,
+    cancel,
+    keepEdits,
+    stopped,
     confirm,
+    resume,
     closeReview,
     openMeeting,
-  } = useRegistration({ created, demo });
+  } = useRegistration({
+    created,
+    demo,
+    readPendingLink: async () => (await attached.current?.readPendingLink()) ?? '',
+  });
   return (
     <WorkshopLayout back={back}>
       <div className="narrow">
@@ -52,10 +68,13 @@ export function MeetingCreatePage({
             />
             <RequestMaterials
               onReading={setReading}
+              readTime={readTime}
               materials={materials}
               change={setMaterials}
               withKind
+              ref={attached}
             />
+            {materials.length > 0 && <SendScope sources={sources} />}
             {warning && <p role="alert">{warning}</p>}
             <details className="more">
               <summary>더 알려 주기 (선택)</summary>
@@ -86,7 +105,8 @@ export function MeetingCreatePage({
               AI로 정리하기는 회의 내용, 문서 본문, 시안 이미지를 Codex에 보냅니다. 링크 주소는
               보내지 않습니다. 가상 자료를 사용하세요.
             </p>
-            <fieldset disabled={reading} className="tools end">
+            {sketching && <WorkProgress job={sketching} cancel={cancelSketch} />}
+            <fieldset disabled={reading || !!sketching} className="tools end">
               <Button type="button" variant="outline" onClick={back}>
                 나중에 계속
               </Button>
@@ -98,11 +118,17 @@ export function MeetingCreatePage({
       </div>
       {review && (
         <AgendaReviewDialog
-          agenda={review.agenda}
-          progress={progress}
-          confirm={(agenda) => void confirm(agenda)}
+          initial={review.draft}
+          edited={keepEdits}
+          busy={busy}
+          job={job}
+          stopped={stopped}
+          confirm={(draft, reviewMs) => void confirm(draft, reviewMs)}
+          resume={() => void resume()}
+          cancel={cancel}
           close={closeReview}
           openMeeting={(id) => void openMeeting(id)}
+          openList={back}
         />
       )}
     </WorkshopLayout>
