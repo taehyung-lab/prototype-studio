@@ -306,6 +306,9 @@ test('되물음에 바로 답하면 이어서 반영한다', async ({ page }) =>
 });
 test('필수 칸이 비어 저장하지 못하면 앱이 비어 있는 칸의 이름을 알린다', async ({ page }) => {
   await start(page);
+  // 만드는 동안 열린 정리본이 완성된 시연으로 바뀐 뒤에 본다.
+  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
+  await expect(stage(page).getByText('예약 1건')).toBeVisible();
   await stage(page)
     .locator('body')
     .evaluate(() => {
