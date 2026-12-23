@@ -51,12 +51,14 @@ export function useDemo(id: string) {
     onSettled: refresh,
   });
   const run = useMutation({
-    mutationFn: (what: 'retry' | 'cancel' | { keep: string }) =>
+    mutationFn: (what: 'retry' | 'cancel' | { answer: string } | { keep: string }) =>
       what === 'retry'
         ? retryDemo(id)
         : what === 'cancel'
           ? cancelDemo(id)
-          : keepNote(id, what.keep),
+          : 'answer' in what
+            ? retryDemo(id, what.answer)
+            : keepNote(id, what.keep),
     onSettled: refresh,
   });
   const file = useMutation({

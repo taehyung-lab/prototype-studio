@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download } from 'lucide-react';
 import { download } from '@/features/workshop';
 import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { Spinner } from '@/shared/ui/spinner';
 import { demoAddress, demoPermissions } from '../model/demo-address';
@@ -20,7 +21,8 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const [text, setText] = useState('');
   const [preview, setPreview] = useState(0);
   const [screen, setScreen] = useState<string>();
-  const materials = useMaterials();
+  const [answer, setAnswer] = useState('');
+  const materials = useMaterials((query.data?.versions.at(-1)?.round ?? 0) + 1);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const listen = (e: MessageEvent<{ screen?: unknown } | null>) => {
@@ -48,12 +50,13 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const failure = change.error ?? run.error ?? file.error;
   const checks = d.proposals.length + d.problems.length;
   const toggle = (name: typeof panel) => setPanel((now) => (now === name ? undefined : name));
-  const send = (request: string, more = false) =>
+  const send = (request: string, more = false, adopt?: string) =>
     change.mutate(
       {
         text: request,
         base: latest!.number,
         ...(screen && { screen }),
+        ...(adopt && { adopt }),
         ...(more && { collect: materials.collect }),
       },
       {
@@ -152,9 +155,29 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
             </Button>
           ) : (
             <>
-              <Button size="sm" onClick={() => run.mutate('retry')}>
-                이어서 하기
-              </Button>
+              {work.question ? (
+                <form
+                  className="tools"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run.mutate({ answer }, { onSuccess: () => setAnswer('') });
+                  }}
+                >
+                  <Input
+                    aria-label="물음에 답하기"
+                    value={answer}
+                    maxLength={1000}
+                    onChange={(e) => setAnswer(e.target.value)}
+                  />
+                  <Button size="sm" type="submit" disabled={!answer.trim() || run.isPending}>
+                    답하고 이어서 하기
+                  </Button>
+                </form>
+              ) : (
+                <Button size="sm" onClick={() => run.mutate('retry')}>
+                  이어서 하기
+                </Button>
+              )}
               {work.change?.text && !work.change.materials?.length && (
                 <Button
                   size="sm"
@@ -242,7 +265,11 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
                   size="sm"
                   disabled={busy}
                   onClick={() =>
-                    send(`정리글 ${p.id}을(를) 새 자료의 내용으로 바꿔 주세요: ${p.proposal}`)
+                    send(
+                      `정리글 ${p.note}을(를) 새 자료의 내용으로 바꿔 주세요: ${p.proposal}`,
+                      false,
+                      p.id
+                    )
                   }
                 >
                   새 내용으로 바꾸기

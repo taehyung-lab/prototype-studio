@@ -64,16 +64,30 @@ export const notesAnswer = z.object({ notes: z.array(decision) });
 export const editsAnswer = z.object({
   edits: z.array(z.object({ old: z.string(), new: z.string() })),
 });
+/** 새 내용과 기존 정리글의 사이. replaces는 그 정리글의 id다. */
+const relation = {
+  replaces: z.string(),
+  relation: z.enum(['새 내용', '보완', '바꿈']),
+};
+/** 다음 회차 자료의 정리글. */
+export const roundNotesAnswer = z.object({ notes: z.array(decision.extend(relation)) });
 export const planAnswer = z.object({
   summary: z.string(),
   /** 답할 수 없을 만큼 요청이 모호하면 물어볼 말. 없으면 빈 글자. */
   question: z.string(),
   rules: z.array(rule),
   columns: z.array(z.object({ table: z.string(), name: id, values: z.string(), fill: z.string() })),
-  notes: z.array(note.extend({ replaces: z.string() })),
+  notes: z.array(note.extend(relation)),
   screens: z.array(screen),
-  /** notes는 이 일의 근거가 되는 기존 정리글이다. */
-  tasks: z.array(z.object({ unit: z.string(), what: z.string(), notes: z.array(z.string()) })),
+  /** notes는 이 일의 근거가 되는 기존 정리글, refs는 새 자료의 번호다. */
+  tasks: z.array(
+    z.object({
+      unit: z.string(),
+      what: z.string(),
+      notes: z.array(z.string()),
+      refs: z.array(z.string()),
+    })
+  ),
 });
 
 export type Screen = z.infer<typeof screen>;
@@ -82,8 +96,9 @@ export type Rule = z.infer<typeof rule>;
 export type Decision = z.infer<typeof decision>;
 /** lost는 화면에 두려 했지만 자료에서 그 말을 찾지 못해 뺀 항목이다. */
 export type NoteText = z.infer<typeof note> & { lost?: string[] };
-/** proposal은 새 자료가 이미 합의한 내용과 다를 때의 새 내용이다. 개발자가 고르기 전에는 기존 합의를 유지한다. */
-export type Note = NoteText & { id: string; proposal?: NoteText & { round: number } };
+/** proposals는 새 자료가 이미 합의한 내용과 다를 때의 새 내용이다. 개발자가 고르기 전에는 기존 합의를 유지한다. */
+export type Proposal = NoteText & { id: string; round: number };
+export type Note = NoteText & { id: string; proposals?: Proposal[] };
 export type Demo = {
   screens: Screen[];
   base: z.infer<typeof baseAnswer>;
@@ -128,6 +143,8 @@ export type DemoWork = {
   /** 끝난 작업에 걸린 시간. */
   ms?: number;
   problem?: string;
+  /** 답을 받아야 이어 할 수 있는 물음. */
+  question?: string;
   change?: ChangeRequest;
 };
 export type ChangeRequest = {
@@ -135,6 +152,8 @@ export type ChangeRequest = {
   /** 고칠 기준 버전. 그사이 새 버전이 생겼으면 받지 않는다. */
   base: number;
   screen?: string;
+  /** 받아들일 제안의 번호. */
+  adopt?: string;
   /** 다음 회차 자료. 있으면 새 회차가 된다. */
   materials?: DemoMaterial[];
 };
@@ -153,7 +172,8 @@ export type DemoSummary = Pick<DemoRecord, 'id' | 'title' | 'createdAt' | 'versi
 /** 시연 화면이 보이는 내용. 확인할 것은 최신 버전의 것이다. */
 export type DemoView = DemoSummary & {
   materials: { name: string; type: DemoMaterial['type']; gaps: string[] }[];
-  proposals: { id: string; text: string; proposal: string; round: number }[];
+  /** id는 제안의 번호, note는 기존 정리글의 번호다. */
+  proposals: { id: string; note: string; text: string; proposal: string; round: number }[];
   problems: string[];
   unsure: string[];
   /** 자료에 동작이 없어 누르면 그렇게 알리는 것. */
@@ -190,9 +210,11 @@ export function placeScreens(answered: Screen[], units: Unit[]) {
 /** 기존 합의와 달라 제안으로 남긴 번호도 다룬 것이다. */
 export const missingRefs = (
   refs: string[],
-  notes: (Pick<Note, 'refs'> & Pick<Partial<Note>, 'proposal'>)[]
+  notes: (Pick<Note, 'refs'> & Pick<Partial<Note>, 'proposals'>)[]
 ) => {
-  const got = new Set(notes.flatMap((n) => [...n.refs, ...(n.proposal?.refs ?? [])]));
+  const got = new Set(
+    notes.flatMap((n) => [...n.refs, ...(n.proposals ?? []).flatMap((p) => p.refs)])
+  );
   return refs.filter((r) => !got.has(r));
 };
 /** 자료의 글을 그대로 옮겨 근거로 댄 규칙만 쓴다. */
@@ -335,11 +357,11 @@ export function applyEdits(code: string, edits: z.infer<typeof editsAnswer>['edi
 type Changed = z.infer<typeof planAnswer>;
 /**
  * 정리글을 고친다. 개발자가 요청한 것이면 바꾸고, 새 자료에서 나온 것이면 이미 합의한 글은
- * 그대로 두고 새 내용을 proposal로 붙인다. 어느 쪽이든 이전 근거 번호는 잃지 않는다.
+ * 그대로 두고 새 내용을 proposals에 더한다. 어느 쪽이든 이전 근거 번호는 잃지 않는다.
  */
 export function mergeNotes(
   before: Note[],
-  changed: Changed['notes'],
+  changed: (NoteText & { replaces: string })[],
   round: number,
   asked: boolean
 ) {
@@ -348,41 +370,97 @@ export function mergeNotes(
   for (const { replaces, ...text } of changed) {
     const old = notes.find((n) => n.id === replaces);
     if (!old) notes.push({ ...text, id: 'n' + next++ });
-    else if (!asked && old.status === '합의' && old.text !== text.text)
-      old.proposal = { ...text, round };
-    else
+    else if (!asked && old.status === '합의' && old.text !== text.text) {
+      const all = old.proposals ?? [];
+      old.proposals = [...all, { ...text, round, id: `${old.id}-${round}-${all.length + 1}` }];
+    } else
       Object.assign(old, text, {
-        refs: [
-          ...new Set([...old.refs, ...(asked ? (old.proposal?.refs ?? []) : []), ...text.refs]),
-        ],
+        refs: [...new Set([...old.refs, ...text.refs])],
         screens: [...new Set([...old.screens, ...text.screens])],
-        ...(asked && { proposal: undefined }),
       });
   }
   return notes;
 }
+/**
+ * 새 자료의 내용이 기존 합의와 어떤 사이인지에 따라 어디에 둘지 정한다. 앱이 정한 것은 said로 알린다.
+ * 바꾼다는데 어느 합의인지 찾지 못한 내용은 미확정으로 두고, 그 번호를 open으로 돌려준다.
+ */
+export function relateNotes(changed: Related[], before: Note[]) {
+  const said: string[] = [];
+  const open = new Set<string>();
+  const notes = changed.map(({ relation, ...n }) => {
+    const old = before.find((x) => x.id === n.replaces);
+    if (relation === '보완' && old?.status === '합의') {
+      said.push(
+        `새 자료를 기존 합의의 보완으로 보고 함께 두었습니다. 기존: ${old.text} 새 자료: ${n.text}`
+      );
+      return { ...n, replaces: '' };
+    }
+    if (relation !== '바꿈' || old) return n;
+    const near = before.find(
+      (x) => x.status === '합의' && x.screens.some((s) => n.screens.includes(s))
+    );
+    if (near) return { ...n, replaces: near.id };
+    said.push(`기존 합의를 바꾼다는 새 자료인데 어느 합의인지 찾지 못했습니다: ${n.text}`);
+    n.refs.forEach((r) => open.add(r));
+    return { ...n, replaces: '', status: '미확정' as const };
+  });
+  return { notes, said, open };
+}
+type Related = NoteText & { replaces: string; relation: Changed['notes'][number]['relation'] };
+const proposalRefs = (notes: Note[]) =>
+  new Set(notes.flatMap((n) => (n.proposals ?? []).flatMap((p) => p.refs)));
+/**
+ * 고르기 전이라 화면에 넣으면 안 되는 할 일인지. 근거로 적은 새 자료의 번호로 가린다.
+ * 새 자료의 번호를 적지 않았으면 보류한 내용이 적용되는 묶음의 일은 하지 않는다.
+ */
+export function isHeld(task: Changed['tasks'][number], notes: Note[], screens: Screen[]) {
+  const waiting = notes.filter((n) => n.proposals?.length);
+  const refs = proposalRefs(notes);
+  if (task.refs.some((r) => refs.has(r)) || waiting.some((n) => task.notes.includes(n.id)))
+    return true;
+  if (task.refs.length) return false;
+  const places = new Set(
+    waiting.flatMap((n) => [...n.screens, ...n.proposals!.flatMap((p) => p.screens)])
+  );
+  return screens.some((s) => s.unit === task.unit && places.has(s.id));
+}
+/** 새 자료의 다른 내용을 받아들인다. 남은 제안은 그대로 두어 따로 고르게 한다. */
+export const adoptProposal = (notes: Note[], id: string): Note[] =>
+  notes.map((n) => {
+    const chosen = n.proposals?.find((p) => p.id === id);
+    if (!chosen) return n;
+    const { id: _, round: __, ...text } = chosen;
+    return {
+      ...n,
+      ...text,
+      refs: [...new Set([...n.refs, ...text.refs])],
+      screens: [...new Set([...n.screens, ...text.screens])],
+      proposals: n.proposals!.filter((p) => p !== chosen),
+    };
+  });
 /** 새 자료의 다른 내용을 받아들이지 않는다. 무엇을 채택하지 않았는지는 근거와 함께 남긴다. */
 export const keepAgreed = (notes: Note[], id: string): Note[] =>
-  notes.map((n) =>
-    n.id === id && n.proposal
+  notes.map((n) => {
+    const turned = n.proposals?.find((p) => p.id === id);
+    return turned
       ? {
           ...n,
-          proposal: undefined,
-          refs: [...new Set([...n.refs, ...n.proposal.refs])],
-          reason: [
-            n.reason,
-            `${n.proposal.round}차 자료의 다른 내용은 채택하지 않음: ${n.proposal.text}`,
-          ]
+          proposals: n.proposals!.filter((p) => p !== turned),
+          refs: [...new Set([...n.refs, ...turned.refs])],
+          reason: [n.reason, `${turned.round}차 자료의 다른 내용은 채택하지 않음: ${turned.text}`]
             .filter(Boolean)
             .join(' '),
         }
-      : n
-  );
-/** 새 자료만으로 규칙을 바꾸려 할 때, 합의가 유지된 글에 근거한 규칙은 그대로 둔다. */
+      : n;
+  });
+/** 새 자료만으로 규칙을 바꾸려 할 때, 합의가 유지된 글에 근거한 규칙과 보류한 내용에서 나온 규칙은 쓰지 않는다. */
 export function mergeRules(before: Rule[], changed: Rule[], notes: Note[], asked: boolean) {
-  const held = new Set(notes.filter((n) => n.proposal).flatMap((n) => n.refs));
+  const held = new Set(notes.filter((n) => n.proposals?.length).flatMap((n) => n.refs));
+  const waiting = proposalRefs(notes);
   const rules = [...before];
   for (const r of changed) {
+    if (!asked && r.refs.some((x) => waiting.has(x))) continue;
     const at = rules.findIndex((x) => x.name === r.name);
     if (at < 0) rules.push(r);
     else if (asked || !rules[at]!.refs.some((x) => held.has(x))) rules[at] = r;

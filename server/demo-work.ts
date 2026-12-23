@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { z } from 'zod';
 import {
+  adoptProposal,
   applyEdits,
   baseAnswer,
   changedScreens,
   editsAnswer,
+  isHeld,
   mergeNotes,
   mergeRules,
   menuAnswer,
@@ -13,6 +15,8 @@ import {
   partAnswer,
   placeScreens,
   planAnswer,
+  relateNotes,
+  roundNotesAnswer,
   rulesAnswer,
   settleShown,
   soundNotes,
@@ -68,6 +72,8 @@ const noteGuide =
   statusGuide +
   `screens에는 이 내용이 보이거나 적용되는 화면 id를 전체 화면에서 모두 적는다. 다른 묶음의 화면도 빠뜨리지 않는다.
 adds는 시안에 없는 항목을 화면에 두기로 글이나 채택된 답변의 그림이 직접 말한 것이다. quote에는 그렇게 말한 글을 자료에서 이어진 한 부분만 글자 그대로 옮긴다. 업무, 이관, 정책, 동작만 말하고 화면의 항목을 말하지 않았으면 비운다. 이미 시안에 있으면 적지 않는다. 시안이 있는 화면에는 합의한 것만 적는다. 시안이 없는 화면은 글이 말한 제목, 칸, 열, 버튼이 모두 adds가 된다. adds의 places에는 글과 답변 그림이 가리킨 바로 그 시안의 번호를 적는다. 모든 페이지처럼 화면 전체를 말했거나 시안이 없는 화면이면 화면 id를 적는다. 답변 그림이 보여 주는 화면이나 팝업이 시안에 없으면 비슷한 다른 시안에 두지 말고 비운다. uses에는 글이 바꾸려는 지금의 조작에서 고르거나 누르는 항목의 이름을 글에 나온 대로 모두 적는다(예: 고른 뒤 확인을 누르는 과정을 줄이자고 했으면 고르는 항목과 확인). 새로 두기만 하면 비운다. replaces는 이 항목 때문에 없어지는 시안 항목의 이름이고 없으면 비운다.`;
+const relationGuide =
+  ' relation: 기존 정리글과 무관하면 새 내용, 기존 정리글을 그대로 두고 덧붙이면 보완, 기존 정리글의 결정이 더는 맞지 않게 되면 바꿈이다. 보완과 바꿈이면 replaces에 그 정리글의 id를 적고, 새 내용이면 비운다.';
 const shownGuide =
   ' shown은 시연에서 실제로 볼 수 있는지이고, 일부만이거나 없음이면 reason에 이유를 적는다.';
 const readGuide = `첨부한 시안 한 화면(여러 장이면 위에서부터 이어진 한 화면이다)에서 바깥 메뉴와 맨 위·맨 아래 띠를 뺀 본문의 항목을 보이는 순서대로 빠짐없이 적는다. 보이는 글자만 적고 짐작해 더하지 않는다. text는 항목의 이름이다. 입력칸과 선택상자는 옆이나 위에 적힌 이름을, 이름이 없으면 안에 보이는 글자를 적는다. value는 안에 보이는 값이나 흐린 안내 글자이고 없으면 비운다. 글자가 없는 아이콘 버튼은 [달력]처럼 모양을 적는다. 표는 열 이름을 '표의 열'로 적고 첫 행의 값은 그 열의 value에 적는다. 표의 행 안에 있는 버튼과 체크박스, 반복되는 같은 묶음은 한 번만 적는다. sample은 화면의 구성이 아니라 그때의 자료 때문에 보이는 것이면 true다: 건수, 쪽 번호, 골라 두거나 등록해 둔 자료의 이름과 그것을 지우는 표시. 이름이 정해진 제목, 칸, 열, 버튼, 안내 글은 false다.`;
@@ -156,27 +162,35 @@ export function syntaxProblem(script: string) {
     : '';
 }
 
-/** 묶음 하나의 정리글. covered가 다룬 번호는 빼고 묻고, 답에서 빠진 번호만 한 번 더 묻는다. */
+/**
+ * 묶음 하나의 정리글. covered가 다룬 번호는 빼고 묻고, 답에서 빠진 번호만 한 번 더 묻는다.
+ * 다음 회차면 agreed가 기존 정리글이고, 새 내용마다 그 글들과 어떤 사이인지도 답하게 한다.
+ */
 async function writeNotes(
   { ask }: Tools,
   screens: Screen[],
   unit: Unit,
   drawn: Drawn,
   source: string,
-  covered: Note[] = []
-): Promise<NoteText[]> {
-  const notes: NoteText[] = [];
+  covered: Pick<Note, 'refs' | 'proposals'>[] = [],
+  agreed?: Note[]
+) {
+  type Answer = z.infer<typeof roundNotesAnswer>['notes'][number];
+  const notes: (Answer & Pick<NoteText, 'shown' | 'reason' | 'lost'>)[] = [];
   for (let round = 0; round < 2; round++) {
     const missing = missingRefs(unit.refs, [...covered, ...notes]);
     if (!missing.length) break;
-    const answer = await ask(
-      '정리 ' + unit.id,
-      notesAnswer,
-      `아래 번호의 자료를 정리한다. ${noteGuide}\n전체 화면과 시안: ${screens.map((s) => `\n${s.id} ${s.menu} > ${s.title}${s.from.map((v) => `\n  ${v} (${headings(drawn.items[v])})`).join('')}`).join('')}\n번호: ${missing.join(', ')}\n${pictureOrder(unit)}${guard}${about(unit)}`,
-      unit.pictures.map((p) => p.name)
-    );
-    for (const n of soundNotes(answer.notes, new Set(unit.refs), screens))
-      notes.push(soundAdds({ ...n, shown: '없음', reason: '' }, source, drawn));
+    const prompt = `아래 번호의 자료를 정리한다. ${noteGuide}${agreed ? relationGuide : ''}\n전체 화면과 시안: ${screens.map((s) => `\n${s.id} ${s.menu} > ${s.title}${s.from.map((v) => `\n  ${v} (${headings(drawn.items[v])})`).join('')}`).join('')}\n번호: ${missing.join(', ')}\n${pictureOrder(unit)}${guard}${agreed ? `기존 정리글: ${JSON.stringify(agreed.map(({ id, status, text, screens }) => ({ id, status, text, screens })))}\n` : ''}${about(unit)}`;
+    const pictures = unit.pictures.map((p) => p.name);
+    const answers: Answer[] = agreed
+      ? (await ask('정리 ' + unit.id, roundNotesAnswer, prompt, pictures)).notes
+      : (await ask('정리 ' + unit.id, notesAnswer, prompt, pictures)).notes.map((n) => ({
+          ...n,
+          replaces: '',
+          relation: '새 내용' as const,
+        }));
+    for (const n of soundNotes(answers, new Set(unit.refs), screens))
+      notes.push(soundAdds({ ...n, shown: '없음' as const, reason: '' }, source, drawn));
   }
   return notes;
 }
@@ -232,10 +246,13 @@ async function repair(
   tools: Tools,
   demo: Demo,
   source: string,
-  already: string[] = []
+  already: string[] = [],
+  /** 이번에 바꾸지 않은 규칙. 자동으로 고치다가 합의한 계산까지 바꾸지 않는다. */
+  locked: Rule[] = []
 ): Promise<Demo> {
   let problems: Problems = {};
   let unsure: string[];
+  const passed = (name: string) => !problems.rules!.some((p) => p.match(/^\w+/)?.[0] === name);
   const left = () =>
     Object.entries(problems).flatMap(([unit, found]) => found.map((p) => unit + ' ' + p));
   for (let round = 0; ; round++) {
@@ -253,7 +270,13 @@ async function repair(
         rulesAnswer,
         `공통 규칙이 함께 적은 예와 다르거나 실행되지 않는다. 근거 자료의 뜻에 맞게 code나 examples를 고쳐 바뀐 규칙만 전체를 다시 적는다.\n${baseGuide}\n공통 자료: ${JSON.stringify(demo.base.tables)}\n정리글: ${JSON.stringify(demo.notes.map((n) => [n.refs, n.text]))}${guard}문제:\n${problems.rules!.join('\n')}\n규칙: ${JSON.stringify(demo.base.rules)}`
       );
-      const known = rules.filter((r) => demo.base.rules.some((x) => x.name === r.name));
+      // 틀렸다고 나온 규칙의 계산만 받는다. 근거로 댄 글과 번호는 처음 확인한 것을 그대로 쓴다.
+      const known = rules.flatMap((r) => {
+        const old = demo.base.rules.find((x) => x.name === r.name);
+        return !old || passed(r.name) || locked.some((x) => x.name === r.name)
+          ? []
+          : [{ ...r, refs: old.refs, quote: old.quote }];
+      });
       demo = {
         ...demo,
         base: { ...demo.base, rules: mergeRules(demo.base.rules, known, [], true) },
@@ -291,7 +314,8 @@ const dataItems = (items: Demo['items']): Demo['items'] =>
       list.filter((x) => !['제목', '글', '버튼', '탭'].includes(x.kind)),
     ])
   );
-const number = (notes: NoteText[]) => notes.map((n, i) => ({ ...n, id: 'n' + (i + 1) }));
+const number = (notes: (NoteText & { replaces: string; relation: string })[]): Note[] =>
+  notes.map(({ replaces: _, relation: __, ...n }, i) => ({ ...n, id: 'n' + (i + 1) }));
 
 export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
   const { ask, progress } = tools;
@@ -379,7 +403,7 @@ export class NeedsAnswer extends Error {}
 export async function changeDemo(
   tools: Tools,
   before: Demo,
-  change: Pick<ChangeRequest, 'text' | 'screen'>,
+  change: Pick<ChangeRequest, 'text' | 'screen' | 'adopt'>,
   { round, units, added }: { round: number; units: Unit[]; added: Unit[] }
 ): Promise<{ demo: Demo; summary: string; changed: string[] }> {
   const { ask, progress } = tools;
@@ -387,7 +411,11 @@ export async function changeDemo(
   const refs = new Set([...units, ...added].flatMap((u) => u.refs));
   // 개발자가 요청한 글도 화면에 둘 수 있는 근거다.
   const source = sourceOf([...units, ...added]) + '\n' + change.text;
-  let demo = before;
+  let demo = change.adopt
+    ? { ...before, notes: adoptProposal(before.notes, change.adopt) }
+    : before;
+  /** 새 자료를 기존 합의와 이으며 앱이 정한 것. */
+  const said: string[] = [];
   /** 고칠 묶음이 시안의 항목을 읽기 전에 만든 것이면 목록 대신 그 사실을 준다. */
   const itemsOf = (unit: string) => {
     const mine = demo.screens.filter((s) => s.unit === unit);
@@ -409,13 +437,13 @@ export async function changeDemo(
     const plan = await ask(
       '바꿀 곳 ' + (unit?.id ?? ''),
       planAnswer,
-      `${asked ? '개발자의 수정 요청을 시연에 반영할 계획을 세운다. 요청에 필요한 곳만 바꾼다.' : round + '차 자료를 지금 시연에 반영할 계획을 세운다. 이미 합의한 정리글과 다른 새 내용은 tasks와 rules에 넣지 말고 notes에만 replaces와 함께 적는다. 새 자료의 [ ] 번호를 notes에서 빠짐없이 다룬다. ' + noteGuide + shownGuide}
+      `${asked ? '개발자의 수정 요청을 시연에 반영할 계획을 세운다. 요청에 필요한 곳만 바꾼다.' : round + '차 자료를 지금 시연에 반영할 계획을 세운다. 이미 합의한 정리글과 다른 새 내용은 tasks와 rules에 넣지 말고 notes에만 replaces와 함께 적는다. 새 자료의 [ ] 번호를 notes에서 빠짐없이 다룬다. ' + noteGuide + relationGuide + shownGuide}
 summary: 무엇이 바뀌는지 한두 문장. question: 바꿀 값이나 대상을 알 수 없어 진행할 수 없을 때만 물어볼 말을 쓰고 나머지는 비운다.
 rules: 바뀌거나 새로 필요한 공통 규칙만 전체를 다시 적는다. 이름이 같으면 바꾼다. 계산이나 판정이 바뀌면 화면 코드가 아니라 여기서 바꾼다. ${baseGuide}
 columns: 더 필요한 열. fill은 기존 행에 넣을 값이다.
-notes: 바뀌거나 새로 생긴 정리글. replaces는 바꿀 정리글의 id이고 새 글이면 비운다. ${asked ? '요청으로 바뀐 글의 refs는 원래 번호를 그대로 쓴다. 화면에 새 항목을 두거나 없애는 요청이면 adds에 적고 quote에는 요청의 글을 그대로 옮긴다. 없애기만 하면 text를 비운다. 요청에 없는 항목은 더하지 않는다. ' : ''}
+notes: 바뀌거나 새로 생긴 정리글. replaces는 바꿀 정리글의 id이고 새 글이면 비운다. ${asked ? 'relation은 새 글이면 새 내용, 아니면 바꿈이다. 요청으로 바뀐 글의 refs는 원래 번호를 그대로 쓴다. 화면에 새 항목을 두거나 없애는 요청이면 adds에 적고 quote에는 요청의 글을 그대로 옮긴다. 없애기만 하면 text를 비운다. 요청에 없는 항목은 더하지 않는다. ' : ''}
 screens: 새로 만들 화면만. unit은 ${unit?.id ?? '관련된 기존 묶음 번호'}이고 새 시안 번호를 from에 적는다.
-tasks: 코드를 고쳐야 하는 기존 묶음과 할 일. notes에는 근거가 되는 기존 정리글의 id를 적는다. 한 요청이 여러 화면에 걸치면(입력하는 화면, 팝업, 결과가 보이는 화면) 모두 적고 함께 쓸 열을 columns에서 한 번만 정한다. 공통 규칙만 바꾸면 되는 묶음은 넣지 않는다. 화면에 규칙 설명 문구나 선택지가 있으면 그 묶음도 고친다.
+tasks: 코드를 고쳐야 하는 기존 묶음과 할 일. notes에는 근거가 되는 기존 정리글의 id를, refs에는 근거가 되는 새 자료의 [ ] 번호를 빠짐없이 적는다. 한 요청이 여러 화면에 걸치면(입력하는 화면, 팝업, 결과가 보이는 화면) 모두 적고 함께 쓸 열을 columns에서 한 번만 정한다. 공통 규칙만 바꾸면 되는 묶음은 넣지 않는다. 화면에 규칙 설명 문구나 선택지가 있으면 그 묶음도 고친다.
 ${guard}${asked ? '수정 요청(보고 있던 화면: ' + (place ? place.id + ' ' + place.title + ', 묶음 ' + place.unit : '없음') + '): ' : '개발자의 안내: '}${change.text || '없음'}
 전체 화면: ${JSON.stringify(demo.screens)}
 공통 자료의 표와 열: ${JSON.stringify(demo.base.tables.map((t) => [t.name, t.note, t.columns]))}
@@ -438,14 +466,19 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
       ...demo.screens,
       ...(unit && !unit.screens.length && !plan.screens.length ? [] : screens),
     ];
+    const drawn = { screens: all, items: asked ? {} : demo.items };
+    const planned = plan.notes.flatMap((n) =>
+      soundNotes([n], refs, all).map((kept) => soundAdds(kept, source, drawn))
+    );
+    // 계획이 빠뜨린 번호도 기존 합의와 비교한 뒤에 무엇을 고칠지 정한다.
+    const more = unit
+      ? await writeNotes(tools, all, unit, drawn, source, [...demo.notes, ...planned], demo.notes)
+      : [];
+    const related = asked ? undefined : relateNotes([...planned, ...more], demo.notes);
+    said.push(...(related?.said ?? []));
     const notes = mergeNotes(
       demo.notes,
-      plan.notes.flatMap(({ replaces, ...n }) =>
-        soundNotes([n], refs, all).map((kept) => ({
-          ...soundAdds(kept, source, { screens: all, items: asked ? {} : demo.items }),
-          replaces,
-        }))
-      ),
+      related?.notes ?? planned.map(({ relation: _, ...n }) => n),
       round,
       asked
     );
@@ -459,21 +492,25 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
         rows: t.rows.map((r) => [...r, ...more.map((c) => c.fill)]),
       };
     });
-    const rules = mergeRules(demo.base.rules, soundRules(plan.rules, source), notes, asked);
-    // 기존 합의와 달라 보류한 내용은 화면에도 보내지 않는다.
-    const held = new Set(notes.filter((n) => n.proposal).map((n) => n.id));
+    const rules = mergeRules(
+      demo.base.rules,
+      soundRules(plan.rules, source).filter((r) => !r.refs.some((x) => related?.open.has(x))),
+      notes,
+      asked
+    );
     demo = { ...demo, screens: all, notes, base: { ...demo.base, tables, rules } };
-    for (const t of plan.tasks)
-      if (before.scripts[t.unit] !== undefined && !t.notes.some((n) => held.has(n)))
+    // 기존 합의와 달라 보류한 내용은 화면에도 보내지 않는다.
+    for (const t of plan.tasks) {
+      const from = t.refs.filter((r) => unit?.refs.includes(r));
+      const held =
+        !asked &&
+        (from.some((r) => related?.open.has(r)) || isHeld({ ...t, refs: from }, notes, all));
+      if (before.scripts[t.unit] !== undefined && !held)
         tasks.set(t.unit, [...(tasks.get(t.unit) ?? []), t.what]);
+    }
     for (const s of asked ? screens : [])
       tasks.set(s.unit, [...(tasks.get(s.unit) ?? []), '새 화면을 만든다: ' + JSON.stringify(s)]);
     progress('바꿀 곳 찾기', i + 1, added.length || 1);
-  }
-  for (const unit of added) {
-    const more = await writeNotes(tools, demo.screens, unit, demo, source, demo.notes);
-    const extra = more.map((n) => ({ ...n, replaces: '' }));
-    demo = { ...demo, notes: mergeNotes(demo.notes, extra, round, false) };
   }
   const fresh = added.filter((u) => demo.screens.some((s) => s.unit === u.id));
   const total = tasks.size + fresh.length;
@@ -506,7 +543,9 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
   const sameRules = JSON.stringify(demo.base.rules) === JSON.stringify(rulesBefore);
   if (asked && sameRules)
     demo = { ...demo, notes: unshown(before.notes, demo.notes, demo.screens, [...tasks.keys()]) };
-  const next = await repair(tools, { ...demo, scripts }, source, before.problems);
+  const same = rulesBefore.filter((r) => demo.base.rules.includes(r));
+  const checked = await repair(tools, { ...demo, scripts }, source, before.problems, same);
+  const next = { ...checked, unsure: [...said, ...checked.unsure] };
   if (asked && next.problems.some((p) => !before.problems.includes(p)))
     throw Object.assign(Error('worse'), { code: 'worse' });
   const changed = [

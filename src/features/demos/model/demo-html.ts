@@ -111,15 +111,15 @@ const statuses=['합의','방향만 합의','미확정'];
 const card=n=>{const c=make('article','','card');c.append(make('span',n.status,'st s'+statuses.indexOf(n.status)),make('small',' '+n.shown),make('p',n.text));
   if(n.reason)c.append(make('p',n.reason,'why'));
   if(n.lost)c.append(make('p','화면에 두라는 말을 자료에서 찾지 못해 넣지 않음: '+n.lost.join(', '),'why'));
-  if(n.proposal)c.append(make('p',n.proposal.round+'차 자료의 다른 내용: '+n.proposal.text,'why'));
+  for(const p of n.proposals??[])c.append(make('p',p.round+'차 자료의 다른 내용: '+p.text,'why'));
   c.append(make('small','근거 '+n.refs.join(', ')));return c};
 function summary(){
   const doc=$('#doc');doc.replaceChildren(make('h1','전체 정리'));
   const count=make('p',['합의','방향만 합의','미확정','요청','설명'].map(k=>k+' '+D.notes.filter(n=>n.status===k).length+'건').join(' · '));doc.append(count);
   const list=(title,notes)=>{if(!notes.length)return;doc.append(make('h2',title+' '+notes.length+'건'),...notes.map(card))};
   const lines=(title,items)=>{if(!items.length)return;const ul=make('ul');ul.append(...items.map(x=>make('li',x)));doc.append(make('h2',title+' '+items.length+'건'),ul)};
-  list('정해야 할 것',D.notes.filter(n=>n.status==='미확정'||n.status==='방향만 합의'||n.proposal));
-  list('합의했지만 시연에 없는 것',D.notes.filter(n=>n.status==='합의'&&n.shown==='없음'&&!n.proposal));
+  list('정해야 할 것',D.notes.filter(n=>n.status==='미확정'||n.status==='방향만 합의'||n.proposals?.length));
+  list('합의했지만 시연에 없는 것',D.notes.filter(n=>n.status==='합의'&&n.shown==='없음'&&!n.proposals?.length));
   lines('자료에 동작이 없는 것',D.unknown);lines('시안과 다른 채로 남은 것',D.problems);lines('앱이 확인하지 못한 것',D.unsure);
   const first=n=>D.screens.find(s=>n.screens.includes(s.id));
   for(const menu of [...new Set(D.screens.map(s=>s.menu)),undefined])list(menu??'화면이 없는 내용',D.notes.filter(n=>first(n)?.menu===menu));

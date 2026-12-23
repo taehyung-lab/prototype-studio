@@ -1,3 +1,4 @@
+import { mkdirSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +49,8 @@ const note = (
   adds: [] as object[],
   shown: '시연에 있음',
   reason: '',
+  replaces: '',
+  relation: '새 내용',
 });
 const priceRule = (code: string) => ({
   name: 'price',
@@ -415,7 +418,10 @@ describe('수정 요청', () => {
   });
   it('관련된 묶음의 코드만 바꾸고 나머지는 글자 하나 바뀌지 않는다', async () => {
     const { id } = await make();
-    answers.plan = () => ({ ...noPlan, tasks: [{ unit: 'b1', what: '단추 이름', notes: [] }] });
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
+    });
     let after: Demo | undefined;
     check = (demo) => ((after = demo), {});
     await change(id);
@@ -424,7 +430,10 @@ describe('수정 요청', () => {
   });
   it('고칠 곳을 못 찾거나 새 문제가 생기면 이전 버전을 그대로 둔다', async () => {
     const { id } = await make();
-    answers.plan = () => ({ ...noPlan, tasks: [{ unit: 'b1', what: '단추 이름', notes: [] }] });
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
+    });
     answers.edit = () => ({ edits: [{ old: '없는 글', new: 'x' }] });
     await change(id);
     expect(await settled(id)).toMatchObject({
@@ -441,7 +450,10 @@ describe('수정 요청', () => {
   });
   it('쓸 수 없던 답은 이어 할 때 다시 묻는다', async () => {
     const { id } = await make();
-    answers.plan = () => ({ ...noPlan, tasks: [{ unit: 'b1', what: '단추 이름', notes: [] }] });
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
+    });
     answers.edit = () => ({ edits: [{ old: '없는 글', new: 'x' }] });
     await change(id);
     await settled(id);
@@ -476,7 +488,10 @@ describe('수정 요청', () => {
     delete old.items;
     delete old.unsure;
     await writeFile(path, JSON.stringify(old));
-    answers.plan = () => ({ ...noPlan, tasks: [{ unit: 'b1', what: '단추 이름', notes: [] }] });
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
+    });
     await change(id);
     expect((await settled(id)).versions).toHaveLength(2);
     expect(asked.find((x) => x.kind === 'edit')!.prompt).toContain('항목 목록이 없다');
@@ -513,13 +528,13 @@ describe('다음 회차', () => {
       counts: { refs: 6, linked: 6, screens: 3, placed: 3 },
     });
     expect(view.proposals).toMatchObject([
-      { id: 'n1', text: 'a1i1q1 정리', proposal: '무료로 한다', round: 2 },
+      { note: 'n1', text: 'a1i1q1 정리', proposal: '무료로 한다', round: 2 },
     ]);
     const made = await html(id, 2);
     expect(made).toContain('2차 시연 v2');
     expect(made).not.toContain('(db,x)=&gt;0');
     expect(made).not.toContain('(db,x)=>0');
-    await demos.keep(id, 'n1');
+    await demos.keep(id, view.proposals[0]!.id);
     expect((await demos.view(id)).proposals).toEqual([]);
   });
 });
@@ -531,7 +546,7 @@ describe('회차 저장', () => {
     answers.plan = () => ({
       ...noPlan,
       notes: [{ ...note(['c1i1q1', 'c1i1q2'], '저장을 없앤다'), replaces: 'n1' }],
-      tasks: [{ unit: 'a1', what: '저장 버튼 없애기', notes: ['n1'] }],
+      tasks: [{ unit: 'a1', what: '저장 버튼 없애기', notes: ['n1'], refs: [] }],
     });
     await round(id);
     const view = await settled(id);
@@ -551,6 +566,211 @@ describe('회차 저장', () => {
     const view = await settled(id);
     expect(view.versions).toHaveLength(2);
     expect(view.materials).toHaveLength(3);
+  });
+});
+
+/** 이미 합의한 것은 개발자가 고르기 전에는 어떤 길로도 바뀌지 않아야 한다. */
+describe('회차가 바꾸지 못하는 합의', () => {
+  const memo = (body: string): DemoMaterial => ({ type: 'text', name: '회차 요약', body });
+  const next = async (id: string, base: number, body: string) => {
+    await demos.change(id, { text: '', base, materials: [memo(body)] });
+    return settled(id);
+  };
+  const refOf = (p: string) => p.match(/새 자료:\n### 묶음 (\w)1/)![1]! + 'p1';
+  const changes = (text: string, over: object = {}) => ({
+    ...note(['a1i1q1'], text),
+    replaces: 'n1',
+    relation: '바꿈',
+    ...over,
+  });
+  it('답하지 않은 제안은 다음 회차가 와도 남고, 하나만 골라 거절할 수 있다', async () => {
+    const { id } = await make();
+    answers.plan = (p) => ({
+      ...noPlan,
+      notes: [changes(refOf(p) === 'cp1' ? '무료로 한다' : '반값으로 한다', { refs: [refOf(p)] })],
+    });
+    await next(id, 1, '무료');
+    const view = await next(id, 2, '반값');
+    expect(view.proposals.map((x) => [x.round, x.proposal])).toEqual([
+      [2, '무료로 한다'],
+      [3, '반값으로 한다'],
+    ]);
+    expect(view.versions.at(-1)!.counts).toMatchObject({ refs: 6, linked: 6 });
+    await demos.keep(id, view.proposals[0]!.id);
+    expect((await demos.view(id)).proposals.map((x) => x.proposal)).toEqual(['반값으로 한다']);
+    // 남은 것을 받아들이면 그 근거까지 합의에 이어진다.
+    answers.plan = () => ({ ...noPlan, notes: [changes('반값으로 한다', { refs: ['a1i1q1'] })] });
+    let after: Demo | undefined;
+    check = (demo) => ((after = demo), {});
+    const left = (await demos.view(id)).proposals[0]!;
+    await demos.change(id, { text: '바꿔 주세요', base: 3, adopt: left.id });
+    expect((await settled(id)).proposals).toEqual([]);
+    expect(after!.notes[0]).toMatchObject({ text: '반값으로 한다' });
+    expect(after!.notes[0]!.refs).toEqual(expect.arrayContaining(['a1i1q1', 'cp1', 'dp1']));
+  });
+  it.each([
+    ['할 일에 근거를 적지 않음', { notes: [], refs: [] }],
+    ['할 일에 새 자료 번호만 적음', { notes: [], refs: ['cp1'] }],
+    ['할 일에 다른 정리글만 적음', { notes: ['n2'], refs: [] }],
+    ['할 일에 없는 번호를 적음', { notes: [], refs: ['zz9'] }],
+  ])('보류한 내용에서 나온 화면 고치기를 막는다: %s', async (_, from) => {
+    const { id } = await make();
+    answers.plan = () => ({
+      ...noPlan,
+      notes: [changes('저장을 없앤다', { refs: ['cp1'] })],
+      tasks: [{ unit: 'a1', what: '저장 버튼 없애기', ...from }],
+    });
+    expect((await next(id, 1, '저장을 없앤다')).proposals).toHaveLength(1);
+    expect(count('edit')).toBe(0);
+  });
+  it('보류한 내용과 무관한 새 내용과 규칙은 그대로 반영한다', async () => {
+    const { id } = await make();
+    answers.plan = () => ({
+      ...noPlan,
+      rules: [
+        { ...priceRule('(db,x)=>x*3'), name: 'extra', refs: ['cp2'], quote: '메모를 둔다' },
+        { ...priceRule('(db,x)=>0'), name: 'free', refs: ['cp1'], quote: '무료로 한다' },
+      ],
+      notes: [changes('무료로 한다', { refs: ['cp1'] }), note(['cp2'], '메모를 둔다', ['s_a'])],
+      tasks: [{ unit: 'a1', what: '메모 두기', notes: [], refs: ['cp2'] }],
+    });
+    const view = await next(id, 1, '무료로 한다\n\n메모를 둔다');
+    expect(view.proposals).toHaveLength(1);
+    expect(count('edit')).toBe(1);
+    const made = await html(id, 2);
+    expect(made).toContain('x*3');
+    expect(made).not.toMatch(/Demo\.rule\(\\?"free/);
+  });
+  it('바꾼다고 하면서 어느 합의인지 적지 않으면 같은 화면의 합의에 보류로 붙인다', async () => {
+    const { id } = await make();
+    answers.plan = () => ({
+      ...noPlan,
+      rules: [priceRule('(db,x)=>0')],
+      notes: [changes('무료로 한다', { refs: ['cp1'], replaces: '' })],
+      tasks: [{ unit: 'a1', what: '금액 지우기', notes: [], refs: ['cp1'] }],
+    });
+    const view = await next(id, 1, '무료로 한다');
+    expect(view.proposals).toMatchObject([{ proposal: '무료로 한다' }]);
+    expect(count('edit')).toBe(0);
+    expect(await html(id, 2)).not.toContain('(db,x)=>0');
+  });
+  it('바꿀 합의를 찾지 못한 내용은 미확정으로 두고 화면과 규칙에 넣지 않는다', async () => {
+    const { id } = await make();
+    let after: Demo | undefined;
+    check = (demo) => ((after = demo), {});
+    answers.plan = () => ({
+      ...noPlan,
+      rules: [{ ...priceRule('(db,x)=>0'), name: 'free', refs: ['cp1'], quote: '무료로 한다' }],
+      notes: [changes('무료로 한다', { refs: ['cp1'], replaces: '', screens: [] })],
+      tasks: [{ unit: 'a1', what: '금액 지우기', notes: [], refs: ['cp1'] }],
+    });
+    const view = await next(id, 1, '무료로 한다');
+    expect(view.versions).toHaveLength(2);
+    expect(after!.notes.at(-1)).toMatchObject({ text: '무료로 한다', status: '미확정' });
+    expect(view.unsure.join()).toContain('찾지 못했습니다');
+    expect(after!.base.rules.map((r) => r.name)).toEqual(['price']);
+    expect(count('edit')).toBe(0);
+  });
+  it('계획이 빠뜨려 다시 물은 내용도 기존 합의와 비교한 뒤에 화면을 고친다', async () => {
+    const { id } = await make();
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'a1', what: '저장 없애기', notes: [], refs: ['cp1'] }],
+    });
+    answers.notes = () => ({ notes: [changes('저장을 없앤다', { refs: ['cp1'] })] });
+    asked = [];
+    const view = await next(id, 1, '저장을 없앤다');
+    expect(view.proposals).toMatchObject([{ proposal: '저장을 없앤다' }]);
+    expect(asked.find((x) => x.kind === 'notes')!.prompt).toContain('a1i1q1 정리');
+    expect(count('edit')).toBe(0);
+  });
+  it('규칙을 자동으로 고칠 때도 틀린 규칙만 고치고, 합의한 계산은 그대로 둔다', async () => {
+    const { id } = await make();
+    const extra = (code: string) => ({
+      ...priceRule(code),
+      name: 'extra',
+      refs: ['cp1'],
+      quote: '메모를 둔다',
+    });
+    answers.plan = () => ({
+      ...noPlan,
+      rules: [extra('(db,x)=>9')],
+      notes: [note(['cp1'], '메모를 둔다')],
+    });
+    check = (demo): Problems =>
+      demo.base.rules.some((x) => x.code === '(db,x)=>9') ? { rules: ['extra[10] 결과 9'] } : {};
+    answers.rules = () => ({ rules: [priceRule('(db,x)=>0'), extra('(db,x)=>x+7')] });
+    await next(id, 1, '메모를 둔다');
+    const made = await html(id, 2);
+    expect(made).toContain('x+7');
+    expect(made).not.toContain('(db,x)=>0');
+  });
+  it('합의한 규칙이 틀렸다고 나와도 회차가 자동으로 계산을 바꾸지 않고 문제로 남긴다', async () => {
+    const { id } = await make();
+    answers.plan = () => ({ ...noPlan, notes: [note(['cp1'], '메모를 둔다')] });
+    check = () => ({ rules: ['price[10] 결과 9'] });
+    answers.rules = () => ({ rules: [priceRule('(db,x)=>0')] });
+    const view = await next(id, 1, '메모를 둔다');
+    expect(view.problems.join()).toContain('price[10]');
+    expect(await html(id, 2)).not.toContain('(db,x)=>0');
+  });
+  it('새로 만든 규칙도 맞게 나온 것은 자동 고치기가 바꾸지 않는다', async () => {
+    const other = (code: string) => ({ ...priceRule(code), name: 'extra' });
+    answers.base = (p) => ({
+      ...(normal.base(p) as object),
+      rules: [priceRule('(db,x)=>x'), other('(db,x)=>9')],
+    });
+    check = (demo): Problems =>
+      demo.base.rules.some((r) => r.code === '(db,x)=>9') ? { rules: ['extra[10] 결과 9'] } : {};
+    answers.rules = () => ({ rules: [priceRule('(db,x)=>0'), other('(db,x)=>x+7')] });
+    const { id } = await make();
+    const made = await html(id, 1);
+    expect(made).toContain('x+7');
+    expect(made).not.toContain('(db,x)=>0');
+  });
+});
+
+describe('막힌 회차 이어 하기', () => {
+  it('되물음에 답하면 올린 자료를 그대로 두고 이어 한다', async () => {
+    const { id } = await make();
+    answers.plan = (p) =>
+      p.includes('전체 회원') ? noPlan : { ...noPlan, question: '누구에게 적용하나요?' };
+    await demos.change(id, { text: '', base: 1, materials: [plan('환불')] });
+    expect((await settled(id)).work).toMatchObject({
+      state: 'stopped',
+      question: '누구에게 적용하나요?',
+    });
+    await demos.retry(id, '전체 회원');
+    const view = await settled(id);
+    expect(view.versions).toHaveLength(2);
+    expect(view.materials).toHaveLength(3);
+  });
+  it('이미 등록한 자료는 다시 넣지 않고, 모두 같으면 알린다', async () => {
+    const { id } = await make();
+    await expect(
+      demos.change(id, { text: '', base: 1, materials: [materials[0]!] })
+    ).rejects.toThrow('이미 등록한');
+    await demos.change(id, { text: '', base: 1, materials: [materials[0]!, plan('환불')] });
+    expect((await settled(id)).materials).toHaveLength(3);
+  });
+  it('목록을 저장하지 못했으면 완료라고 하지 않고, 다시 켜도 같은 버전이 보인다', async () => {
+    const { id } = await make();
+    const path = join(folder, 'demos', id, 'demo.json');
+    answers.plan = () => ({ ...noPlan, rules: [priceRule('(db,x)=>x*2')] });
+    const before = await readFile(path, 'utf8');
+    check = () => (rmSync(path), mkdirSync(path), {});
+    await demos.change(id, { text: '금액', base: 1 });
+    expect(await settled(id)).toMatchObject({
+      versions: [{ number: 1 }],
+      work: { state: 'stopped' },
+    });
+    await rm(path, { recursive: true });
+    await writeFile(path, before);
+    check = () => ({});
+    await demos.retry(id);
+    expect((await settled(id)).versions).toHaveLength(2);
+    demos = open();
+    expect((await demos.view(id)).versions).toHaveLength(2);
   });
 });
 

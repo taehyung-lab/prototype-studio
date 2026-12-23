@@ -28,7 +28,10 @@ export const createDemo = (title: string, materials: DemoMaterial[]) =>
   post<DemoSummary>({ op: 'create', title, materials });
 export const changeDemo = (id: string, change: ChangeRequest) =>
   post<DemoSummary>({ op: 'change', id, ...change });
-export const retryDemo = (id: string) => post<DemoSummary>({ op: 'retry', id });
+/** 멈춘 작업을 잇는다. answer는 되물은 것의 답이다. */
+export const retryDemo = (id: string, answer?: string) =>
+  post<DemoSummary>({ op: 'retry', id, answer });
 export const cancelDemo = (id: string) => post<DemoSummary>({ op: 'cancel', id });
 /** 새 자료의 다른 내용 대신 기존 합의를 유지한다. */
-export const keepNote = (id: string, note: string) => post<DemoSummary>({ op: 'keep', id, note });
+export const keepNote = (id: string, proposal: string) =>
+  post<DemoSummary>({ op: 'keep', id, proposal });

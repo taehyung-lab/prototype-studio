@@ -78,6 +78,7 @@ function reply(prompt: string): unknown {
             '전화번호로 예약을 찾는다'
           ),
           replaces: 'n1',
+          relation: '바꿈',
         },
       ],
     };
@@ -270,6 +271,16 @@ test('요청이 모호하면 묻고, 요청 글을 고쳐 다시 보낼 수 있�
   await expect(page.getByLabel('고칠 내용')).toHaveValue('금액을 바꿔 주세요');
   await page.getByLabel('고칠 내용').fill('금액을 300원으로 바꿔 주세요');
   await page.getByRole('button', { name: '시연에 반영' }).click();
+  await expect(stage(page).getByText('300원')).toBeVisible();
+});
+test('되물음에 바로 답하면 이어서 반영한다', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: '수정 요청' }).click();
+  await page.getByLabel('고칠 내용').fill('금액을 바꿔 주세요');
+  await page.getByRole('button', { name: '시연에 반영' }).click();
+  await expect(page.getByRole('alert')).toContainText('얼마로 바꿀까요?');
+  await page.getByLabel('물음에 답하기').fill('금액을 300원으로');
+  await page.getByRole('button', { name: '답하고 이어서 하기' }).click();
   await expect(stage(page).getByText('300원')).toBeVisible();
 });
 test('필수 칸이 비어 저장하지 못하면 앱이 비어 있는 칸의 이름을 알린다', async ({ page }) => {

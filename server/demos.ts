@@ -16,6 +16,8 @@ import {
   type DemoVersion,
   type DemoView,
   type DemoWork,
+  type Note,
+  type Proposal,
 } from '../src/features/demos/model/demo';
 import { demoSandbox } from '../src/features/demos/model/demo-address';
 import { demoHtml } from '../src/features/demos/model/demo-html';
@@ -64,6 +66,7 @@ const messages: Record<string, string> = {
   stale: '그사이 새 버전이 생겼습니다. 최신 버전에서 다시 요청하세요.',
   unknown: '시연을 찾을 수 없습니다.',
   empty: '읽을 수 있는 자료가 없습니다.',
+  known: '이미 등록한 자료와 같아 새로 넣을 것이 없습니다.',
   picture: '저장되지 않은 그림이 있습니다. 자료를 다시 올려 주세요.',
   other: '작업을 끝내지 못했습니다. 이어서 다시 시도하세요.',
 };
@@ -103,7 +106,12 @@ export function createDemos({
       ...demo,
       items: demo.items ?? {},
       unsure: demo.unsure ?? ['이 버전은 시안과 맞춰 보기 전에 만들었습니다.'],
-      notes: demo.notes.map((n) => ({ ...n, adds: n.adds ?? [] })),
+      notes: demo.notes.map(({ proposal, ...n }: Note & { proposal?: Omit<Proposal, 'id'> }) => ({
+        ...n,
+        adds: n.adds ?? [],
+        // 제안을 하나만 두던 때의 버전.
+        ...(proposal && { proposals: [{ ...proposal, id: n.id + '-1' }] }),
+      })),
     };
   };
   /** 진행 표시와 만드는 중인 시연은 자주 바뀐다. 시연마다 앞의 저장이 끝난 뒤 순서대로 쓴다. */
@@ -203,15 +211,14 @@ export function createDemos({
     r: DemoRecord,
     demo: Demo,
     version: Omit<DemoVersion, 'number' | 'createdAt' | 'counts'>,
+    ms: number,
     more: DemoMaterial[] = []
   ) {
     const materials = [...r.materials, ...more];
     const number = r.versions.length + 1;
     await write(at(r.id, 'v' + number + '.json'), demo);
-    // 버전을 저장한 뒤에만 자료를 더한다. 저장에 실패해 이어 할 때 같은 자료가 두 번 들어가지 않는다.
-    r.materials = materials;
-    if (more.length) r.rounds = [...r.rounds, more.length];
-    r.versions = [
+    const rounds = more.length ? [...r.rounds, more.length] : r.rounds;
+    const versions = [
       ...r.versions,
       {
         ...version,
@@ -220,6 +227,11 @@ export function createDemos({
         counts: countLinks(demo, toUnits(materials)),
       },
     ];
+    // 목록까지 저장한 뒤에만 자료와 버전을 더한다. 실패하면 끝나지 않은 것으로 보이고, 이어 해도 자료가 두 번 들어가지 않는다.
+    const work: DemoWork = { ...r.work!, state: 'done', change: undefined, ms };
+    await save({ ...r, materials, rounds, versions, work });
+    Object.assign(r, { materials, rounds, versions });
+    return work;
   }
   async function work(r: DemoRecord, signal: AbortSignal) {
     const job = r.work!;
@@ -238,7 +250,12 @@ export function createDemos({
       if (job.kind === 'make') {
         const demo = await makeDemo(tools, toUnits(r.materials));
         signal.throwIfAborted();
-        await finish(r, demo, { round: 1, request: '', summary: '첫 시연', changed: [] });
+        ended = await finish(
+          r,
+          demo,
+          { round: 1, request: '', summary: '첫 시연', changed: [] },
+          Date.now() - started
+        );
       } else {
         const change = job.change!;
         const latest = r.versions.at(-1)!;
@@ -251,9 +268,14 @@ export function createDemos({
           { round, units: toUnits(r.materials), added: toUnits(more, r.materials.length) }
         );
         signal.throwIfAborted();
-        await finish(r, demo, { round, request: change.text, summary, changed }, more);
+        ended = await finish(
+          r,
+          demo,
+          { round, request: change.text, summary, changed },
+          Date.now() - started,
+          more
+        );
       }
-      ended = { ...job, state: 'done', change: undefined, ms: Date.now() - started };
     } catch (e) {
       const code = signal.aborted
         ? (signal.reason as Error).message
@@ -272,6 +294,7 @@ export function createDemos({
         ...job,
         state: 'stopped',
         problem: problem ?? messages.other,
+        ...(e instanceof NeedsAnswer && { question: e.message }),
         ...(unusable && { run: randomUUID() }),
       };
     }
@@ -317,9 +340,13 @@ export function createDemos({
         ...summary(r),
         materials: r.materials.map(({ name, type, gaps = [] }) => ({ name, type, gaps })),
         proposals: (demo?.notes ?? []).flatMap((n) =>
-          n.proposal
-            ? [{ id: n.id, text: n.text, proposal: n.proposal.text, round: n.proposal.round }]
-            : []
+          (n.proposals ?? []).map((p) => ({
+            id: p.id,
+            note: n.id,
+            text: n.text,
+            proposal: p.text,
+            round: p.round,
+          }))
         ),
         problems: demo?.problems ?? [],
         unsure: demo?.unsure ?? [],
@@ -366,7 +393,16 @@ export function createDemos({
       const r = await find(id);
       if (running.has(id)) throw new DemoError('active');
       if (!r.versions.length || change.base !== r.versions.length) throw new DemoError('stale');
-      if (change.materials?.length) await checkPictures(change.materials);
+      if (change.materials?.length) {
+        // 이름과 링크가 달라도 내용이 같으면 같은 자료다.
+        const content = ({ name: _, gaps: __, ...m }: DemoMaterial) =>
+          JSON.stringify({ ...m, link: undefined });
+        const known = new Set(r.materials.map(content));
+        const materials = change.materials.filter((m) => !known.has(content(m)));
+        if (!materials.length) throw new DemoError('known');
+        change = { ...change, materials };
+        await checkPictures(materials);
+      }
       if (running.has(id)) throw new DemoError('active');
       r.work = {
         run: randomUUID(),
@@ -382,12 +418,16 @@ export function createDemos({
       await save(r);
       return summary(r);
     },
-    /** 멈춘 곳부터 잇는다. */
-    async retry(id: string) {
+    /** 멈춘 곳부터 잇는다. answer는 되물은 것의 답이다. */
+    async retry(id: string, answer = '') {
       const r = await find(id);
       if (!running.has(id) && r.work?.state === 'stopped') {
+        const { question, change } = r.work;
+        const text = [change?.text, `물음: ${question} 답: ${answer}`].filter(Boolean).join('\n');
         r.work = {
           ...r.work,
+          question: undefined,
+          ...(question && change && answer && { change: { ...change, text } }),
           state: 'running',
           problem: undefined,
           startedAt: new Date().toISOString(),
@@ -405,14 +445,14 @@ export function createDemos({
       return summary(r);
     },
     /** 새 자료의 다른 내용을 받아들이지 않고 기존 합의를 유지한다. */
-    async keep(id: string, note: string) {
+    async keep(id: string, proposal: string) {
       const r = await find(id);
       if (running.has(id)) throw new DemoError('active');
       const path = at(id, 'v' + r.versions.length + '.json');
       const demo = await readDemo(path);
       await write(path, {
         ...demo,
-        notes: keepAgreed(demo.notes, note),
+        notes: keepAgreed(demo.notes, proposal),
       });
       return summary(r);
     },
@@ -522,11 +562,16 @@ const command = z.discriminatedUnion('op', [
     text: z.string().trim().max(4000),
     base: z.number().int().min(1),
     screen: z.string().optional(),
+    adopt: z.string().optional(),
     materials: z.array(material).optional(),
   }),
-  z.object({ op: z.literal('retry'), id: safeId }),
+  z.object({
+    op: z.literal('retry'),
+    id: safeId,
+    answer: z.string().trim().max(1000).optional(),
+  }),
   z.object({ op: z.literal('cancel'), id: safeId }),
-  z.object({ op: z.literal('keep'), id: safeId, note: z.string() }),
+  z.object({ op: z.literal('keep'), id: safeId, proposal: z.string() }),
 ]);
 export async function runDemoCommand(demos: Demos, body: string): Promise<unknown> {
   const c = command.parse(JSON.parse(body));
@@ -540,16 +585,16 @@ export async function runDemoCommand(demos: Demos, body: string): Promise<unknow
     case 'create':
       return demos.create(c.title, c.materials);
     case 'change': {
-      const { text, base, screen, materials } = c;
+      const { text, base, screen, adopt, materials } = c;
       if (!text && !materials?.length) throw new DemoError('empty');
-      return demos.change(c.id, { text, base, screen, materials });
+      return demos.change(c.id, { text, base, screen, adopt, materials });
     }
     case 'retry':
-      return demos.retry(c.id);
+      return demos.retry(c.id, c.answer);
     case 'cancel':
       return demos.cancel(c.id);
     case 'keep':
-      return demos.keep(c.id, c.note);
+      return demos.keep(c.id, c.proposal);
   }
 }
 /** 시연 HTML 주소. /<id>/<버전 또는 now>?pictures=1 */

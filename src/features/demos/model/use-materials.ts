@@ -43,14 +43,14 @@ export function materialCounts(material: DemoMaterial) {
     : `화면 ${screens} · 그림 ${pictures} · 설명 ${descriptions} · 질문 ${questions} · 답변 ${answers}`;
 }
 
-/** 등록할 자료를 모은다. 파일은 고르는 즉시 읽어 결과를 보이고, 링크는 로그인된 브라우저로 읽는다. */
-export function useMaterials() {
+/** 등록할 자료를 모은다. round는 이 자료로 만들 회차이고, 노션에서 그 회차의 시연 전까지 읽는다. 파일은 고르는 즉시 읽어 결과를 보이고, 링크는 로그인된 브라우저로 읽는다. */
+export function useMaterials(round = 1) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<DemoMaterial[]>([]);
   const [linked, setLinked] = useState<Material[]>([]);
   const [reading, setReading] = useState('');
   const [failed, setFailed] = useState<string[]>([]);
-  const links = useRequestMaterials(setLinked, 1, linked);
+  const links = useRequestMaterials(setLinked, round, linked);
   async function addFiles(chosen: File[]) {
     setFailed([]);
     for (const file of chosen) {

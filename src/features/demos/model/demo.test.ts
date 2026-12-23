@@ -154,11 +154,11 @@ describe('이전 합의 보호', () => {
     const notes = mergeNotes(before, changed, 2, false);
     expect(notes[0]).toMatchObject({
       text: '이름으로 찾는다',
-      proposal: { text: '번호로 찾는다', round: 2 },
+      proposals: [{ id: 'n1-2-1', text: '번호로 찾는다', round: 2 }],
     });
     expect(notes[1]).toMatchObject({ text: '확정했다', refs: ['a1i2q1', 'b1p2'] });
     expect(notes[2]).toMatchObject({ id: 'n3', text: '새 내용' });
-    expect(before[0]).not.toHaveProperty('proposal');
+    expect(before[0]).not.toHaveProperty('proposals');
     const kept = mergeRules(
       [rule()],
       [rule({ code: '(db)=>2' }), rule({ name: 'other' })],
@@ -173,11 +173,11 @@ describe('이전 합의 보호', () => {
   it('제안으로 남긴 번호는 빠진 것이 아니고, 기존 합의를 유지해도 근거와 이유가 남는다', () => {
     const notes = mergeNotes(before, changed, 2, false);
     expect(missingRefs(['a1i1q1', 'b1p1'], notes)).toEqual([]);
-    expect(keepAgreed(notes, 'n1')[0]).toMatchObject({
+    expect(keepAgreed(notes, 'n1-2-1')[0]).toMatchObject({
       text: '이름으로 찾는다',
       refs: ['a1i1q1', 'b1p1'],
       reason: '2차 자료의 다른 내용은 채택하지 않음: 번호로 찾는다',
-      proposal: undefined,
+      proposals: [],
     });
   });
   it('개발자가 요청하면 바꾸고 이전 근거도 남긴다', () => {
