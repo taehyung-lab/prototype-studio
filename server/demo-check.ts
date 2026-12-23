@@ -112,18 +112,19 @@ export async function pressEverything(
           view: string;
           seen: Seen & { failed: boolean };
         }[] = [];
+        const dead = new Set<string>();
+        let unpressed = 0;
+        let others = false;
         try {
           for (const view of viewsOf(s)) {
-            const { problems, seen, after, idle, left } = await inTime(
-              page.evaluate(press, { id: s.id, view })
+            const { problems, seen, after, idle, left, more } = await inTime(
+              page.evaluate(press, { id: s.id, view, dead: [...dead] })
             );
             for (const problem of problems) report(problem, s.id);
             noteAfter(after);
-            if (idle.length)
-              unsure.add(
-                `${titleOf(s)}: 눌러도 아무 변화가 없는 버튼 — ${idle.slice(0, 12).join(', ')}`
-              );
-            if (left) unsure.add(`${titleOf(s)}: 버튼이 많아 ${left}개는 눌러 보지 못함`);
+            idle.forEach((x) => dead.add(x));
+            unpressed += left;
+            others ||= more;
             views.push({ view, seen, items: viewItems(demo, view) });
           }
         } catch (e) {
@@ -138,6 +139,11 @@ export async function pressEverything(
           break;
         }
         opened.push(s);
+        if (dead.size)
+          unsure.add(
+            `${titleOf(s)}: 눌러도 아무 변화가 없는 버튼 — ${[...dead].join(', ')}${others ? ' 등' : ''}`
+          );
+        if (unpressed) unsure.add(`${titleOf(s)}: 버튼이 많아 ${unpressed}개는 눌러 보지 못함`);
         const unread = views.filter(({ view, items }) =>
           s.from.length ? !demo.items[view]?.length : !items.length
         );
@@ -226,7 +232,7 @@ function runExamples(
 
 type After = { screen: string } & Seen['controls'][number];
 /** 브라우저 안에서 도는 검사. 화면 하나를 처음 상태로 되돌려 가며 버튼을 하나씩 누른다. */
-async function press({ id, view }: { id: string; view: string }) {
+async function press({ id, view, dead }: { id: string; view: string; dead: string[] }) {
   const { Demo, problems, at, writes, start } = window as unknown as {
     Demo: {
       go(id: string, ctx: { view: string }): void;
@@ -246,7 +252,9 @@ async function press({ id, view }: { id: string; view: string }) {
     ...(modal.hidden ? stage : modal).querySelectorAll<HTMLButtonElement>('button'),
   ];
   const name = (b: HTMLElement) => b.textContent!.trim().slice(0, 30);
-  const click = async (b: HTMLButtonElement, path: string) => {
+  /** 바로 반응하지 않은 버튼과 그 자리(앞에 누를 버튼, 버튼). 다 누른 뒤에 이것만 기다려 본다. */
+  const still = new Map<string, number[]>();
+  const click = async (b: HTMLButtonElement, path: string, again: number[], patient = false) => {
     const before = problems.length;
     toast.hidden = true;
     const state = () => {
@@ -267,9 +275,12 @@ async function press({ id, view }: { id: string; view: string }) {
     b.click();
     await wait();
     if (!chosen && state() === was && problems.length === before) {
-      // 조금 뒤에 바뀌는 화면일 수 있다.
-      for (let t = 0; t < 8 && state() === was; t++) await wait(50);
-      if (state() === was && problems.length === before) idle.add(path);
+      if (!patient) still.set(path, again);
+      else {
+        // 조금 뒤에 바뀌는 화면일 수 있다.
+        for (let t = 0; t < 8 && state() === was; t++) await wait(50);
+        if (state() === was && problems.length === before) idle.add(path);
+      }
     }
     for (let i = before; i < problems.length; i++) problems[i] += ' [' + path + ']';
   };
@@ -350,7 +361,7 @@ async function press({ id, view }: { id: string; view: string }) {
     const b = buttons()[i];
     if (!b || b.disabled) continue;
     const label = name(b);
-    await click(b, label);
+    await click(b, label, [i]);
     look();
     // 누른 뒤 새로 나온 버튼(팝업, 다음 단계)도 하나씩 누른다.
     const next = buttons()
@@ -363,12 +374,31 @@ async function press({ id, view }: { id: string; view: string }) {
       await wait();
       const target = buttons()[at];
       if (target && !target.disabled) {
-        await click(target, label + ' > ' + inner);
+        await click(target, label + ' > ' + inner, [i, at]);
         look();
       }
     }
   }
-  return { problems: [...problems], seen, after: [...after.values()], idle: [...idle], left };
+  // 알림에 적을 만큼만 기다려 본다. 모두 기다리면 버튼이 많은 화면에서 몇 분이 걸린다.
+  const rest = [...still].filter(([path]) => !dead.includes(path));
+  const room = Math.max(0, 12 - dead.length);
+  for (const [path, spots] of rest.slice(0, room)) {
+    open();
+    for (const spot of spots.slice(0, -1)) {
+      buttons()[spot]?.click();
+      await wait();
+    }
+    const b = buttons()[spots.at(-1)!];
+    if (b) await click(b, path, spots, true);
+  }
+  return {
+    problems: [...problems],
+    seen,
+    after: [...after.values()],
+    idle: [...idle],
+    left,
+    more: rest.length > room,
+  };
 }
 
 /** 브라우저 안에서 도는 검사. 저장하는 버튼마다 칸을 채우고 눌러 공통 자료가 바뀌는지 본다. */
@@ -453,6 +483,7 @@ async function trySaving({ id, view }: { id: string; view: string }) {
   };
   const unsure: string[] = [];
   const found: string[] = [];
+  const reads = new Set<string>();
   await open();
   const targets = buttons().flatMap((b, i) => (visible(b) && saves(b) ? [i] : []));
   if (targets.length > 8)
@@ -489,9 +520,13 @@ async function trySaving({ id, view }: { id: string; view: string }) {
       root().innerHTML === before.html &&
       kept() === before.kept;
     // 조금 뒤에 저장되는 화면일 수 있다.
-    for (let t = 0; t < 16 && quiet(); t++) await wait(50);
-    if (problems.length) {
-      found.push(...problems.map((p) => p + ' [칸을 채우고 ' + label + ']'));
+    for (let t = 0; t < 8 && quiet(); t++) await wait(50);
+    // 값이 있는지 먼저 보고 읽는 코드도 여기 걸린다. 읽기만 한 것은 고장으로 단정하지 않는다.
+    const missing = problems.flatMap((p) => /없는 열을 읽음 (\S+)/.exec(p)?.[1] ?? []);
+    const errors = problems.filter((p) => !p.includes('없는 열을 읽음'));
+    for (const x of missing) reads.add(x);
+    if (errors.length) {
+      found.push(...errors.map((p) => p + ' [칸을 채우고 ' + label + ']'));
       continue;
     }
     // 있던 값과 같은 값을 저장해도 저장한 것이다.
@@ -516,6 +551,8 @@ async function trySaving({ id, view }: { id: string; view: string }) {
     else if (/저장(하기)?$/.test(label) || (before.modal && /등록(하기)?$/.test(label)))
       unsure.push(`‘${label}’을(를) 눌러도 공통 자료가 바뀌지 않아 저장되는지 확인하지 못함`);
   }
+  if (reads.size)
+    unsure.push('저장할 때 공통 자료에 없는 열을 읽음 — ' + [...reads].slice(0, 12).join(', '));
   await open();
   problems.length = 0;
   return { problems: found, unsure };

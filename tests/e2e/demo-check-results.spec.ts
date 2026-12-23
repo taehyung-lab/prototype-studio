@@ -279,6 +279,12 @@ const broken: [string, Demo, 'problem' | 'unsure', string][] = [
   ],
   ['계산 예가 없는 규칙', register(add, '', []), 'unsure', '연체료 계산'],
   [
+    '값이 있는지 보고 읽는 없는 열',
+    register('if(v()&&Demo.db.loans[0].fee)return;' + add),
+    'unsure',
+    'loans.fee',
+  ],
+  [
     '누르면 나오는 지어낸 팝업',
     register(
       add + ';Demo.modal(\'<h2>도서 등록</h2><input aria-label="카드번호"><button>결제</button>\')'
