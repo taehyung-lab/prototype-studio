@@ -33,6 +33,7 @@ import { localRequest, readBody } from './workspace';
  *   demos/<id>/demo.json   제목, 자료, 버전 목록, 진행 상태
  *   demos/<id>/v<N>.json   버전의 내용. 한 번 쓰면 고치지 않는다(제안을 거절해 지우는 것만 예외)
  *   demos/<id>/now.json    만드는 중인 첫 시연
+ *   readings/<지문>.json   시안에서 읽은 항목. 같은 그림이면 모든 시연이 나눠 쓴다
  *   demos/<id>/answers/    검증한 AI 답. 멈췄다 이어 할 때 같은 물음을 다시 묻지 않는다
  *   pictures/<지문>.jpg    같은 그림은 한 번만 저장한다
  */
@@ -139,6 +140,7 @@ export function createDemos({
     (loading ??= (async () => {
       await mkdir(join(folder, 'demos'), { recursive: true });
       await mkdir(join(folder, 'pictures'), { recursive: true });
+      await mkdir(join(folder, 'readings'), { recursive: true });
       for (const id of await readdir(join(folder, 'demos'))) {
         const r = await read<DemoRecord>(at(id, 'demo.json')).catch(() => undefined);
         if (!r) continue;
@@ -177,12 +179,16 @@ export function createDemos({
       name: string,
       schema: T,
       prompt: string,
-      pictures: string[] = []
+      pictures: string[] = [],
+      shared = false
     ): Promise<z.infer<T>> => {
       const key = createHash('sha256')
-        .update(JSON.stringify([run, z.toJSONSchema(schema), prompt, pictures]))
+        .update(JSON.stringify([shared ? '' : run, z.toJSONSchema(schema), prompt, pictures]))
         .digest('hex');
-      const kept = await read(at(id, 'answers', key + '.json')).catch(() => undefined);
+      const path = shared
+        ? join(folder, 'readings', key + '.json')
+        : at(id, 'answers', key + '.json');
+      const kept = await read(path).catch(() => undefined);
       const known = schema.safeParse(kept);
       if (kept !== undefined && known.success) return known.data;
       return inLine(signal, async () => {
@@ -201,7 +207,7 @@ export function createDemos({
             const answer = await ask(schema, prompt, pictures.map(picturePath), signal);
             signal.throwIfAborted();
             log('ok');
-            await write(at(id, 'answers', key + '.json'), answer);
+            await write(path, answer);
             return answer;
           } catch (e) {
             signal.throwIfAborted();

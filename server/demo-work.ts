@@ -52,7 +52,9 @@ export type Ask = <T extends z.ZodType>(
   name: string,
   schema: T,
   prompt: string,
-  pictures?: string[]
+  pictures?: string[],
+  /** 묻는 말과 그림만으로 답이 정해져 다른 시연과 나눠 써도 되는지. */
+  shared?: boolean
 ) => Promise<z.infer<T>>;
 export type Tools = {
   ask: Ask;
@@ -120,7 +122,7 @@ const itemList = (demo: Pick<Demo, 'screens' | 'items' | 'notes'>, screens: Scre
     )
     .join('\n');
 
-/** 시안마다 항목을 읽는다. 같은 그림은 한 번만 읽는다. */
+/** 시안마다 항목을 읽는다. 같은 그림은 한 번만 읽고, 다른 시연에서 읽은 것도 쓴다. */
 async function readItems({ ask }: Tools, units: Unit[]): Promise<Demo['items']> {
   const reads = new Map<string, Promise<z.infer<typeof readItem>[]>>();
   const read = (pictures: string[]) => {
@@ -128,9 +130,13 @@ async function readItems({ ask }: Tools, units: Unit[]): Promise<Demo['items']> 
     if (!reads.has(key))
       reads.set(
         key,
-        ask('시안 읽기', z.object({ items: z.array(readItem) }), readGuide + guard, pictures).then(
-          (a) => a.items
-        )
+        ask(
+          '시안 읽기',
+          z.object({ items: z.array(readItem) }),
+          readGuide + guard,
+          pictures,
+          true
+        ).then((a) => a.items)
       );
     return reads.get(key)!;
   };

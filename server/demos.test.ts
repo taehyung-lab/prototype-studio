@@ -291,6 +291,15 @@ describe('자료에 있는 것만', () => {
     await make([await drawn('대출', 1), await drawn('반납', 1), await drawn('회원', 2)]);
     expect(count('items')).toBe(2);
   });
+  it('이미 읽은 그림은 다른 시연을 만들 때도, 앱을 다시 켠 뒤에도 다시 읽지 않는다', async () => {
+    await make([await drawn('대출', 1)]);
+    demos = open();
+    const view = await make([await drawn('다른 자료의 대출', 1), await drawn('회원', 2)]);
+    expect(view.work?.state).toBe('done');
+    expect(count('items')).toBe(2);
+    // 읽은 항목 말고는 나눠 쓰지 않는다.
+    expect(count('menu')).toBe(2);
+  });
   it('자료에 없는 글을 근거로 댄 규칙은 화면에 주지 않는다', async () => {
     answers.base = () => ({
       ...(normal.base('') as object),
