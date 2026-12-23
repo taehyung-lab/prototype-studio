@@ -114,17 +114,27 @@ export async function pressEverything(
         }[] = [];
         try {
           for (const view of viewsOf(s)) {
-            const { problems, seen, after } = await inTime(
+            const { problems, seen, after, idle, left } = await inTime(
               page.evaluate(press, { id: s.id, view })
             );
             for (const problem of problems) report(problem, s.id);
             noteAfter(after);
+            if (idle.length)
+              unsure.add(
+                `${titleOf(s)}: 눌러도 아무 변화가 없는 버튼 — ${idle.slice(0, 12).join(', ')}`
+              );
+            if (left) unsure.add(`${titleOf(s)}: 버튼이 많아 ${left}개는 눌러 보지 못함`);
             views.push({ view, seen, items: viewItems(demo, view) });
           }
         } catch (e) {
           signal.throwIfAborted();
           add(unit, s.id + ': 멈춤 ' + (e as Error).message.slice(0, 160));
           stuck = true;
+          const rest = demo.screens.filter(
+            (x) => x.unit === unit && !opened.includes(x) && x !== s
+          );
+          if (rest.length)
+            unsure.add(`${rest.map(titleOf).join(', ')}: 앞 화면이 멈춰 열어 보지 못함`);
           break;
         }
         opened.push(s);
@@ -173,6 +183,8 @@ export async function pressEverything(
     }
   };
   const rules = async () => {
+    const bare = demo.base.rules.filter((r) => !r.examples.length).map((r) => r.meaning || r.name);
+    if (bare.length) unsure.add('계산 예가 없어 맞는지 확인하지 못한 규칙 — ' + bare.join(', '));
     const page = await browser.newPage();
     await page.setContent(html);
     for (const problem of await page.evaluate(runExamples, demo.base.rules)) add('rules', problem);
@@ -215,25 +227,65 @@ function runExamples(
 type After = { screen: string } & Seen['controls'][number];
 /** 브라우저 안에서 도는 검사. 화면 하나를 처음 상태로 되돌려 가며 버튼을 하나씩 누른다. */
 async function press({ id, view }: { id: string; view: string }) {
-  const { Demo, problems, at } = window as unknown as {
-    Demo: { go(id: string, ctx: { view: string }): void };
+  const { Demo, problems, at, writes, start } = window as unknown as {
+    Demo: {
+      go(id: string, ctx: { view: string }): void;
+      db: Record<string, Record<string, string>[]>;
+      context: object;
+    };
     problems: string[];
     at(): { screen: string };
+    writes(): number;
+    start: string;
   };
   const stage = document.querySelector<HTMLElement>('#stage')!;
   const modal = document.querySelector<HTMLElement>('#modal')!;
-  const wait = () => new Promise((done) => setTimeout(done, 5));
+  const toast = document.querySelector<HTMLElement>('#toast')!;
+  const wait = (ms = 5) => new Promise((done) => setTimeout(done, ms));
   const buttons = () => [
     ...(modal.hidden ? stage : modal).querySelectorAll<HTMLButtonElement>('button'),
   ];
   const name = (b: HTMLElement) => b.textContent!.trim().slice(0, 30);
   const click = async (b: HTMLButtonElement, path: string) => {
     const before = problems.length;
+    toast.hidden = true;
+    const state = () => {
+      let context = '';
+      try {
+        context = JSON.stringify(Demo.context);
+      } catch {
+        // 비교할 수 없는 값이면 화면만 본다.
+      }
+      const shown = (modal.hidden ? stage : modal).innerHTML;
+      return [writes(), toast.hidden, modal.hidden, context, JSON.stringify(at()), shown].join('|');
+    };
+    // 이미 골라 둔 탭은 다시 눌러도 바뀌지 않는 것이 맞다.
+    const chosen = b.matches(
+      '[aria-selected=true],[aria-current],[aria-pressed=true],.active,.on,.selected'
+    );
+    const was = state();
     b.click();
     await wait();
+    if (!chosen && state() === was && problems.length === before) {
+      // 조금 뒤에 바뀌는 화면일 수 있다.
+      for (let t = 0; t < 8 && state() === was; t++) await wait(50);
+      if (state() === was && problems.length === before) idle.add(path);
+    }
     for (let i = before; i < problems.length; i++) problems[i] += ' [' + path + ']';
   };
-  const open = () => Demo.go(id, { view });
+  const idle = new Set<string>();
+  let left = 0;
+  /** 앞에서 누른 것이 자료를 바꿨으면 되돌린다. 지운 행 때문에 다음 화면의 항목이 빠져 보이지 않게 한다. */
+  let clean = -1;
+  const open = () => {
+    if (writes() !== clean) {
+      const tables = JSON.parse(start) as Record<string, Record<string, string>[]>;
+      for (const [table, rows] of Object.entries(tables))
+        Demo.db[table]!.splice(0, Infinity, ...rows);
+      clean = writes();
+    }
+    Demo.go(id, { view });
+  };
   problems.length = 0;
   open();
   await wait();
@@ -292,6 +344,7 @@ async function press({ id, view }: { id: string; view: string }) {
       seen.texts.push(n.nodeValue!.trim());
   }
   const names = new Set(first.map(name));
+  left += Math.max(0, first.length - 40);
   for (let i = 0; i < Math.min(first.length, 40); i++) {
     open();
     const b = buttons()[i];
@@ -302,9 +355,9 @@ async function press({ id, view }: { id: string; view: string }) {
     // 누른 뒤 새로 나온 버튼(팝업, 다음 단계)도 하나씩 누른다.
     const next = buttons()
       .map((x, at) => ({ at, label: name(x) }))
-      .filter((x) => !modal.hidden || !names.has(x.label))
-      .slice(0, 8);
-    for (const { at, label: inner } of next) {
+      .filter((x) => !modal.hidden || !names.has(x.label));
+    left += Math.max(0, next.length - 8);
+    for (const { at, label: inner } of next.slice(0, 8)) {
       open();
       buttons()[i]?.click();
       await wait();
@@ -315,12 +368,12 @@ async function press({ id, view }: { id: string; view: string }) {
       }
     }
   }
-  return { problems: [...problems], seen, after: [...after.values()] };
+  return { problems: [...problems], seen, after: [...after.values()], idle: [...idle], left };
 }
 
 /** 브라우저 안에서 도는 검사. 저장하는 버튼마다 칸을 채우고 눌러 공통 자료가 바뀌는지 본다. */
 async function trySaving({ id, view }: { id: string; view: string }) {
-  const { Demo, problems, at, start } = window as unknown as {
+  const { Demo, problems, at, start, writes } = window as unknown as {
     Demo: {
       go(id: string, ctx: { view: string }): void;
       db: Record<string, Record<string, string>[]>;
@@ -328,6 +381,7 @@ async function trySaving({ id, view }: { id: string; view: string }) {
     };
     problems: string[];
     at(): { screen: string; view: string };
+    writes(): number;
     /** 아무것도 누르기 전의 공통 자료. */
     start: string;
   };
@@ -401,6 +455,8 @@ async function trySaving({ id, view }: { id: string; view: string }) {
   const found: string[] = [];
   await open();
   const targets = buttons().flatMap((b, i) => (visible(b) && saves(b) ? [i] : []));
+  if (targets.length > 8)
+    unsure.push(`저장하는 버튼이 많아 ${targets.length - 8}개는 해 보지 못함`);
   for (const i of targets.slice(0, 8)) {
     await open();
     const label = name(buttons()[i]!);
@@ -419,16 +475,27 @@ async function trySaving({ id, view }: { id: string; view: string }) {
       at: JSON.stringify(at()),
       html: root().innerHTML,
       modal: !modal.hidden,
+      writes: writes(),
     };
     problems.length = 0;
     toast.hidden = true;
     button.click();
     await wait(30);
+    const quiet = () =>
+      !problems.length &&
+      toast.hidden &&
+      writes() === before.writes &&
+      before.modal === !modal.hidden &&
+      root().innerHTML === before.html &&
+      kept() === before.kept;
+    // 조금 뒤에 저장되는 화면일 수 있다.
+    for (let t = 0; t < 16 && quiet(); t++) await wait(50);
     if (problems.length) {
       found.push(...problems.map((p) => p + ' [칸을 채우고 ' + label + ']'));
       continue;
     }
-    if (db() !== before.db) continue;
+    // 있던 값과 같은 값을 저장해도 저장한 것이다.
+    if (db() !== before.db || writes() !== before.writes) continue;
     const asks = !modal.hidden && !fields().length && root().innerHTML !== before.html;
     // 한 번 더 묻는 창이면 답까지 눌러 본다.
     for (let k = 0; asks && k < 3 && !modal.hidden && db() === before.db; k++) {
@@ -441,13 +508,7 @@ async function trySaving({ id, view }: { id: string; view: string }) {
     if (said) unsure.push(`‘${label}’을(를) 누르면 저장하지 않고 ‘${said}’라고 알림`);
     // 저장이 아니라 등록하는 화면이나 팝업을 여는 버튼이다.
     else if (!before.modal && (!modal.hidden || JSON.stringify(at()) !== before.at)) continue;
-    else if (
-      before.modal === !modal.hidden &&
-      root().innerHTML === before.html &&
-      kept() === before.kept &&
-      count &&
-      !needsFile
-    )
+    else if (quiet() && count && !needsFile)
       found.push(
         `${id}: ‘${label}’ 칸을 모두 채우고 눌러도 아무 반응이 없음. 저장되게 하고, 자료가 막으라고 한 경우면 막은 까닭을 보여야 함 (${view})`
       );

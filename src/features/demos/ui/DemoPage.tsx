@@ -19,6 +19,8 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const [chosen, setChosen] = useState<number>();
   const [panel, setPanel] = useState<'change' | 'round' | 'check'>();
   const [text, setText] = useState('');
+  /** 멈춘 요청을 고쳐 보낼 때 이어 가는 제안. */
+  const [adopting, setAdopting] = useState<string>();
   const [preview, setPreview] = useState(0);
   const [screen, setScreen] = useState<string>();
   const [answer, setAnswer] = useState('');
@@ -66,6 +68,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
         onSuccess: () => {
           setPanel(undefined);
           setText('');
+          setAdopting(undefined);
           setChosen(undefined);
           materials.clear();
         },
@@ -189,6 +192,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
                   variant="outline"
                   onClick={() => {
                     setText(work.change!.text);
+                    setAdopting(work.change!.adopt);
                     setPanel('change');
                   }}
                 >
@@ -229,7 +233,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
           className="demo-panel"
           onSubmit={(e) => {
             e.preventDefault();
-            send(text);
+            send(text, false, adopting);
           }}
         >
           <label>
@@ -266,7 +270,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
       )}
       {panel === 'check' && (
         <div className="demo-panel">
-          {!checks && <p>확인할 것이 없습니다.</p>}
+          {!checks && !d.unsure.length && <p>확인할 것이 없습니다.</p>}
           {d.proposals.map((p) => (
             <div key={p.id} className="demo-check">
               <b>기존 합의와 다른 {p.round}차 자료</b>

@@ -5,8 +5,10 @@ import {
   applyEdits,
   baseAnswer,
   changedScreens,
+  contested,
   editsAnswer,
   isHeld,
+  isWaiting,
   mergeNotes,
   mergeRules,
   menuAnswer,
@@ -19,7 +21,7 @@ import {
   roundNotesAnswer,
   rulesAnswer,
   settleShown,
-  soundTeams,
+  soundTalk,
   soundNotes,
   soundRules,
   unknownNames,
@@ -53,8 +55,8 @@ export type Ask = <T extends z.ZodType>(
   schema: T,
   prompt: string,
   pictures?: string[],
-  /** 묻는 말과 그림만으로 답이 정해져 다른 시연과 나눠 써도 되는지. */
-  shared?: boolean
+  /** 묻는 말과 그림만으로 답이 정해지는 물음이면, 다른 시연과 나눠 써도 되는 답인지. */
+  shared?: (answer: z.infer<T>) => boolean
 ) => Promise<z.infer<T>>;
 export type Tools = {
   ask: Ask;
@@ -135,7 +137,8 @@ async function readItems({ ask }: Tools, units: Unit[]): Promise<Demo['items']> 
           z.object({ items: z.array(readItem) }),
           readGuide + guard,
           pictures,
-          true
+          // 아무것도 읽지 못한 답은 나눠 쓰지 않아, 다음 시연에서 다시 읽는다.
+          (a) => a.items.length > 0
         ).then((a) => a.items)
       );
     return reads.get(key)!;
@@ -198,7 +201,7 @@ async function writeNotes(
         }));
     for (const n of soundNotes(answers, new Set(unit.refs), screens))
       notes.push(
-        soundTeams(
+        soundTalk(
           soundAdds({ ...n, shown: '없음' as const, reason: '' }, source, drawn),
           unit.originals
         )
@@ -259,8 +262,8 @@ async function repair(
   demo: Demo,
   source: string,
   already: string[] = [],
-  /** 이번에 바꾸지 않은 규칙. 자동으로 고치다가 합의한 계산까지 바꾸지 않는다. */
-  locked: Rule[] = []
+  /** 이번에 바꾸지 않은 규칙과 묶음. 문제가 나와도 고치지 않고 남겨, 합의한 계산과 화면이 저절로 바뀌지 않는다. */
+  locked: { rules: Rule[]; units: string[] } = { rules: [], units: [] }
 ): Promise<Demo> {
   let problems: Problems = {};
   let unsure: string[];
@@ -270,8 +273,8 @@ async function repair(
   for (let round = 0; ; round++) {
     tools.progress(round ? '고친 화면 다시 눌러 보기' : '시안과 맞춰 보고 버튼 눌러 보기');
     ({ problems, unsure } = await inspect(tools, demo, source));
-    const units = Object.keys(problems).filter((u) =>
-      problems[u]!.some((p) => !already.includes(u + ' ' + p))
+    const units = Object.keys(problems).filter(
+      (u) => !locked.units.includes(u) && problems[u]!.some((p) => !already.includes(u + ' ' + p))
     );
     if (!units.length || round === 2) return { ...demo, problems: left(), unsure };
     tools.progress('찾은 문제 고치기', 0, units.length);
@@ -285,13 +288,13 @@ async function repair(
       // 틀렸다고 나온 규칙의 계산만 받는다. 근거로 댄 글과 번호는 처음 확인한 것을 그대로 쓴다.
       const known = rules.flatMap((r) => {
         const old = demo.base.rules.find((x) => x.name === r.name);
-        return !old || passed(r.name) || locked.some((x) => x.name === r.name)
+        return !old || passed(r.name) || locked.rules.some((x) => x.name === r.name)
           ? []
           : [{ ...r, refs: old.refs, quote: old.quote }];
       });
       demo = {
         ...demo,
-        base: { ...demo.base, rules: mergeRules(demo.base.rules, known, [], true) },
+        base: { ...demo.base, rules: mergeRules(demo.base.rules, known, () => false) },
       };
       tools.progress('찾은 문제 고치기', ++done, units.length);
     }
@@ -329,12 +332,29 @@ const dataItems = (items: Demo['items']): Demo['items'] =>
 const number = (notes: (NoteText & { replaces: string; relation: string })[]): Note[] =>
   notes.map(({ replaces: _, relation: __, ...n }, i) => ({ ...n, id: 'n' + (i + 1) }));
 
+/** 화면들이 함께 쓰는 자료, 규칙, 모양. 어떤 칸이 있는지 모두 읽은 뒤에 정한다. 먼저 정하면 시안에 없는 칸이 생기고 있는 칸이 빠진다. */
+async function decideBase(
+  { ask, progress }: Tools,
+  { screens, notes, items }: Pick<Demo, 'screens' | 'notes' | 'items'>,
+  units: Unit[],
+  source: string
+): Promise<Demo['base']> {
+  progress('공통 자료 정하기');
+  // 색과 모양을 정할 시안. 여러 묶음에서 한 장씩 고른다.
+  const samples = units.flatMap((u) => u.pictures.slice(0, 1).map((p) => p.name)).slice(0, 4);
+  const answer = await ask(
+    '공통 자료',
+    baseAnswer,
+    `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 바탕을 정한다.\n${baseGuide}\ncss: 첨부 시안의 색·글꼴 크기·표·입력칸·버튼을 따르는 공통 스타일이다. 첨부가 없으면 차분한 업무 화면으로 정한다. .box .row .grid .btn .btn.primary .tag .muted와 table, input, select, label만 꾸민다. 외부 자원을 쓰지 않는다.${guard}항목 목록(칸·열):\n${itemList({ screens, notes, items: dataItems(items) }, screens)}\n${units.map(about).join('\n')}`,
+    samples
+  );
+  return { ...answer, rules: soundRules(answer.rules, source) };
+}
+
 export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
   const { ask, progress } = tools;
   const source = sourceOf(units);
   progress('시안과 글 읽기');
-  // 색과 모양을 정할 시안. 여러 묶음에서 한 장씩 고른다.
-  const samples = units.flatMap((u) => u.pictures.slice(0, 1).map((p) => p.name)).slice(0, 4);
   // 시안의 이름은 비어 있거나 뜻이 없을 수 있어, 읽은 내용을 보고 메뉴를 정한다.
   const items = await readItems(tools, units);
   const plan = async () => {
@@ -369,15 +389,7 @@ export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
   if (!screens.length) return demo;
   // 정리가 끝났으면 시연을 기다리지 않고 볼 수 있다.
   tools.partial?.({ ...demo });
-  progress('공통 자료 정하기');
-  // 어떤 칸이 있는지 모두 읽은 뒤에 정한다. 먼저 정하면 시안에 없는 칸이 생기고 있는 칸이 빠진다.
-  const answer = await ask(
-    '공통 자료',
-    baseAnswer,
-    `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 바탕을 정한다.\n${baseGuide}\ncss: 첨부 시안의 색·글꼴 크기·표·입력칸·버튼을 따르는 공통 스타일이다. 첨부가 없으면 차분한 업무 화면으로 정한다. .box .row .grid .btn .btn.primary .tag .muted와 table, input, select, label만 꾸민다. 외부 자원을 쓰지 않는다.${guard}항목 목록(칸·열):\n${itemList({ screens, notes, items: dataItems(items) }, screens)}\n${units.map(about).join('\n')}`,
-    samples
-  );
-  demo.base = { ...answer, rules: soundRules(answer.rules, source) };
+  demo.base = await decideBase(tools, demo, units, source);
   const drawn = units.filter((u) => screens.some((s) => s.unit === u.id));
   let done = 0;
   progress('화면 만들기', 0, drawn.length);
@@ -452,6 +464,8 @@ export async function changeDemo(
   };
   const summaries: string[] = [];
   const tasks = new Map<string, string[]>();
+  /** 고르기 전이라 고치지 않은 묶음. */
+  const held = new Set<string>();
   const rulesBefore = before.base.rules;
   const place = before.screens.find((s) => s.id === change.screen);
   if (added.length) {
@@ -495,15 +509,15 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
     ];
     const drawn = { screens: all, items: asked ? {} : demo.items };
     const planned = plan.notes.flatMap((n) =>
-      soundNotes([n], refs, all).map((kept) =>
-        soundTeams(soundAdds(kept, source, drawn), originals)
-      )
+      soundNotes([n], refs, all).map((kept) => soundTalk(soundAdds(kept, source, drawn), originals))
     );
     // 계획이 빠뜨린 번호도 기존 합의와 비교한 뒤에 무엇을 고칠지 정한다.
     const more = unit
       ? await writeNotes(tools, all, unit, drawn, source, [...demo.notes, ...planned], demo.notes)
       : [];
-    const related = asked ? undefined : relateNotes([...planned, ...more], demo.notes);
+    const changedRules = soundRules(plan.rules, source);
+    const against = asked ? [] : contested(demo.base.rules, changedRules, demo.notes);
+    const related = asked ? undefined : relateNotes([...planned, ...more], demo.notes, against);
     said.push(...(related?.said ?? []));
     const notes = mergeNotes(
       demo.notes,
@@ -521,27 +535,32 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
         rows: t.rows.map((r) => [...r, ...more.map((c) => c.fill)]),
       };
     });
+    const open = related?.open ?? new Set<string>();
     const rules = mergeRules(
       demo.base.rules,
-      soundRules(plan.rules, source).filter((r) => !r.refs.some((x) => related?.open.has(x))),
-      notes,
-      asked
+      changedRules,
+      (r) => !asked && (against.some((x) => x.rule === r) || isWaiting(r.refs, notes, open))
     );
     demo = { ...demo, screens: all, notes, base: { ...demo.base, tables, rules } };
     // 기존 합의와 달라 보류한 내용은 화면에도 보내지 않는다.
     for (const t of plan.tasks) {
-      const from = t.refs.filter((r) => unit?.refs.includes(r));
-      const held =
-        !asked &&
-        (from.some((r) => related?.open.has(r)) || isHeld({ ...t, refs: from }, notes, all));
-      if (before.scripts[t.unit] !== undefined && !held)
+      if (before.scripts[t.unit] === undefined) continue;
+      const refs = t.refs.filter((r) => unit?.refs.includes(r));
+      if (asked || !isHeld({ ...t, refs }, notes, open))
         tasks.set(t.unit, [...(tasks.get(t.unit) ?? []), t.what]);
+      else {
+        held.add(t.unit);
+        said.push('고르지 않은 내용이 있어 화면을 고치지 않았습니다: ' + t.what);
+      }
     }
     for (const s of asked ? screens : [])
       tasks.set(s.unit, [...(tasks.get(s.unit) ?? []), '새 화면을 만든다: ' + JSON.stringify(s)]);
     progress('바꿀 곳 찾기', i + 1, added.length || 1);
   }
   const fresh = added.filter((u) => demo.screens.some((s) => s.unit === u.id));
+  // 정리본만 있던 시연에 처음 화면이 생기면 함께 쓸 자료부터 정한다.
+  if (fresh.length && !demo.base.tables.length && !demo.base.css)
+    demo = { ...demo, base: await decideBase(tools, demo, [...units, ...added], source) };
   const total = tasks.size + fresh.length;
   let done = 0;
   progress('화면 고치기', 0, total);
@@ -569,12 +588,24 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
     }),
   ]);
   demo = { ...demo, notes: settleShown(demo.notes, demo.screens, reports) };
+  // 막은 일의 글은 화면에 들어가지 않았다. 계획을 세운 AI의 답을 그대로 쓰지 않는다.
+  const untouched = new Set(
+    demo.screens.flatMap((s) => (held.has(s.unit) && !tasks.has(s.unit) ? [s.id] : []))
+  );
+  demo.notes = demo.notes.map((n) =>
+    before.notes.some((x) => x.id === n.id) || !n.screens.some((s) => untouched.has(s))
+      ? n
+      : { ...n, shown: '없음', reason: '고르지 않은 내용이 있어 화면을 고치지 않음' }
+  );
   const sameRules = JSON.stringify(demo.base.rules) === JSON.stringify(rulesBefore);
   if (asked && sameRules)
     demo = { ...demo, notes: unshown(before.notes, demo.notes, demo.screens, [...tasks.keys()]) };
-  const same = rulesBefore.filter((r) => demo.base.rules.includes(r));
-  const checked = await repair(tools, { ...demo, scripts }, source, before.problems, same);
-  const next = { ...checked, unsure: [...said, ...checked.unsure] };
+  const checked = await repair(tools, { ...demo, scripts }, source, before.problems, {
+    rules: rulesBefore.filter((r) => demo.base.rules.includes(r)),
+    units: asked ? [] : Object.keys(before.scripts).filter((u) => !tasks.has(u)),
+  });
+  const kept = [...new Set([...(before.said ?? []), ...said])];
+  const next = { ...checked, said: kept, unsure: [...kept, ...checked.unsure] };
   if (asked && next.problems.some((p) => !before.problems.includes(p)))
     throw Object.assign(Error('worse'), { code: 'worse' });
   const changed = [

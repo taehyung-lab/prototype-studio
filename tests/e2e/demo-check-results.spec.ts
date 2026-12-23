@@ -126,6 +126,46 @@ const fine: [string, Demo][] = [
     ),
   ],
   [
+    '있던 값과 같은 값을 저장하는 설정',
+    one(
+      '<h1>대출 설정</h1><select aria-label="상태" data-from="v1.2"><option>대출중</option></select><button data-from="v1.3">저장</button>',
+      "q('button').onclick=()=>{Demo.db.loans[0].state=q('select').value}",
+      [
+        ['제목', '대출 설정'],
+        ['선택상자', '상태'],
+        ['버튼', '저장'],
+      ]
+    ),
+  ],
+  [
+    '조금 뒤에 저장되는 저장',
+    register(`const w=v();setTimeout(()=>{${add.replace('v()', 'w')}},300)`),
+  ],
+  [
+    '앞 화면에서 하나뿐인 행을 지운 뒤 여는 상세',
+    demo(
+      {
+        a1: "Demo.screen('loans',el=>{el.innerHTML='<h1>대출 목록</h1>'+Demo.db.loans.map(()=>'<button data-from=\"v1.2\">예</button>').join('');el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{Demo.db.loans.splice(i,1);Demo.redraw()})});Demo.screen('detail',el=>{el.innerHTML='<h1>대출 목록</h1>'+(Demo.db.loans[0]?'<button data-from=\"v2.2\">아니요</button>':'');const b=el.querySelector('button');if(b)b.onclick=()=>Demo.go('loans')});",
+      },
+      {
+        v1: [
+          ['제목', '대출 목록'],
+          ['버튼', '예'],
+        ],
+        v2: [
+          ['제목', '대출 목록'],
+          ['버튼', '아니요'],
+        ],
+      },
+      {
+        screens: [
+          { id: 'loans', unit: 'a1', menu: '대출', title: '목록', from: ['v1'] },
+          { id: 'detail', unit: 'a1', menu: '대출', title: '상세', from: ['v2'] },
+        ],
+      }
+    ),
+  ],
+  [
     '접었다 펴는 조건',
     one(
       '<h1>대출 목록</h1><button data-from="v1.2">상세 조건</button><div><input aria-label="도서명" data-from="v1.3"></div>',
@@ -203,6 +243,42 @@ const broken: [string, Demo, 'problem' | 'unsure', string][] = [
     '바코드 필수',
   ],
   [
+    '눌러도 아무 일이 없는 버튼',
+    one('<h1>대출 목록</h1><button data-from="v1.2">예</button>', '', [
+      ['제목', '대출 목록'],
+      ['버튼', '예'],
+    ]),
+    'unsure',
+    '아무 변화가 없는 버튼 — 예',
+  ],
+  [
+    '시안이 따로 없는 팝업의 저장이 아무 일도 안 함',
+    one(
+      '<h1>대출 목록</h1><button data-from="v1.2">도서 등록</button>',
+      "q('button').onclick=()=>Demo.modal('<h2>도서 등록</h2><button>저장</button>')",
+      [
+        ['제목', '대출 목록'],
+        ['버튼', '도서 등록'],
+      ]
+    ),
+    'unsure',
+    '도서 등록 > 저장',
+  ],
+  [
+    '너무 많아 누르지 못한 버튼',
+    one(
+      `<h1>대출 목록</h1>${'<button data-from="v1.2">예</button>'.repeat(42)}`,
+      "el.querySelectorAll('button').forEach(b=>b.onclick=()=>Demo.toast('예'))",
+      [
+        ['제목', '대출 목록'],
+        ['버튼', '예'],
+      ]
+    ),
+    'unsure',
+    '2개는 눌러 보지 못함',
+  ],
+  ['계산 예가 없는 규칙', register(add, '', []), 'unsure', '연체료 계산'],
+  [
     '누르면 나오는 지어낸 팝업',
     register(
       add + ';Demo.modal(\'<h2>도서 등록</h2><input aria-label="카드번호"><button>결제</button>\')'
@@ -210,6 +286,16 @@ const broken: [string, Demo, 'problem' | 'unsure', string][] = [
     'unsure',
     '카드번호',
   ],
+];
+broken.find(([name]) => name === '계산 예가 없는 규칙')![1].base.rules = [
+  {
+    name: 'fee',
+    meaning: '연체료 계산',
+    refs: [],
+    quote: '',
+    code: '()=>nothing.here',
+    examples: [],
+  },
 ];
 for (const [name, d, where, found] of broken)
   test(`드러낸다(${where === 'problem' ? '문제' : '확인 못 함'}): ${name}`, async () => {

@@ -22,7 +22,7 @@ const csp = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
 export function stageHtml(demo: Demo) {
   const runtime = `(()=>{
 const $=s=>document.querySelector(s),screens={},views=${json(Object.fromEntries(demo.screens.map((s) => [s.id, viewsOf(s)])))},tables=${json(demo.base.tables)},problems=window.problems=[];
-let now='',ctx={};
+let now='',ctx={},writes=0;
 // 뒤에 붙는 #묶음은 그 일을 한 코드가 있는 묶음이다. 다른 묶음의 화면으로 옮겨 간 뒤에 난 오류도 원인을 찾는다.
 const say=(m,e=new Error())=>{const u=/([a-z]+\\d+):\\d+:\\d+\\)?$/m.exec(e?.stack??'');m=now+': '+m+(u?' #'+u[1]:'');if(!problems.includes(m))problems.push(m)};
 // 화면 코드의 이름은 묶음 번호라, 오류가 난 자리를 '묶음:줄:칸'으로 알 수 있다.
@@ -31,8 +31,8 @@ const plain=k=>typeof k!=='string'||k in Object.prototype||k==='toJSON'||k==='th
 const rows={};
 for(const t of tables){
   const names=t.columns.map(c=>c.name),check=(how,c)=>{if(!plain(c)&&!names.includes(c))say('공통 자료에 없는 열을 '+how+' '+t.name+'.'+c)};
-  const row=o=>new Proxy(o,{get:(o,c)=>{check('읽음',c);return o[c]},set:(o,c,v)=>{check('씀',c);o[c]=v;return true}});
-  rows[t.name]=new Proxy(t.rows.map(r=>row(Object.fromEntries(names.map((c,i)=>[c,r[i]??''])))),{set(list,k,v){if(v&&typeof v==='object'&&k!=='length'){for(const c in v)check('씀',c);v=row(v)}list[k]=v;return true}});
+  const row=o=>new Proxy(o,{get:(o,c)=>{check('읽음',c);return o[c]},set:(o,c,v)=>{check('씀',c);writes++;o[c]=v;return true}});
+  rows[t.name]=new Proxy(t.rows.map(r=>row(Object.fromEntries(names.map((c,i)=>[c,r[i]??''])))),{set(list,k,v){if(v&&typeof v==='object'&&k!=='length'){for(const c in v)check('씀',c);v=row(v)}writes++;list[k]=v;return true}});
 }
 const named=(o,what)=>new Proxy(o,{get:(o,k)=>{if(!plain(k)&&!(k in o))say(what+' '+k);return o[k]}});
 const db=named(rows,'공통 자료에 없는 표');
@@ -50,7 +50,7 @@ window.Demo={db,context:{},rules:named(rules,'공통 규칙에 없는 이름'),
   missing:names=>Demo.toast('비어 있어 저장하지 않았습니다: '+names.map(n=>n.replace(/[\\s*]+$/,'')).join(', ')),
   toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(t.timer);t.timer=setTimeout(()=>{t.hidden=true},2500)},
   modal(html,f){const m=$('#modal'),b=document.createElement('div');b.className='mbox';b.setAttribute('role','dialog');b.innerHTML=html;m.replaceChildren(b);m.hidden=false;m.onclick=e=>{if(e.target===m)closeModal()};f?.(b,closeModal)}};
-window.made=()=>Object.keys(screens);window.at=()=>({screen:now,view:ctx.view});
+window.made=()=>Object.keys(screens);window.at=()=>({screen:now,view:ctx.view});window.writes=()=>writes;
 addEventListener('error',e=>say(e.message+where(e.error),e.error));
 addEventListener('unhandledrejection',e=>say(String(e.reason?.message??e.reason)+where(e.reason),e.reason));
 addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.go==='string')Demo.go(e.data.go,{view:e.data.view})});

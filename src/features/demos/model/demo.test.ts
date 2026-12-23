@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyEdits,
+  contested,
   changedScreens,
   countLinks,
   keepAgreed,
@@ -163,16 +164,11 @@ describe('이전 합의 보호', () => {
     expect(notes[1]).toMatchObject({ text: '확정했다', refs: ['a1i2q1', 'b1p2'] });
     expect(notes[2]).toMatchObject({ id: 'n3', text: '새 내용' });
     expect(before[0]).not.toHaveProperty('proposals');
-    const kept = mergeRules(
-      [rule()],
-      [rule({ code: '(db)=>2' }), rule({ name: 'other' })],
-      notes,
-      false
-    );
-    expect(kept.map((r) => [r.name, r.code])).toEqual([
-      ['price', '(db)=>1'],
-      ['other', '(db)=>1'],
-    ]);
+    // 합의한 글에서 나온 계산은 새 자료가 바꿀 수 없고, 새 규칙과 같은 계산은 부딪히지 않는다.
+    const news = [rule({ code: '(db)=>2', refs: ['b1p9'] }), rule({ name: 'other' }), rule()];
+    expect(contested([rule()], news, before)).toEqual([{ rule: news[0], note: 'n1' }]);
+    // 아직 정하지 않은 글에서만 나온 계산은 새 자료로 정할 수 있다.
+    expect(contested([rule({ refs: ['a1i2q1'] })], news, before)).toEqual([]);
   });
   it('제안으로 남긴 번호는 빠진 것이 아니고, 기존 합의를 유지해도 근거와 이유가 남는다', () => {
     const notes = mergeNotes(before, changed, 2, false);
@@ -187,7 +183,7 @@ describe('이전 합의 보호', () => {
   it('개발자가 요청하면 바꾸고 이전 근거도 남긴다', () => {
     const notes = mergeNotes(before, changed, 1, true);
     expect(notes[0]).toMatchObject({ text: '번호로 찾는다', refs: ['a1i1q1', 'b1p1'] });
-    expect(mergeRules([rule()], [rule({ code: '(db)=>2' })], notes, true)[0]!.code).toBe('(db)=>2');
+    expect(mergeRules([rule()], [rule({ code: '(db)=>2' })], () => false)[0]!.code).toBe('(db)=>2');
   });
 });
 it('바뀐 화면만 알리고, 함께 쓰는 앞부분이 바뀐 것은 따로 구분한다', () => {

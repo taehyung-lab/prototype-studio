@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
+import ts from 'typescript';
 import { z } from 'zod';
 import type { Plugin } from 'vite';
 import {
@@ -50,6 +51,30 @@ export class DemoError extends Error {
     this.code = code;
   }
 }
+/** AI가 코드에 적은 설명에는 원문이 섞일 수 있어, 화면에 주거나 내려받는 파일에서는 뺀다. */
+function withoutComments(demo: Demo): Demo {
+  const clean = (code: string) =>
+    /\/[/*]/.test(code)
+      ? ts.transpileModule(code, {
+          compilerOptions: {
+            removeComments: true,
+            target: ts.ScriptTarget.ESNext,
+            module: ts.ModuleKind.ESNext,
+          },
+        }).outputText
+      : code;
+  return {
+    ...demo,
+    base: {
+      ...demo.base,
+      css: demo.base.css.replace(/\/\*[\s\S]*?\*\//g, ''),
+      // 규칙은 함수 하나라 문장 끝의 ;를 떼어야 다시 값으로 쓸 수 있다.
+      rules: demo.base.rules.map((r) => ({ ...r, code: clean(r.code).replace(/;\s*$/, '') })),
+    },
+    scripts: Object.fromEntries(Object.entries(demo.scripts).map(([u, s]) => [u, clean(s)])),
+  };
+}
+
 const messages: Record<string, string> = {
   login: 'Codex 로그인이 필요합니다. 이 컴퓨터에서 로그인하세요.',
   missing: '서버에서 Codex 실행 파일을 찾지 못했습니다. 설치와 실행 경로를 확인하세요.',
@@ -180,7 +205,7 @@ export function createDemos({
       schema: T,
       prompt: string,
       pictures: string[] = [],
-      shared = false
+      shared?: (answer: z.infer<T>) => boolean
     ): Promise<z.infer<T>> => {
       const key = createHash('sha256')
         .update(JSON.stringify([shared ? '' : run, z.toJSONSchema(schema), prompt, pictures]))
@@ -207,7 +232,7 @@ export function createDemos({
             const answer = await ask(schema, prompt, pictures.map(picturePath), signal);
             signal.throwIfAborted();
             log('ok');
-            await write(path, answer);
+            if (!shared || shared(answer)) await write(path, answer);
             return answer;
           } catch (e) {
             signal.throwIfAborted();
@@ -361,7 +386,13 @@ export function createDemos({
             id: p.id,
             note: n.id,
             text: n.text,
-            proposal: p.text,
+            // 글이 같으면 무엇이 다른지 드러나게 한다.
+            proposal:
+              p.text +
+              (p.status === n.status ? '' : ` (${p.status})`) +
+              (p.text === n.text && p.adds.length
+                ? ' · 화면 항목: ' + p.adds.map((a) => a.text || a.replaces + ' 없애기').join(', ')
+                : ''),
             round: p.round,
           }))
         ),
@@ -504,7 +535,7 @@ export function createDemos({
         title: r.title,
         label: version ? versionName(version) : '만드는 중',
         making: !version,
-        demo,
+        demo: withoutComments(demo),
         products: products(r),
         pictures,
         names: Object.fromEntries(
