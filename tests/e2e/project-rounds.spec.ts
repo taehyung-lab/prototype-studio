@@ -65,8 +65,7 @@ test('관련 자료 읽기 실패를 복구하고 두 차수의 독립 시연본
     };
   });
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click();
-  await p.goto('/meetings');
-  await click('회의 등록');
+  await p.goto('/meetings/new');
   await p.getByLabel('자료 링크').fill('https://notion.so/project');
   await click('링크 추가');
   await click('다시 읽기');

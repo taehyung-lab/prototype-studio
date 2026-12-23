@@ -88,6 +88,8 @@ type Job = {
   unsure: boolean;
   controller: AbortController;
   running: Promise<void>;
+  /** 보냈거나 자리를 기다리는 요청 수. */
+  asking: number;
 };
 
 export class JobError extends Error {
@@ -112,14 +114,15 @@ async function fingerprint(value: unknown) {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** AI를 한 번에 하나만 실행하는 줄. 먼저 온 순서로 들어가고, 취소하면 줄에서 빠진다. */
-function createLine() {
+/** AI를 parallel개까지 함께 실행하는 줄. 자리가 없으면 먼저 온 순서로 기다리고, 취소하면 줄에서 빠진다. */
+function createLine(parallel: number) {
   const waiting: { owner: JobRecord; enter: () => void }[] = [];
-  let current: JobRecord | undefined;
+  let running = 0;
+  /** 끝난 자리를 기다리던 요청에 그대로 넘긴다. */
   const next = () => {
     const first = waiting.shift();
-    current = first?.owner;
-    first?.enter();
+    if (first) first.enter();
+    else running--;
   };
   return {
     ahead(owner: JobRecord) {
@@ -128,7 +131,7 @@ function createLine() {
     },
     async enter(owner: JobRecord, signal: AbortSignal) {
       signal.throwIfAborted();
-      if (current)
+      if (running >= parallel)
         await new Promise<void>((enter, reject) => {
           const place = { owner, enter };
           waiting.push(place);
@@ -139,7 +142,7 @@ function createLine() {
             reject(signal.reason as Error);
           });
         });
-      else current = owner;
+      else running++;
       return next;
     },
   };
@@ -151,6 +154,8 @@ export function createJobs({
   /** 지시문·모델·응답 형식의 판. 바뀌면 이전 응답을 다시 쓰지 않는다. */
   edition = '',
   maxActive = 10,
+  /** 함께 실행하는 AI 요청 수. 회의가 달라도, 한 회의의 묶음끼리도 이만큼까지 동시에 묻는다. */
+  parallel = 4,
   /** 중단된 작업과 받지 않은 결과를 보관하는 시간. */
   keepMs = store ? 7 * 86400000 : 6 * 3600000,
   maxKept = 20,
@@ -161,13 +166,14 @@ export function createJobs({
   store?: JobStore;
   edition?: string;
   maxActive?: number;
+  parallel?: number;
   keepMs?: number;
   maxKept?: number;
   now?: () => number;
   onLog?: (entry: JobLog & { job: string }) => void;
 }) {
   const jobs = new Map<string, Job>();
-  const line = createLine();
+  const line = createLine(parallel);
   let closing = false;
   let loading: Promise<void> | undefined;
 
@@ -200,6 +206,7 @@ export function createJobs({
           unsure: false,
           controller: new AbortController(),
           running: Promise.resolve(),
+          asking: 0,
         });
       }
     })().catch((e: unknown) => {
@@ -252,8 +259,19 @@ export function createJobs({
   };
 
   type Mode = { signal: AbortSignal; cachedOnly: boolean };
-  /** AI에 한 번 묻는다. 같은 내용을 이미 물어 검증까지 마쳤으면 그 응답을 쓴다. */
-  async function request<T>(job: Job, step: string, call: AiCall<T>, mode: Mode): Promise<T> {
+  /** 함께 묻던 묶음이 실패해, 아직 보내지 않은 요청을 보내지 않고 그만둔 것. */
+  class Halted extends Error {}
+  /**
+   * AI에 묻는다. 같은 내용을 이미 물어 검증까지 마쳤으면 그 응답을 쓴다.
+   * 다뤄야 할 안건을 절반 넘게 빠뜨린 답이면 한 번만 더 묻고 더 많이 담긴 답을 쓴다.
+   */
+  async function request<T>(
+    job: Job,
+    step: string,
+    call: AiCall<T>,
+    mode: Mode,
+    halted = () => false
+  ): Promise<T> {
     const { record } = job;
     const { signal } = mode;
     const key = await fingerprint([edition, call.task, call.input]);
@@ -264,44 +282,110 @@ export function createJobs({
     }
     if (mode.cachedOnly) throw new NeedsReview();
     const queued = now();
-    record.state = 'queued';
-    const leave = await line.enter(record, signal);
-    const started = now();
+    // 같은 작업의 묶음끼리 기다리는 것은 순서 대기로 세지 않는다.
+    const first = !job.asking++;
+    if (first) record.state = 'queued';
+    const leave = await line.enter(record, signal).catch((e: unknown) => {
+      job.asking--;
+      throw e;
+    });
+    if (halted()) {
+      job.asking--;
+      leave();
+      throw new Halted();
+    }
+    const entered = now();
+    let started = entered;
     const done = (code: string) => {
       const ms = now() - started;
-      spend(job, step, ms);
-      write(job, { step, queuedMs: started - queued, ms, size, code });
+      write(job, {
+        step,
+        queuedMs: first && started === entered ? entered - queued : 0,
+        ms,
+        size,
+        code,
+      });
     };
     let value: T;
-    try {
-      record.state = 'running';
+    const once = async () => {
       const raw = await ask(call.task, call.input, signal);
       signal.throwIfAborted();
-      value = call.read(raw);
-      record.results[key] = raw;
+      const value = call.read(raw);
+      return { raw, value, share: call.coverage?.(value) ?? 1 };
+    };
+    try {
+      record.state = 'running';
+      let best = await once();
+      if (best.share < 0.5) {
+        done('incomplete');
+        started = now();
+        const again = await once().catch(() => undefined);
+        signal.throwIfAborted();
+        if (again && again.share > best.share) best = again;
+      }
+      value = best.value;
+      record.results[key] = best.raw;
       done('ok');
     } catch (e) {
-      const problem = problemOf(e, signal, call.task);
+      const problem = problemOf(e, signal);
       done(problem.code);
       throw Object.assign(Error(problem.message, { cause: e }), { code: problem.code });
     } finally {
+      job.asking--;
       leave();
     }
     await keep(job);
     return value;
   }
+  /** 단계 하나를 실행하고, 묶음을 함께 돌려도 실제로 지나간 시간을 적는다. */
+  async function timed<T>(job: Job, row: string, run: () => Promise<T>) {
+    const started = now();
+    try {
+      return await run();
+    } finally {
+      spend(job, row, now() - started);
+    }
+  }
+  /**
+   * 묶음을 함께 묻고 모두 끝나면 합친다. 하나가 실패하면 아직 보내지 않은 묶음은 보내지 않고,
+   * 이미 묻고 있는 묶음은 답을 받아 둔다. 다시 할 때 그 묶음을 또 묻지 않기 위해서다.
+   */
   async function analyze<T>(job: Job, plan: AnalysisPlan<T>, name: string, mode: Mode) {
-    const sections: T[] = [];
-    if (!plan.merge) job.rows = job.rows.filter((r) => r.key !== 'merge');
-    for (const { label, call } of plan.parts) {
+    const { parts, merge } = plan;
+    if (!merge) job.rows = job.rows.filter((r) => r.key !== 'merge');
+    let finished = 0;
+    let failed: string | undefined;
+    const progress = () => {
+      const label = merge ? finished + '/' + parts.length + '묶음 끝남' : parts[0]!.label;
       job.record.stopped = label;
       enterRow(job, 'part', name + ' ' + label);
-      sections.push(await request(job, 'part', call, mode));
+    };
+    progress();
+    const answers = await timed(job, 'part', () =>
+      Promise.allSettled(
+        parts.map(async ({ label, call }) => {
+          try {
+            const answer = await request(job, 'part', call, mode, () => failed !== undefined);
+            finished++;
+            progress();
+            return answer;
+          } catch (e) {
+            if (!(e instanceof Halted)) failed ??= label;
+            throw e;
+          }
+        })
+      )
+    );
+    const problem = answers.find((x) => x.status === 'rejected' && !(x.reason instanceof Halted));
+    if (problem?.status === 'rejected') {
+      job.record.stopped = failed;
+      throw problem.reason;
     }
-    if (!plan.merge) return sections[0]!;
+    const sections = answers.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : []));
+    if (!merge) return sections[0]!;
     job.record.stopped = '묶음 ' + sections.length + '개 합치기';
     enterRow(job, 'merge', job.record.stopped);
-    return request(job, 'merge', plan.merge(sections), mode);
+    return timed(job, 'merge', () => request(job, 'merge', merge(sections), mode));
   }
 
   async function currentMeeting(job: Job) {
@@ -399,19 +483,21 @@ export function createJobs({
         ? '수정 시연 만들기 · v' + base + ' 기준 · 요청 ' + requestedItems(m, draft).length + '건'
         : '시연 만들기'
     );
-    const v = await request(job, 'demo', demoCall(m, draft, asked.free ?? prefersLayout(m)), mode);
+    const v = await timed(job, 'demo', () =>
+      request(job, 'demo', demoCall(m, draft, asked.free ?? prefersLayout(m)), mode)
+    );
     enterRow(job, 'storeDemo');
     const { meeting, outcome } = applyDemo(m, v);
     return { next: meeting, outcome };
   }
 
-  function problemOf(e: unknown, signal: AbortSignal, task?: AiTask) {
+  function problemOf(e: unknown, signal: AbortSignal) {
     if (signal.aborted) return { code: 'canceled', message: '사용자가 취소했습니다.' };
     if (e instanceof ZodError) return { code: 'invalid', message: problemMessage('invalid') };
     const { code, message } = e as { code?: string; message: string };
     if (code && (code === 'other' || problemCodes.includes(code))) return { code, message };
     return problemCodes.includes(message)
-      ? { code: message, message: problemMessage(message, task) }
+      ? { code: message, message: problemMessage(message) }
       : { code: 'other', message };
   }
   /** 끝난 분석을 다시 하다 멈춘 것과, 회의에 넣지 않은 자료의 실패는 지금 정리를 무효로 만들지 않는다. */
@@ -602,6 +688,7 @@ export function createJobs({
         unsure: false,
         controller: new AbortController(),
         running: Promise.resolve(),
+        asking: 0,
       };
       if (previous) jobs.delete(previous.record.id);
       jobs.set(record.id, job);

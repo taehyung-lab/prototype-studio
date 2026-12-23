@@ -130,6 +130,68 @@ const code = (p: Promise<unknown>) =>
     (e: { code?: string }) => e.code
   );
 
+describe('안건을 많이 빠뜨린 답', () => {
+  const agendas = Array.from({ length: 10 }, (_, i) => ({
+    id: 'R' + (i + 1),
+    text: '안건 ' + (i + 1),
+    refs: [],
+    status: '합의' as const,
+  }));
+  /** 부를 때마다 counts개의 안건만 돌려준다. */
+  async function analyzed(counts: number[], points: Meeting['points'] = agendas, fail?: string) {
+    const ai = fakeAI(),
+      db = fakeStore(),
+      m = { ...small(), points };
+    db.meetings.set(m.id, m);
+    if (fail) ai.fail.set(2, fail);
+    ai.state.answer = (call) => {
+      const full = answer(call) as { points: unknown[] };
+      return { ...full, points: full.points.slice(0, counts[ai.calls.length - 1]) };
+    };
+    const jobs = createJobs({ ask: ai.ask, store: db.store });
+    await jobs.start(start(m));
+    const view = await ended(jobs, m.id);
+    const missing = db.meetings.get(m.id)!.points.filter((p) => p.review?.includes('누락')).length;
+    return { calls: ai.calls.length, state: view.state, missing, log: view.log.map((l) => l.code) };
+  }
+  it('절반 넘게 빠뜨리면 한 번만 더 묻고 더 많이 담긴 답을 쓴다', async () => {
+    expect(await analyzed([1, 10])).toMatchObject({ calls: 2, state: 'done', missing: 0 });
+    expect((await analyzed([1, 10])).log.slice(0, 2)).toEqual(['incomplete', 'ok']);
+    expect(await analyzed([4, 1])).toMatchObject({ calls: 2, state: 'done', missing: 6 });
+    expect(await analyzed([1, 3])).toMatchObject({ calls: 2, state: 'done', missing: 7 });
+  });
+  it('절반이 있거나 안건이 적으면 다시 묻지 않는다', async () => {
+    expect(await analyzed([5])).toMatchObject({ calls: 1, missing: 5 });
+    expect(await analyzed([1], agendas.slice(0, 3))).toMatchObject({ calls: 1, missing: 2 });
+  });
+  it('다시 묻다가 실패하면 먼저 받은 답을 쓴다', async () => {
+    expect(await analyzed([4], agendas, 'provider')).toMatchObject({
+      calls: 2,
+      state: 'done',
+      missing: 6,
+    });
+  });
+  it('다시 묻는 중에 취소하면 저장하지 않는다', async () => {
+    const ai = fakeAI(),
+      db = fakeStore(),
+      m = { ...small(), points: agendas };
+    db.meetings.set(m.id, m);
+    ai.state.answer = (call) => {
+      const full = answer(call) as { points: unknown[] };
+      return { ...full, points: full.points.slice(0, 1) };
+    };
+    ai.gate.hold = new Promise(() => {});
+    ai.gate.after = 1;
+    const jobs = createJobs({ ask: ai.ask, store: db.store });
+    const { id } = await jobs.start(start(m));
+    await waitFor(() => expect(ai.calls).toHaveLength(2));
+    const view = await jobs.cancel({ id, owner: m.id });
+    expect(view.state).toBe('canceled');
+    expect(view.log.map((l) => l.code)).toEqual(['incomplete', 'canceled']);
+    expect(db.meetings.get(m.id)!.points.every((p) => !p.review)).toBe(true);
+  });
+});
+
 describe('부분 완료와 재시도', () => {
   it('네 번째 묶음에서 실패하면 앞의 셋을 다시 부르지 않고 일곱 번 만에 끝난다', async () => {
     const ai = fakeAI(),
@@ -141,7 +203,7 @@ describe('부분 완료와 재시도', () => {
     const { id } = await jobs.start(start(m));
     const failed = await ended(jobs, m.id);
     expect(failed).toMatchObject({ state: 'stopped', problem: { code: 'provider' } });
-    expect(failed.stopped).toContain('4/5');
+    expect(failed.stopped).toMatch(/\d\/5/);
     expect(db.meetings.get(m.id)!.analysis).toMatchObject({ state: 'failed' });
     expect(ai.calls).toHaveLength(4);
     await jobs.retry({ id, owner: m.id });
@@ -157,10 +219,10 @@ describe('부분 완료와 재시도', () => {
       db = fakeStore(),
       m = big();
     db.meetings.set(m.id, m);
-    ai.fail.set(6, 'timeout');
+    ai.fail.set(6, 'provider');
     const jobs = createJobs({ ask: ai.ask, store: db.store });
     const { id } = await jobs.start(start(m));
-    expect((await ended(jobs, m.id)).problem?.code).toBe('timeout');
+    expect((await ended(jobs, m.id)).problem?.code).toBe('provider');
     db.broken.commit = 1;
     await jobs.retry({ id, owner: m.id });
     expect((await ended(jobs, m.id)).problem?.code).toBe('save');
@@ -252,20 +314,88 @@ describe('접수, 순서, 취소', () => {
     await ended(jobs, m.id);
     expect(ai.calls).toHaveLength(2);
   });
-  it('AI는 한 번에 하나만 실행하고 기다리는 순서를 알리며 한도를 넘으면 받지 않는다', async () => {
+  it('여러 회의를 정한 수만큼 함께 실행하고, 넘치면 순서를 알리며 한도를 넘으면 받지 않는다', async () => {
     const ai = fakeAI();
     let open = () => {};
     ai.gate.hold = new Promise((done) => (open = done));
-    const jobs = createJobs({ ask: ai.ask, maxActive: 3 });
-    const list = [small(), small(), small()];
+    const jobs = createJobs({ ask: ai.ask, maxActive: 4, parallel: 2 });
+    const list = [small(), small(), small(), small()];
     for (const m of list) await jobs.start(start(m));
     await waitFor(async () =>
-      expect((await jobs.view(list[2]!.id))!).toMatchObject({ state: 'queued', ahead: 2 })
+      expect((await jobs.view(list[3]!.id))!).toMatchObject({ state: 'queued', ahead: 2 })
     );
+    expect((await jobs.view(list[1]!.id))!).toMatchObject({ state: 'running', ahead: 0 });
     expect(await code(jobs.start(start(small())))).toBe('full');
     open();
     for (const m of list) expect((await ended(jobs, m.id)).state).toBe('done');
-    expect(ai.state.most).toBe(1);
+    expect(ai.state.most).toBe(2);
+    expect(ai.calls).toHaveLength(4);
+  });
+  it('한 회의의 묶음도 함께 묻고, 답이 온 순서와 상관없이 자료 순서대로 합친다', async () => {
+    const ai = fakeAI(),
+      m = big();
+    const open: (() => void)[] = [];
+    const ask: typeof ai.ask = async (task, input, signal) => {
+      const { sources = '' } = input as { sources?: string };
+      const name = /^S\d+:\d+ (.)/m.exec(sources)?.[1];
+      if (name) await new Promise<void>((done) => open.push(done));
+      const found = (await ai.ask(task, input, signal)) as object;
+      return name ? { ...found, summary: name } : found;
+    };
+    const jobs = createJobs({ ask, parallel: 4 });
+    await jobs.start(start(m));
+    await waitFor(() => expect(open).toHaveLength(4));
+    expect((await jobs.view(m.id))!.rows[0]!.label).toContain('0/5묶음 끝남');
+    // 넷째부터 거꾸로 답한다. 한 자리가 비면 다섯째가 들어온다.
+    for (const done of open.slice().reverse()) done();
+    await waitFor(() => expect(open).toHaveLength(5));
+    await waitFor(async () =>
+      expect((await jobs.view(m.id))!.rows[0]!.label).toContain('4/5묶음 끝남')
+    );
+    open[4]!();
+    expect((await ended(jobs, m.id)).state).toBe('done');
+    const merge = ai.calls.at(-1)!.input.sections as { summary: string }[];
+    expect(merge.map((x) => x.summary)).toEqual(['가', '나', '다', '라', '마']);
+  });
+  it('같은 회의의 묶음끼리 기다린 시간은 순서 대기로 적지 않는다', async () => {
+    const ai = fakeAI();
+    const slow: typeof ai.ask = async (...asked) => {
+      await new Promise((done) => setTimeout(done, 30));
+      return ai.ask(...asked);
+    };
+    const jobs = createJobs({ ask: slow, parallel: 1 });
+    const [a, b] = [big(), small()];
+    await jobs.start(start(a));
+    await waitFor(() => expect(ai.calls.length).toBeGreaterThan(0));
+    await jobs.start(start(b));
+    const waited = async (m: Meeting) =>
+      (await ended(jobs, m.id)).log
+        .filter((l) => l.step === 'part')
+        .reduce((sum, l) => sum + (l.queuedMs ?? 0), 0);
+    expect(await waited(a)).toBeLessThan(30);
+    expect(await waited(b)).toBeGreaterThan(60);
+  });
+  it('묶음 하나가 실패하면 묻던 답은 받아 두고 아직 보내지 않은 묶음은 보내지 않는다', async () => {
+    const ai = fakeAI(),
+      db = fakeStore(),
+      m = big();
+    db.meetings.set(m.id, m);
+    ai.fail.set(1, 'quota');
+    let open = () => {};
+    ai.gate.hold = new Promise((done) => (open = done));
+    const jobs = createJobs({ ask: ai.ask, store: db.store, parallel: 2 });
+    const { id } = await jobs.start(start(m));
+    // 둘을 함께 묻고 있을 때 첫째가 실패한다.
+    await waitFor(() => expect(ai.calls).toHaveLength(2));
+    open();
+    const failed = await ended(jobs, m.id);
+    expect(failed).toMatchObject({ state: 'stopped', problem: { code: 'quota' } });
+    expect(failed.stopped).toMatch(/\d\/5/);
+    expect(ai.calls).toHaveLength(2);
+    await jobs.retry({ id, owner: m.id });
+    expect((await ended(jobs, m.id)).state).toBe('done');
+    // 처음 2 + 남은 4 + 합치기 1
+    expect(ai.calls).toHaveLength(7);
   });
   it('취소하면 대기·실행을 멈추고 중간 결과를 지우며 다음 작업은 계속한다', async () => {
     const ai = fakeAI(),
@@ -279,9 +409,9 @@ describe('접수, 순서, 취소', () => {
     ai.gate.after = 2;
     const jobs = createJobs({ ask: ai.ask, store: db.store });
     const first = await jobs.start(start(a));
-    // 첫 작업이 묶음 둘을 끝내고 셋째에서 기다릴 때 둘째 작업을 접수한다.
-    await waitFor(() => expect(ai.calls).toHaveLength(3));
-    expect(Object.keys(db.jobs.get(first.id)!.results)).toHaveLength(2);
+    // 첫 작업이 묶음 둘을 끝내고 나머지 셋을 함께 묻고 있을 때 둘째 작업을 접수한다.
+    await waitFor(() => expect(ai.calls).toHaveLength(5));
+    await waitFor(() => expect(Object.keys(db.jobs.get(first.id)!.results)).toHaveLength(2));
     await jobs.start(start(b));
     expect((await jobs.cancel({ id: first.id, owner: a.id })).state).toBe('canceled');
     expect(db.jobs.get(first.id)!.results).toEqual({});

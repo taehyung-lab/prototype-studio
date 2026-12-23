@@ -3,7 +3,7 @@ import { readMaterialLink } from '../api/material-link';
 import { importAttachment, type Related } from '../api/workspace';
 import { guessKind, type Material, type Source } from './meeting';
 import { compareWithKnown, contentKey, pageKey } from './source-identity';
-import { readDocument } from './read-document';
+import { documentNames, documentTypes, picturesGap, readDocument } from './read-document';
 
 /**
  * 시연 만들기·수정 요청에 자료 파일과 링크를 붙인다. 읽는 동안과 결과 안내를 함께 돌려준다.
@@ -15,7 +15,6 @@ import { readDocument } from './read-document';
  * 붙인 자료는 그 요청에만 남고 회의 자료에는 넣지 않는다.
  */
 const imageTypes = ['png', 'jpg', 'jpeg', 'webp'];
-const documentTypes = ['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm'];
 export const materialAccept = [...imageTypes, ...documentTypes].map((ext) => '.' + ext).join(',');
 const longestSide = 1600;
 /** 추가를 누르지 않고 남겨 둔 주소를 처리한 결과. 남은 주소가 없으면 빈 문자열이다. */
@@ -51,9 +50,7 @@ async function readMaterialFile(file: File): Promise<Material> {
     }
   }
   if (!documentTypes.includes(ext))
-    throw Error(
-      file.name + ' · PNG, JPG, WEBP 이미지나 TXT, MD, PDF, DOCX, XLSX, HTML 파일을 선택하세요.'
-    );
+    throw Error(file.name + ' · PNG, JPG, WEBP 이미지나 ' + documentNames + ' 파일을 선택하세요.');
   return { ...(await readDocument(file)), kind: 'document' };
 }
 
@@ -124,11 +121,11 @@ export function useRequestMaterials(
             material = read.material;
             if (read.failed) throw Error();
             excluded.push(...(read.excluded ?? []));
-            if (read.excluded?.length)
-              material = {
-                ...material,
-                gaps: read.excluded.map((title) => '‘' + title + '’ 구획부터 제외'),
-              };
+            const gaps = [
+              ...(read.excluded ?? []).map((title) => '‘' + title + '’ 구획부터 제외'),
+              ...picturesGap(read.pictures ?? 0),
+            ];
+            if (gaps.length) material = { ...material, gaps };
             if (target.name)
               material = { ...material, name: target.name, sourceKind: guessKind(target.name) };
             if (material.image)

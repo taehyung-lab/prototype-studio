@@ -15,6 +15,7 @@ export async function readMaterialLink(
   failed?: boolean;
   links?: Related[];
   excluded?: string[];
+  pictures?: number;
 }> {
   const link = raw.trim();
   if (!/^https?:\/\//i.test(link) || !URL.canParse(link))
@@ -38,11 +39,12 @@ export async function readMaterialLink(
   }
   if (notionLink.test(link)) {
     try {
-      const { body, links, excluded } = await importNotion(link, round, child);
+      const { body, links, excluded, pictures } = await importNotion(link, round, child);
       return {
         material: { name: 'Notion 본문', kind: 'document', body, link },
         links,
         excluded,
+        pictures,
         notice: '노션 본문을 가져왔습니다.',
       };
     } catch {

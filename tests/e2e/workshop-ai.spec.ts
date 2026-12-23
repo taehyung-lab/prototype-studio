@@ -93,8 +93,7 @@ test('AI 정리 → 수정한 요구사항 → 동작하는 시연 → 위치 �
   });
   const request = (index: number) =>
     page.evaluate((i) => JSON.parse(sessionStorage.getItem('requests')!)[i], index);
-  await page.goto('/meetings');
-  await click('회의 등록');
+  await page.goto('/meetings/new');
   await page.getByLabel('회의 내용').fill('운영팀 공간 예약 제안');
   await page.getByLabel('자료 링크').fill('https://example.com/private');
   await click('링크 추가');
@@ -184,8 +183,7 @@ test('AI 요약 실패 시 입력을 유지하고 원문 등록을 계속한다'
     window.fetch = async (url, init) =>
       url === '/__studio/ai' ? new Response(null, { status: 502 }) : original(url, init);
   });
-  await page.goto('/meetings');
-  await page.getByText('회의 등록', { exact: true }).click();
+  await page.goto('/meetings/new');
   await page.getByLabel('회의 내용').fill('복구할 회의 내용');
   await page.getByRole('button', { name: 'AI로 정리하기', exact: true }).click();
   await expect(page.getByText(/AI 초안을 만들지 못했습니다/)).toBeVisible();

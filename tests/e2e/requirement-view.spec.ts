@@ -84,9 +84,12 @@ test('요구사항을 눌러 시연에서 보고, 원래 화면으로 한 번에
 
   // 띠가 떠도 시연 틀은 회색 영역 안에 머문다.
   await title('R2').click();
-  const canvas = await page.locator('.canvas').boundingBox();
-  const shown = await page.locator('.canvas iframe').boundingBox();
-  expect(shown!.y + shown!.height).toBeLessThanOrEqual(canvas!.y + canvas!.height);
+  // 스크롤 중에도 어긋나지 않게 두 위치를 같은 순간에 잰다.
+  const overflow = await page.locator('.canvas').evaluate((canvas) => {
+    const shown = canvas.querySelector('iframe')!.getBoundingClientRect();
+    return shown.bottom - canvas.getBoundingClientRect().bottom;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
   await back.click();
 
   // 같은 줄을 한 번 더 누르면 돌아간다.

@@ -98,7 +98,7 @@ async function fakeServer(page: Page) {
         });
       }
       if (sessionStorage.getItem('fail'))
-        return Response.json({ code: 'timeout' }, { status: 502 });
+        return Response.json({ code: 'provider' }, { status: 502 });
       const text = input.meeting.points.map((x: { text: string }) => x.text).join(' ');
       if (task === 'layout')
         return Response.json({

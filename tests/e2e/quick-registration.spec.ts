@@ -91,8 +91,7 @@ test('노션·피그마 링크만 넣어도 AI 초안을 보여 주고, 확인�
   page: p,
 }) => {
   await fakeServer(p);
-  await p.goto('/meetings');
-  await click(p, '회의 등록');
+  await p.goto('/meetings/new');
   // 입력은 글 한 칸과 자료. 제목·회의일·참석 팀은 접힌 '더 알려 주기'에 있다.
   await expect(p.getByLabel('회의 제목')).toBeHidden();
   await p

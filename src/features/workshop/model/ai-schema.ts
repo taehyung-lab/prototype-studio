@@ -168,7 +168,7 @@ const work = z.object({
   /** 화면을 옮겨도 유지하는 공통 선택. 앞의 선택에 따라 다음 선택지가 좁혀진다. */
   context: z.array(z.object({ column: partId, label: text.max(20) })).max(3),
   contextPoints: pointIds,
-  tables: z.array(workTable).min(1).max(4),
+  tables: z.array(workTable).min(1).max(10),
 });
 export type Work = z.infer<typeof work>;
 
@@ -185,8 +185,13 @@ export const layout = z.object({
     .optional(),
 });
 export type Layout = z.infer<typeof layout>;
-/** AI에 요구하는 형식. Codex는 모든 값이 필수인 형식만 받는다. */
-export const layoutResponse = layout.required();
-
-/** AI 실행 제한 시간(밀리초). 회의 정리는 여러 회차 자료를 한 번에 읽어 오래 걸린다. 서버 제한과 화면 안내가 함께 쓴다. */
-export const timeLimits = { agenda: 180000, minutes: 600000, design: 180000, layout: 180000 };
+const { summary, work: _work, ...screen } = layout.required().shape;
+/**
+ * AI에 요구하는 형식. Codex는 모든 값이 필수인 형식만 받고 적힌 순서대로 답한다.
+ * 목록 자료(work)를 먼저 정해야 화면(html)에 자료 없는 목록 자리를 놓지 않는다.
+ */
+export const layoutResponse = z.object({
+  summary,
+  work: work.extend({ tables: z.array(workTable.required()).min(1).max(10) }).nullable(),
+  ...screen,
+});

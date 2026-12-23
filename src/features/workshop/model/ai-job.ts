@@ -1,5 +1,5 @@
-import { timeLimits, type Agenda } from './ai-schema';
-import type { AiTask, DemoOutcome } from './ai-work';
+import type { Agenda } from './ai-schema';
+import type { DemoOutcome } from './ai-work';
 import type { AnalysisRecord, Meeting, Source, Team } from './meeting';
 import type { RevisionDraft } from './revision';
 
@@ -128,14 +128,5 @@ const messages: Record<string, string> = {
   ended: '이미 끝난 작업입니다. 새로 시작하세요.',
 };
 /** ask와 실행기가 코드로 알리는 실패. 그 밖의 오류는 메시지를 그대로 보여 준다. */
-export const problemCodes = Object.keys(messages).concat('timeout');
-export function problemMessage(code: string, task?: AiTask) {
-  if (code === 'timeout')
-    return (
-      `AI 실행이 ${timeLimits[task ?? 'minutes'] / 60000}분 제한 시간을 초과했습니다. ` +
-      (task === 'minutes'
-        ? '자료를 나누어 덧붙이거나 필요한 부분만 남겨 보세요.'
-        : '요청할 화면 수를 줄여 보세요.')
-    );
-  return messages[code] ?? messages.provider!;
-}
+export const problemCodes = Object.keys(messages);
+export const problemMessage = (code: string) => messages[code] ?? messages.provider!;

@@ -8,7 +8,6 @@ import {
   type Agenda,
   type Layout,
   type MinutesResult,
-  type timeLimits,
 } from './ai-schema';
 import { previousContext, roomFor, uncitedLines } from './changed-sources';
 import { requireResolved } from './decision';
@@ -30,11 +29,13 @@ import {
  * AI에 보낼 요청을 만들고 응답을 회의에 반영하는 계산. 실행과 저장은 server/jobs.ts가 한다.
  * read는 응답을 검증해 돌려주며, 통과한 응답만 다음 재시도에서 다시 쓴다.
  */
-export type AiTask = keyof typeof timeLimits;
+export type AiTask = 'agenda' | 'minutes' | 'design' | 'layout';
 export type AiCall<T> = {
   task: AiTask;
   input: Record<string, unknown>;
   read: (raw: unknown) => T;
+  /** 꼭 다뤄야 할 것 가운데 답에 담긴 비율(0~1). 절반이 안 되면 실행기가 한 번 더 묻는다. */
+  coverage?: (value: T) => number;
 };
 /** 자료를 묶음으로 나눠 묻고, 둘 이상이면 merge로 합친다. label은 '2/5 · 회의록'처럼 순서와 자료 종류다. */
 export type AnalysisPlan<T> = {
@@ -52,6 +53,7 @@ function plan<T>(
     readPart = read,
     sent = (sections) => sections,
     check = (result) => result,
+    coverage,
   }: {
     /** 새로 읽을 첫 자료. 앞의 자료는 번호만 유지한다. */
     from?: number;
@@ -59,6 +61,8 @@ function plan<T>(
     /** 합칠 때 보내는 묶음 결과와, 합친 결과를 묶음과 대조하는 일. */
     sent?: (sections: T[]) => unknown[];
     check?: (result: T, sections: T[]) => T;
+    /** 전체를 정리한 답에만 쓴다. 묶음 하나에는 다룰 안건이 없을 수 있다. */
+    coverage?: AiCall<T>['coverage'];
   } = {}
 ): AnalysisPlan<T> {
   if (!sources.slice(from).some((s) => s.body.trim() || s.image))
@@ -76,6 +80,7 @@ function plan<T>(
         task,
         read: single ? read : readPart,
         input: { ...context, ...part, ...(!single && { partial: true }) },
+        ...(single && { coverage }),
       },
     })),
     ...(!single && {
@@ -83,6 +88,7 @@ function plan<T>(
         task,
         read: (raw: unknown) => check(read(raw), sections),
         input: { ...context, outline, sections: sent(sections) },
+        coverage,
       }),
     }),
   };
@@ -115,8 +121,16 @@ export function minutesPlan(m: Meeting, from = 0) {
     check: (result: MinutesResult, sections: MinutesResult[]) =>
       checkMerged(result, sections, m.points),
   };
+  // AI가 답을 일찍 끝내 안건 대부분을 빠뜨리는 때가 있다. 안건이 몇 개 안 되면 원문에 없는 것일 수 있어 재지 않는다.
+  const coverage = (result: MinutesResult) =>
+    m.points.length < 4
+      ? 1
+      : m.points.filter((p) => result.points.some((x) => x.id === p.id)).length / m.points.length;
   if (!from)
-    return plan<MinutesResult>('minutes', (raw) => minutes.parse(raw), m.sources, context, merging);
+    return plan<MinutesResult>('minutes', (raw) => minutes.parse(raw), m.sources, context, {
+      ...merging,
+      coverage,
+    });
   const { evidence, related } = previousContext(m, from);
   const previous = { summary: m.summary, evidence, related };
   return plan('minutes', readPart, m.sources, { ...context, previous }, merging);

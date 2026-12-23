@@ -5,7 +5,7 @@ import * as reader from '../../server/read-notion';
 const id = '0123456789abcdef0123456789abcdef';
 const uuid = '01234567-89ab-cdef-0123-456789abcdef';
 const link = 'https://app.notion.com/p/' + id;
-type Read = { body: string; links: { name: string }[]; excluded?: string[] };
+type Read = { body: string; links: { name: string }[]; excluded?: string[]; pictures: number };
 
 const block = (key: string, content: string, type = 'text') =>
   `<div data-block-id="${key}" class="notion-${type}-block">${content}</div>`;
@@ -76,6 +76,19 @@ for (const [name, title, type] of [
     expect(result.links.map((l) => l.name)).toEqual(['10월 회의록']);
     expect(result.excluded).toEqual([title]);
   });
+
+test('읽은 구획의 그림 수만 알린다', async ({ page }) => {
+  const picture = (key: string) => block(key, '<img alt="">', 'image');
+  const result = await read(page, [
+    block('a', '예시 이미지'),
+    picture('b'),
+    block('c', '단 ' + picture('d'), 'toggle'),
+    block('e', '5. 1차 시연', 'header'),
+    picture('f'),
+  ]);
+  expect(result.pictures).toBe(2);
+  expect((await read(page, [block('a', '글만 있음')])).pictures).toBe(0);
+});
 
 test('구획 앞의 링크는 구획 뒤에 같은 링크가 또 있어도 한 번만 남긴다', async ({ page }) => {
   const rows = [

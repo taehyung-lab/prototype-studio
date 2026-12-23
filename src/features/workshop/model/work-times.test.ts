@@ -15,7 +15,7 @@ it('자료 읽기, 사람의 검토, 순서 대기, AI 실행을 섞지 않고 �
     log('sketch', 20000, { queuedMs: 1000 }),
     log('review', 65000),
     log('part', 30000, { queuedMs: 4000 }),
-    log('part', 9000, { code: 'timeout' }),
+    log('part', 9000, { code: 'provider' }),
     log('part', 0, { reused: true }),
     log('merge', 10000),
     log('store', 40),
@@ -31,6 +31,16 @@ it('자료 읽기, 사람의 검토, 순서 대기, AI 실행을 섞지 않고 �
     { label: '시연 AI', ms: 50000 },
     { label: '저장', ms: 100 },
   ]);
+});
+it('함께 돌린 묶음은 겹친 시간을 한 번만 센다', () => {
+  const at = (seconds: number) => ({ at: new Date(seconds * 1000).toISOString() });
+  const times = workTimes('meeting', [
+    log('part', 60000, at(100)), // 40~100초
+    log('part', 90000, at(130)), // 40~130초
+    log('part', 20000, at(120)), // 100~120초
+    log('merge', 30000, at(200)), // 170~200초
+  ]);
+  expect(times).toEqual([{ label: '상세 분석 AI', ms: 120000 }]);
 });
 it('초안 작업의 AI 시간은 상세 분석으로 적지 않고, 재지 않은 단계는 0초로 꾸미지 않는다', () => {
   expect(workTimes('draft', [log('read', 3000), log('part', 5000), log('merge', 1000)])).toEqual([

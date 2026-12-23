@@ -1,5 +1,86 @@
 import { unzipSync } from 'fflate';
+import { addData, addScriptData, emptyData, type DataText } from './data-text';
 import type { Sheet, Source } from './meeting';
+
+/** 거절하는 까닭을 그대로 사용자에게 보여 줄 오류. */
+class Unreadable extends Error {}
+export const picturesGap = (count: number) => (count ? ['그림 ' + count + '장을 읽지 않음'] : []);
+/** 압축 문서(DOCX·XLSX)에 들어 있는 그림 수. */
+function packedPictures(bytes: Uint8Array) {
+  let count = 0;
+  unzipSync(bytes, {
+    filter: (e) => {
+      if (/^(?:word|xl)\/media\/[^/]+$/.test(e.name)) count++;
+      return false;
+    },
+  });
+  return count;
+}
+const dataGaps = ({ pictures, history, secrets }: DataText) => [
+  ...picturesGap(pictures),
+  ...(history ? ['변경 이력 ' + history + '건을 읽지 않음'] : []),
+  ...(secrets ? ['비밀값으로 보이는 항목 ' + secrets + '개를 뺌'] : []),
+];
+function jsonText(raw: string) {
+  const found = emptyData();
+  let data: unknown;
+  try {
+    data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Unreadable('JSON 형식이 올바르지 않습니다. 원본을 다시 내보내 주세요.');
+  }
+  addData(data, '', found);
+  if (!found.lines.length)
+    throw new Unreadable('읽을 글이 없습니다. 내용이 든 원본인지 확인해 주세요.');
+  return { text: found.lines.join('\n'), gaps: dataGaps(found) };
+}
+/** 태그 사이의 글과, 스크립트에 값으로 담긴 자료를 읽는다. 스크립트는 실행하지 않는다. */
+function htmlText(raw: string) {
+  const template = new DOMParser().parseFromString('', 'text/html').createElement('template');
+  template.innerHTML = raw;
+  const page = template.content;
+  const found = emptyData();
+  let code = 0;
+  let stored = false;
+  for (const script of page.querySelectorAll('script')) {
+    const text = script.textContent;
+    if (/json/i.test(script.type)) {
+      try {
+        const before = found.lines.length;
+        addData(JSON.parse(text), '', found);
+        stored ||= found.lines.length > before;
+      } catch {
+        // 자료 자리가 비었거나 깨졌다. 읽은 글이 적으면 아래에서 알린다.
+      }
+    } else {
+      code += text.length;
+      addScriptData(text, found);
+    }
+  }
+  page
+    .querySelectorAll('script,style,noscript,template,iframe,object,svg,head,title,[hidden]')
+    .forEach((el) => el.remove());
+  found.pictures += page.querySelectorAll('img').length;
+  page.querySelectorAll('br,p,li,div,tr,td,h1,h2,h3,h4,section').forEach((el) => el.after('\n'));
+  const lines = (page.textContent ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const text = [...lines, ...found.lines].join('\n');
+  // 글보다 프로그램이 훨씬 길면 자료를 따로 불러와 보여 주는 뷰어일 수 있다.
+  const viewer = !stored && code > 1000 && code > text.length * 10;
+  return {
+    text,
+    gaps: [
+      ...(viewer
+        ? [
+            '버튼 같은 화면 글자만 있을 수 있음. 본문을 확인하고 내용이 든 원본(JSON·PDF 등)을 올려 주세요',
+          ]
+        : []),
+      ...dataGaps(found),
+    ],
+  };
+}
 
 async function pdfText(bytes: Uint8Array) {
   const [pdf, worker] = await Promise.all([
@@ -11,6 +92,8 @@ async function pdfText(bytes: Uint8Array) {
   try {
     const doc = await task.promise;
     const pages: string[] = [];
+    const drawn: number[] = [];
+    const paints = [pdf.OPS.paintImageXObject, pdf.OPS.paintInlineImageXObject] as number[];
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
       const text = await page.getTextContent();
@@ -19,9 +102,17 @@ async function pdfText(bytes: Uint8Array) {
           .map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : ''))
           .join('')
       );
+      const { fnArray } = await page.getOperatorList();
+      if (fnArray.some((fn) => paints.includes(fn))) drawn.push(i);
       page.cleanup();
     }
-    return pages.join('\n');
+    const shown = drawn.slice(0, 5).join(', ') + (drawn.length > 5 ? ' 외' : '');
+    return {
+      text: pages.join('\n'),
+      gaps: drawn.length
+        ? ['그림이 있는 ' + drawn.length + '쪽(' + shown + '쪽)의 그림을 읽지 않음']
+        : [],
+    };
   } finally {
     await task.destroy();
   }
@@ -56,7 +147,7 @@ function unreadNotes(bytes: Uint8Array) {
       cells.add(path.replace(/\D/g, '') + ':' + ref);
   const names = [...cells].map((cell) => cell.split(':')[1]!);
   const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? ' 외' : '');
-  return names.length ? ['셀 메모 ' + names.length + '개(' + shown + ')를 읽지 않음'] : undefined;
+  return names.length ? ['셀 메모 ' + names.length + '개(' + shown + ')를 읽지 않음'] : [];
 }
 function workbookText(bytes: Uint8Array) {
   let remaining = 20000000;
@@ -142,46 +233,49 @@ function workbookText(bytes: Uint8Array) {
   return { text, sheets };
 }
 
+export const documentTypes = ['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm', 'json'];
+export const documentNames = 'TXT, MD, PDF, DOCX, XLSX, HTML, JSON';
 export async function readDocument(file: File): Promise<Source> {
-  const ext = file.name.split('.').pop()?.toLowerCase();
-  if (!ext || !['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm'].includes(ext))
-    throw Error(file.name + ' · TXT, MD, PDF, DOCX, XLSX, HTML 파일을 선택하세요.');
-  if (file.size > 10000000) throw Error(file.name + ' · 파일 크기는 최대 10MB입니다.');
-  let body: string;
-  let gaps: string[] | undefined;
-  let sheets: Sheet[] | undefined;
+  // 맥은 파일 이름의 자모를 나눠 준다. 합쳐 두어야 '기획' 같은 낱말로 자료 종류를 알아본다.
+  const name = file.name.normalize('NFC');
+  const ext = name.split('.').pop()?.toLowerCase();
+  if (!ext || !documentTypes.includes(ext))
+    throw Error(name + ' · ' + documentNames + ' 파일을 선택하세요.');
+  // JSON은 그림을 글자로 품고 있어 크다. 그림을 뺀 본문은 아래에서 다시 잰다.
+  const limit = ext === 'json' ? 50 : 10;
+  if (file.size > limit * 1000000) throw Error(name + ' · 파일 크기는 최대 ' + limit + 'MB입니다.');
+  let read: { text: string; gaps: string[]; sheets?: Sheet[] };
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (ext === 'xlsx') ({ text: body, sheets } = workbookText(bytes));
-    else
-      body =
-        ext === 'pdf'
-          ? await pdfText(bytes)
-          : ext === 'docx'
-            ? wordText(bytes)
-            : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    if (ext === 'xlsx') gaps = unreadNotes(bytes);
-    if (ext === 'html' || ext === 'htm') {
-      const template = new DOMParser().parseFromString('', 'text/html').createElement('template');
-      template.innerHTML = body;
-      template.content
-        .querySelectorAll('script,style,noscript,template,iframe,object,svg,head,title,[hidden]')
-        .forEach((el) => el.remove());
-      template.content
-        .querySelectorAll('br,p,li,div,tr,td,h1,h2,h3,h4,section')
-        .forEach((el) => el.after('\n'));
-      body = (template.content.textContent ?? '')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .join('\n');
+    if (ext === 'pdf') read = await pdfText(bytes);
+    else if (ext === 'docx')
+      read = { text: wordText(bytes), gaps: picturesGap(packedPictures(bytes)) };
+    else if (ext === 'xlsx')
+      read = {
+        ...workbookText(bytes),
+        gaps: [...unreadNotes(bytes), ...picturesGap(packedPictures(bytes))],
+      };
+    else {
+      const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      read =
+        ext === 'json'
+          ? jsonText(raw)
+          : ext === 'html' || ext === 'htm'
+            ? htmlText(raw)
+            : { text: raw, gaps: [] };
     }
-    if (!body.trim() || body.includes('\0')) throw Error();
-  } catch {
+    if (!read.text.trim() || read.text.includes('\0')) throw Error();
+  } catch (e) {
     throw Error(
-      file.name + ' · 본문을 읽지 못했습니다. 스캔본이나 잠긴 파일은 본문을 직접 붙여 넣어 주세요.'
+      name +
+        ' · ' +
+        (e instanceof Unreadable
+          ? e.message
+          : '본문을 읽지 못했습니다. 스캔본이나 잠긴 파일은 본문을 직접 붙여 넣어 주세요.'),
+      { cause: e }
     );
   }
-  if (body.length > 500000) throw Error(file.name + ' · 본문을 50만 자 이내로 나누어 주세요.');
-  return { name: file.name, body, ...(sheets && { sheets }), ...(gaps && { gaps }) };
+  const { text: body, gaps, sheets } = read;
+  if (body.length > 500000) throw Error(name + ' · 본문을 50만 자 이내로 나누어 주세요.');
+  return { name, body, ...(sheets && { sheets }), ...(gaps.length && { gaps }) };
 }

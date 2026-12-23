@@ -181,11 +181,11 @@ test('자료를 덧붙이다 실패하고 새로고침해도 자료를 다시 �
   await p.reload();
   const panel = p.getByRole('region', { name: '상세 분석 상태' });
   await expect(panel).toContainText('덧붙이던 자료 1개는 아직 회의에 없습니다');
-  await expect(panel).toContainText('3/3');
+  await expect(panel).toContainText(/멈췄습니다 · \d\/3/);
   await click(p, '자료 덧붙이기 이어서 하기');
   const sources = p.getByRole('complementary', { name: '원본 및 참고 자료' });
   await expect(sources).toContainText('2차');
-  // 앞의 두 묶음은 다시 묻지 않는다: 실패까지 3 + 남은 묶음 1 + 합치기 1
+  // 답을 받은 두 묶음은 다시 묻지 않는다: 실패까지 3 + 남은 묶음 1 + 합치기 1
   expect(ai.calls).toHaveLength(5);
 });
 
@@ -271,7 +271,11 @@ test('DB 없는 서버가 다시 시작되면 저장한 초안은 남고 처음�
   await expect(p.locator('#point-R1')).toContainText('근거 1줄');
 });
 
-test('두 회의의 작업은 차례를 기다리고 순서를 보여 준다', async ({ page: a, context, studio }) => {
+test('두 회의를 함께 분석하고 하나를 취소해도 다른 하나는 끝난다', async ({
+  page: a,
+  context,
+  studio,
+}) => {
   const ai = fakeAI();
   studio.ask = ai.ask;
   ai.state.hold = 'minutes';
@@ -280,10 +284,11 @@ test('두 회의의 작업은 차례를 기다리고 순서를 보여 준다', a
   const b = await context.newPage();
   await b.goto('/meetings/signup');
   await click(b, '상세 분석 실행');
-  await expect(b.getByText('먼저 접수한 AI 요청 1건이 끝나면 시작합니다.')).toBeVisible();
+  await expect.poll(() => ai.calls).toEqual(['minutes', 'minutes']);
+  await expect(b.getByText(/먼저 접수한 AI 요청/)).toHaveCount(0);
   await click(b, '분석 취소');
   await expect(b.getByRole('button', { name: '상세 분석 이어서 하기' })).toBeVisible();
   ai.state.hold = '';
   await expect(a.locator('#point-R1')).toContainText('근거 1줄');
-  expect(ai.calls).toEqual(['minutes']);
+  expect(ai.calls).toEqual(['minutes', 'minutes']);
 });

@@ -39,7 +39,7 @@ export function notionScript(raw: string, round = 1, file = '', child = false) {
  await p.goto('${target}');
  const selector='[data-block-id="${uuid}"].notion-page-block:has(h1)';
  await p.waitForFunction(sel=>{const layout=document.querySelector(sel)?.closest('.layout');const text=layout?.querySelector('.notion-page-content')?.innerText.trim();return !!text&&text!=='Loading...'},selector,{timeout:16000});
- const FILEID=${JSON.stringify(file ?? '')};const blocks=new Map(), order=[], related=new Map();let title='',last=-1,stable=0,closed=0
+ const FILEID=${JSON.stringify(file ?? '')};const blocks=new Map(), order=[], related=new Map(), pictures=new Map();let title='',last=-1,stable=0,closed=0
  for(let round=0;round<80&&stable<3;round++){
   const step=await p.evaluate(([sel,fileId])=>{
    const layout=document.querySelector(sel).closest('.layout');
@@ -63,10 +63,14 @@ export function notionScript(raw: string, round = 1, file = '', child = false) {
     return [...(el.matches(columns)?[]:[[el.dataset.blockId,own]]),...children.flatMap(read)]
    };
    const blocks=[...content.querySelectorAll('[data-block-id]')].filter(el=>!content.contains(el.parentElement.closest('[data-block-id]'))).flatMap(read);
-   const links=[...content.querySelectorAll('a[href],.notion-file-block,.notion-embed-block')].flatMap(el=>{
+   const holder=el=>{
     let parent=el.closest('[data-block-id]');
     while(parent&&!blocks.some(([key])=>key===parent.dataset.blockId))parent=parent.parentElement?.closest('[data-block-id]');
-    const top=parent&&[parent.dataset.blockId];
+    return parent&&[parent.dataset.blockId]
+   };
+   const pictures=[...content.querySelectorAll('.notion-image-block')].map(el=>[el.dataset.blockId,holder(el)?.[0]]);
+   const links=[...content.querySelectorAll('a[href],.notion-file-block,.notion-embed-block')].flatMap(el=>{
+    const top=holder(el);
     const name=el.innerText?.trim().split('\\n').find(l=>/[가-힣a-zA-Z]/.test(l));
     if(!top||!name||/^(New page|새 합의서|새 페이지|작성 예시)/.test(name))return [];
     if(el.matches('.notion-file-block'))return [{key:top[0],name,file:el.dataset.blockId}];
@@ -76,7 +80,7 @@ export function notionScript(raw: string, round = 1, file = '', child = false) {
    })
    const scroller=content.closest('.notion-scroller')||document.scrollingElement;
    if(!fileId||!links.some(l=>l.file===fileId))scroller.scrollBy(0,2000);
-   return {links,title:layout.querySelector('h1')?.innerText||'',blocks,opened,closed,end:scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-5};
+   return {links,pictures,title:layout.querySelector('h1')?.innerText||'',blocks,opened,closed,end:scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-5};
   },[selector,FILEID]);
   title=step.title||title;closed=step.closed;
   // 나중에 펼쳐지거나 그려진 블록은 화면에서 바로 앞에 있던 블록 뒤에 끼워 문서 순서를 지킨다.
@@ -88,11 +92,12 @@ export function notionScript(raw: string, round = 1, file = '', child = false) {
   }
   // 같은 링크가 여러 구획에 있을 수 있어 나온 블록마다 따로 모으고, 읽을 범위를 정한 뒤에 중복을 없앤다.
   for(const l of step.links)related.set(l.key+' '+(l.file||l.link),l)
+  for(const [id,key] of step.pictures)if(key)pictures.set(id,key);
   if(FILEID && step.links.some(l=>l.file===FILEID)){
     const button='.notion-file-block[data-block-id="'+FILEID+'"] [role=button]';
     const snapshot=await p.snapshot({scope:"full_page"});
     const name=step.links.find(l=>l.file===FILEID).name
-    if(!snapshot||!(/\\.(pdf|docx|xlsx|html?|md|txt|png|jpe?g|webp)$/i.test(name))) throw Error('file');
+    if(!snapshot||!(/\\.(pdf|docx|xlsx|html?|json|md|txt|png|jpe?g|webp)$/i.test(name))) throw Error('file');
     const download=p.waitForEvent('download',{timeout:18000}).catch(()=>null);
     await p.click(button+' >> nth=0');
     const dl='loc=role:button[name="Download"]';
@@ -133,7 +138,7 @@ export function notionScript(raw: string, round = 1, file = '', child = false) {
  });
  const text=texts.filter(Boolean).join('\\n').trim();
  const body=text&&text!=='Loading...'&&text.length<=100000?title+'\\n'+text:'';
- if(body)console.log('STUDIO_TEXT_'+Buffer.from(JSON.stringify({body,links,excluded})).toString('base64'));}
+ if(body)console.log('STUDIO_TEXT_'+Buffer.from(JSON.stringify({body,links,excluded,pictures:[...pictures.values()].filter(key=>included.has(key)).length})).toString('base64'));}
  }finally{await t.finish({keep:[]})}
  `;
 }
@@ -155,5 +160,6 @@ export async function readNotion(raw: string, round = 1, file?: string, child = 
     body: string;
     links: unknown[];
     excluded: string[];
+    pictures: number;
   };
 }

@@ -1,0 +1,302 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test as base, type Page } from '@playwright/test';
+import type { z } from 'zod';
+import { createDemos, readDemoAddress, runDemoCommand, type Demos } from '../../server/demos';
+
+/** 개발 서버 대신 이 과정에서 실제 저장·작업·버튼 검사를 돌리고, AI 답만 가짜로 준다. Codex를 부르지 않는다. */
+type Answers = { fail?: string; pictures: number[]; prompts: string[]; hold?: Promise<void> };
+const note = (refs: string[], text: string, status = '합의') => ({
+  refs,
+  screens: ['list'],
+  status,
+  text,
+  shown: '시연에 있음',
+  reason: '',
+});
+const script = `Demo.screen('list',(el)=>{el.innerHTML='<h1>예약 목록</h1><p class="n"></p><button class="add">예약 등록</button><button>검색</button><button>초기화</button>';
+el.querySelector('.n').textContent='예약 '+Demo.db.bookings.length+'건 · '+Demo.rules.price()+'원';
+el.querySelector('.add').onclick=()=>{Demo.db.bookings.push({id:Demo.nextId('bookings')});Demo.redraw()}});`;
+const rule = (price: number) => ({
+  name: 'price',
+  meaning: '예약 금액',
+  refs: ['a1i1q1'],
+  assumed: '금액은 자료에 없음',
+  code: `()=>${price}`,
+  examples: [{ args: '[]', expected: String(price) }],
+});
+const none = {
+  summary: '금액을 바꿨습니다.',
+  question: '',
+  rules: [],
+  columns: [],
+  notes: [],
+  screens: [],
+  tasks: [],
+};
+function reply(prompt: string): unknown {
+  if (prompt.startsWith('자료를 시연의'))
+    return {
+      screens: [{ id: 'list', unit: 'a1', menu: '예약', title: '예약 목록', from: ['a1i1'] }],
+    };
+  if (prompt.startsWith('여러 사람이'))
+    return {
+      css: '',
+      rules: [rule(1000)],
+      tables: [
+        { name: 'bookings', note: '', columns: [{ name: 'id', values: '' }], rows: [['b1']] },
+      ],
+    };
+  if (prompt.startsWith('아래 번호의'))
+    return { notes: [note(prompt.match(/번호: (.+)/)![1]!.split(', '), '이름으로 예약을 찾는다')] };
+  if (prompt.startsWith('업무 시연 중'))
+    return { script, shown: [{ note: 'n1', screens: ['list'], reason: '' }] };
+  if (prompt.startsWith('개발자의 수정')) {
+    const price = Number(prompt.match(/(\d+)원으로/)?.[1]);
+    return price ? { ...none, rules: [rule(price)] } : { ...none, question: '얼마로 바꿀까요?' };
+  }
+  if (prompt.includes('차 자료를 지금 시연에'))
+    return {
+      ...none,
+      summary: '2차 자료',
+      notes: [
+        {
+          ...note(
+            ['bp1'].filter((r) => prompt.includes(`[${r}]`)),
+            '전화번호로 예약을 찾는다'
+          ),
+          replaces: 'n1',
+        },
+      ],
+    };
+  throw Error('준비하지 않은 물음 ' + prompt.slice(0, 60));
+}
+const test = base.extend<{ ai: Answers; server: { demos: Demos } }>({
+  ai: async ({ baseURL: _ }, provide) => provide({ pictures: [], prompts: [] }),
+  server: [
+    async ({ context, ai }, use) => {
+      const folder = await mkdtemp(join(tmpdir(), 'demos-e2e-'));
+      const open = () =>
+        createDemos({
+          folder,
+          ask: async (schema, prompt, pictures) => {
+            ai.prompts.push(prompt);
+            ai.pictures.push(pictures.length);
+            await ai.hold;
+            if (ai.fail && prompt.startsWith(ai.fail)) throw Error('quota');
+            return schema.parse(reply(prompt)) as z.infer<typeof schema>;
+          },
+        });
+      const server = { demos: open() };
+      await context.route('**/__studio/demos**', async (route) => {
+        const request = route.request();
+        try {
+          if (request.method() === 'GET') {
+            const { id, number, pictures } = readDemoAddress(
+              request.url().split('/__studio/demos')[1]!
+            );
+            await route.fulfill({
+              contentType: 'text/html; charset=utf-8',
+              headers: { 'Content-Security-Policy': 'sandbox allow-scripts' },
+              body: await server.demos.html(id, number, pictures),
+            });
+          } else
+            await route.fulfill({
+              json: await runDemoCommand(server.demos, request.postData() ?? ''),
+            });
+        } catch (e) {
+          await route.fulfill({ status: 409, json: { message: (e as Error).message } });
+        }
+      });
+      await use(server);
+      await server.demos.close();
+      await rm(folder, { recursive: true, force: true });
+    },
+    { auto: true },
+  ],
+});
+/** 가로 400, 세로 1200인 실제 PNG. */
+const drawing = (page: Page) =>
+  page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 400;
+    c.height = 1200;
+    c.getContext('2d')!.fillRect(0, 0, 200, 600);
+    return c.toDataURL('image/png');
+  });
+const stamp = { author: '가상', createdAt: '', editedAt: null };
+const planFile = (src: string) => ({
+  docTitle: '예약 기획안',
+  figmaToken: 'secret-token',
+  specs: [
+    {
+      id: 's',
+      code: 'A',
+      group: '예약',
+      title: '예약 목록',
+      status: 'DRAFT',
+      currentVersionLabel: 'v1',
+      figmaUrl: '',
+      policySummary: '',
+      updatedAt: '',
+      comments: [],
+      versions: [],
+      statusLogs: [{}],
+      images: [
+        {
+          id: 'i',
+          name: '목록.png',
+          src,
+          figmaUrl: '',
+          descriptions: [
+            {
+              id: 'd',
+              num: 1,
+              title: '1',
+              content: '목록 설명',
+              versionLabel: 'v1',
+              labelPos: null,
+              ...stamp,
+            },
+          ],
+          questions: [
+            {
+              id: 'q',
+              role: '운영',
+              pinX: 10,
+              pinY: 20,
+              area: null,
+              title: '검색',
+              content: '무엇으로 찾나요?',
+              imageUrl: '',
+              status: 'RESOLVED',
+              ...stamp,
+              answers: [
+                {
+                  id: 'a',
+                  content: '이름으로 찾습니다',
+                  imageUrl: src,
+                  isAccepted: true,
+                  ...stamp,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
+const attach = (page: Page, name: string, data: unknown) =>
+  page.getByLabel('파일').setInputFiles({
+    name,
+    mimeType: 'application/json',
+    buffer: Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)),
+  });
+const start = async (page: Page) => {
+  await page.goto('/demos');
+  await attach(page, '기획안.json', planFile(await drawing(page)));
+  await expect(page.getByText('화면 1 · 그림 2 · 설명 1 · 질문 1 · 답변 1')).toBeVisible();
+  await page.getByRole('button', { name: '시연 만들기' }).click();
+};
+const stage = (page: Page) => page.frameLocator('iframe[title$="시연"]').frameLocator('#demo');
+
+test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내용이 새 버전으로 남고, 내려받아 열린다', async ({
+  page,
+  ai,
+}) => {
+  await start(page);
+  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
+  await expect(page.getByText('시안 1/1 · 질문·설명 2/2 · 버튼 문제 없음')).toBeVisible();
+  expect(Math.max(...ai.pictures)).toBe(2);
+  expect(ai.prompts.join()).not.toContain('secret-token');
+  const shell = page.frameLocator('iframe[title$="시연"]');
+  await expect(stage(page).getByText('예약 1건 · 1000원')).toBeVisible();
+  await stage(page).getByRole('button', { name: '예약 등록' }).click();
+  await expect(stage(page).getByText('예약 2건')).toBeVisible();
+  await expect(shell.getByText('이름으로 예약을 찾는다')).toBeVisible();
+  await expect(shell.getByAltText('원래 시안')).toBeVisible();
+  // 시연은 브라우저의 너비를 모두 쓴다.
+  const box = await page.locator('iframe').boundingBox();
+  expect(box!.width).toBe(page.viewportSize()!.width);
+
+  await page.getByRole('button', { name: '수정 요청' }).click();
+  await page.getByLabel('고칠 내용').fill('금액을 2500원으로 바꿔 주세요');
+  await page.getByRole('button', { name: '시연에 반영' }).click();
+  await expect(page.getByRole('button', { name: '1차 시연 v2' })).toBeVisible();
+  expect(ai.prompts.at(-1)).toContain('list 예약 목록');
+  await expect(stage(page).getByText('2500원')).toBeVisible();
+  const saving = page.waitForEvent('download');
+  await page.getByRole('button', { name: '내려받기' }).click();
+  const file = await saving;
+  const html = await readFile(await file.path(), 'utf8');
+  expect(file.suggestedFilename()).toBe('예약 기획안 1차 시연 v2.html');
+  await page.getByRole('button', { name: '1차 시연 v1' }).click();
+  await expect(stage(page).getByText('1000원')).toBeVisible();
+  await expect(page.getByRole('button', { name: '수정 요청' })).toBeDisabled();
+  await page.setContent(html);
+  await expect(page.frameLocator('#demo').getByText('2500원')).toBeVisible();
+  await expect(page.getByAltText('원래 시안')).toBeVisible();
+});
+test('요청이 모호하면 묻고, 요청 글을 고쳐 다시 보낼 수 있다', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: '수정 요청' }).click();
+  await page.getByLabel('고칠 내용').fill('금액을 바꿔 주세요');
+  await page.getByRole('button', { name: '시연에 반영' }).click();
+  await expect(page.getByRole('alert')).toContainText('얼마로 바꿀까요?');
+  await page.getByRole('button', { name: '요청 고쳐 다시 보내기' }).click();
+  await expect(page.getByLabel('고칠 내용')).toHaveValue('금액을 바꿔 주세요');
+  await page.getByLabel('고칠 내용').fill('금액을 300원으로 바꿔 주세요');
+  await page.getByRole('button', { name: '시연에 반영' }).click();
+  await expect(stage(page).getByText('300원')).toBeVisible();
+});
+test('다음 회차 자료는 기존 합의를 바꾸지 않고, 다른 내용을 보여 고르게 한다', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: '다음 회차 자료' }).click();
+  await page.getByLabel('회의 요약').fill('전화번호로 예약을 찾기로 했다');
+  await page.getByRole('button', { name: '2차 시연 만들기' }).click();
+  await expect(page.getByRole('button', { name: '2차 시연 v2' })).toBeVisible();
+  await page.getByRole('button', { name: /확인할 것/ }).click();
+  await expect(page.getByText('기존: 이름으로 예약을 찾는다')).toBeVisible();
+  await expect(page.getByText('새 자료: 전화번호로 예약을 찾는다')).toBeVisible();
+  await page.getByRole('button', { name: '기존 유지' }).click();
+  await expect(page.getByText('기존: 이름으로 예약을 찾는다')).toBeHidden();
+});
+test('양식이 다른 JSON과 읽지 못한 링크는 이유를 알리고, 빠진 채로 만들지 않는다', async ({
+  page,
+  ai,
+}) => {
+  await page.route('**/__studio/notion', (r) => r.fulfill({ status: 503, json: {} }));
+  await page.goto('/demos');
+  await attach(page, '다른양식.json', { rows: [] });
+  await expect(page.getByRole('alert')).toContainText('지원하지 않는 JSON 양식');
+  await expect(page.getByRole('button', { name: '시연 만들기' })).toBeDisabled();
+  await page.getByLabel('노션·피그마 링크').fill('https://www.notion.so/page-1');
+  await page.getByRole('button', { name: '링크 읽기' }).click();
+  await expect(page.getByText('읽지 못한 링크가 1개')).toBeVisible();
+  await page.getByLabel('파일').setInputFiles({
+    name: '사전.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('가'.repeat(100001)),
+  });
+  await expect(page.getByText('사전.txt: 글이 매우 길어')).toBeVisible();
+  await page.getByRole('button', { name: '사전.txt 빼기' }).click();
+  await page.getByLabel('회의 요약').fill('환불은 7일 안에 한다');
+  await expect(page.getByRole('button', { name: '시연 만들기' })).toBeDisabled();
+  await page.getByRole('button', { name: /빼기/ }).click();
+  await expect(page.getByRole('button', { name: '시연 만들기' })).toBeEnabled();
+  expect(ai.prompts).toEqual([]);
+});
+test('만들다 멈추면 이유를 보이고, 새로고침한 뒤에도 이어서 끝낸다', async ({ page, ai }) => {
+  ai.fail = '업무 시연 중';
+  await start(page);
+  await expect(page.getByRole('alert')).toContainText('사용 한도');
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('사용 한도');
+  ai.fail = undefined;
+  ai.prompts.length = 0;
+  await page.getByRole('button', { name: '이어서 하기' }).click();
+  await expect(stage(page).getByText('예약 1건')).toBeVisible();
+  expect(ai.prompts).toHaveLength(1);
+});

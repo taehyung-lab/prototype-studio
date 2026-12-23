@@ -1,7 +1,7 @@
 import type { Material, Source } from './meeting';
 import { sourceLabel, splitRef } from './organize-minutes';
 import { imageBytes, imageLimit, requestLimit, sentSize } from './request-limits';
-import { chosenLines, sheetsOf } from './source-areas';
+import { areasOf, chosenLines, sheetsOf } from './source-areas';
 import { tableHeaders } from './source-table';
 
 /** 자료를 AI에 보낼 묶음으로 나누고, 보내기 전에 무엇이 가고 빠지는지 알려 준다. */
@@ -169,4 +169,23 @@ export function sendScope(sources: Source[], scope: Scope = {}) {
     skipped: skippedValues(sources),
     oversized: oversized.map((s) => s.name + ' · 한 줄이 11만 자를 넘습니다'),
   };
+}
+
+/** 추천한 표를 모두 값만 찾기로 바꿨을 때 줄어드는 묶음 수. 줄지 않으면 undefined. */
+export function lookupSaving(
+  sources: Source[],
+  scope: Scope = {},
+  now = sendScope(sources, scope).parts
+) {
+  if (now < 2) return undefined;
+  const names: string[] = [];
+  const chosen = sources.map((s, i) => {
+    const tables = areasOf(s).filter((a) => a.values.length);
+    const added = tables.filter((a) => !s.lookup?.includes(a.name));
+    if (i < (scope.from ?? 0) || !added.length) return s;
+    names.push(...added.map((a) => [s.name, a.name].filter(Boolean).join(' · ')));
+    return { ...s, lookup: tables.map((a) => a.name) };
+  });
+  const then = names.length ? sendScope(chosen, scope).parts : now;
+  return then < now ? { now, then, names } : undefined;
 }

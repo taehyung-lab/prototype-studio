@@ -17,13 +17,18 @@ export function WorkshopLayout({
   return (
     <div className="ws">
       <nav>
-        <Link className="brand" to="/meetings" aria-label="Prototype Studio 홈">
+        <Link className="brand" to="/demos" aria-label="Prototype Studio 홈">
           <AudioLines size={29} strokeWidth={2.3} />
           Prototype Studio
         </Link>
-        <Link className="room" to="/meetings">
-          <House size={15} />홈
-        </Link>
+        <div className="tools">
+          <Link className="room" to="/meetings">
+            이전 회의
+          </Link>
+          <Link className="room" to="/demos">
+            <House size={15} />홈
+          </Link>
+        </div>
       </nav>
       <main className={wide ? 'wide' : ''}>
         {back && (

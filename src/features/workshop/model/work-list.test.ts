@@ -42,6 +42,29 @@ describe('응답 형식', () => {
     expect(layout.parse({ summary, html, css })).toEqual({ summary, html, css });
     expect(layoutResponse.parse(bookingLayout())).toEqual(bookingLayout());
   });
+  it('업무가 여러 개면 목록도 그만큼 받고, AI가 자료를 먼저 정한 뒤 자리를 놓게 한다', () => {
+    const many = bookingLayout();
+    const names = Array.from({ length: 9 }, (_, i) => 'list' + i);
+    many.work = {
+      context: [],
+      contextPoints: [],
+      tables: names.map((id) => ({
+        ...bookings(bookingLayout()),
+        id,
+        search: null,
+        register: null,
+        unique: [],
+      })),
+    };
+    many.html = names
+      .map((id) => `<section data-screen="${id}"><div data-list="${id}"></div></section>`)
+      .join('');
+    const read = layoutResponse.parse(many);
+    expect(read.work!.tables).toHaveLength(9);
+    // 자리를 먼저 쓰면 자료 수를 넘겨 놓을 수 있다. 형식의 순서가 AI가 쓰는 순서다.
+    const order = Object.keys(z.toJSONSchema(layoutResponse).properties!);
+    expect(order.indexOf('work')).toBeLessThan(order.indexOf('html'));
+  });
   it.each<[string, (l: Layout) => void, RegExp]>([
     ['행의 칸 수가 다름', (l) => bookings(l).rows[0]!.pop(), /칸 수/],
     ['없는 열로 검색', (l) => (bookings(l).search!.columns = ['ghost']), /ghost/],

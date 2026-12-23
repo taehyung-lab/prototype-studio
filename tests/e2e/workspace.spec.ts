@@ -9,7 +9,7 @@ test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 �
         return Response.json({ body: '기획팀은 좌석별 확인을 요청했다.' });
       if (url === '/__studio/ai') {
         sessionStorage.setItem('minutes-body', String(init?.body));
-        return Response.json({ code: 'timeout' }, { status: 504 });
+        return Response.json({ code: 'provider' }, { status: 502 });
       }
       return original(url, init);
     };
@@ -32,7 +32,7 @@ test('HTML 자료에서는 화면 본문만 읽고 노션 원문은 검토 후 �
   await page.getByText('본문 보기·고치기').last().click();
   await expect(page.getByLabel('Notion 본문 본문', { exact: true })).toHaveValue(/좌석별/);
   await page.getByRole('button', { name: 'AI로 정리하기' }).click();
-  await expect(page.getByText(/시간을 초과/)).toBeVisible();
+  await expect(page.getByText(/결과를 받지 못했습니다/)).toBeVisible();
   const sent = await page.evaluate(() => sessionStorage.getItem('minutes-body'));
   expect(sent).toContain('기획팀은 좌석별 확인을 요청했다.');
   expect(sent).not.toContain('app.notion.com');
@@ -136,13 +136,17 @@ test('숨겨진 필수 항목은 상세 보기를 막지 않고 열린 뒤 저�
   await expect(f.getByText('저장 완료')).toBeVisible();
 });
 
-test('상단 홈을 누르면 등록과 시연에서 회의 목록으로 이동한다', async ({ page }) => {
+test('홈과 회의 등록은 자료로 시연 만들기로 가고, 이전 회의도 계속 열린다', async ({ page }) => {
   for (const path of ['/meetings/new', '/meetings/refund/studio', '/meetings/refund']) {
     await page.goto(path);
     await page.getByRole('link', { name: /홈/ }).first().click({ timeout: 3000 });
-    await expect(page).toHaveURL(/\/meetings$/);
-    await expect(page.getByRole('heading', { name: '회의 목록' })).toBeVisible();
+    await expect(page).toHaveURL(/\/demos$/);
+    await expect(page.getByRole('heading', { name: '자료로 시연 만들기' })).toBeVisible();
   }
+  await page.getByRole('link', { name: '이전 회의' }).click();
+  await expect(page.getByRole('heading', { name: '회의 목록' })).toBeVisible();
+  await page.getByRole('button', { name: '회의 등록' }).click();
+  await expect(page).toHaveURL(/\/demos$/);
 });
 
 test('노션 본문을 편집한 뒤에도 원문 링크를 유지하고 정리에는 편집본만 보낸다', async ({
