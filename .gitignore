@@ -11,3 +11,6 @@ test-results/
 playwright-report/
 
 .web-kit-results/
+
+# 등록한 자료와 시연(실제 회의 내용)
+.studio/

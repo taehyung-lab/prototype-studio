@@ -6,6 +6,7 @@ import { Input } from '@/shared/ui/input';
 import type { Actions } from '../detail/MeetingPage';
 import { download } from '../download';
 import { preparePresentation, editLabels } from '../../model/presentation';
+import { evidenceWarning } from '../../model/generation-input';
 import { trackingRows } from '../../model/tracking';
 import type { Presentation } from '../../model/meeting';
 
@@ -22,6 +23,7 @@ export function PresentationDialog({
   const v = m.versions[n - 1]!;
   const previous = m.presentations ?? [];
   const rows = trackingRows(v.notes.points, m.sources, v);
+  const warning = evidenceWarning(m, v);
   const missing = rows.filter((r) => r.shown && !r.areas.length);
   function bundle(item: Presentation, round: number) {
     const data = Object.fromEntries(
@@ -38,7 +40,7 @@ export function PresentationDialog({
     fail('');
     try {
       if (edit) {
-        const next = editLabels(v, find.trim(), replacement.trim());
+        const next = { ...editLabels(v, find.trim(), replacement.trim()), base: n };
         if (await save({ ...m, versions: [...m.versions, next] })) close(true);
         else fail('문구를 저장하지 못했습니다.');
       } else {
@@ -81,6 +83,7 @@ export function PresentationDialog({
               </div>
             </details>
           )}
+          {warning && <p className="notice">{warning}. 전달 파일에도 표시합니다.</p>}
           {missing.length > 0 && <p>화면 연결 확인 필요 · {missing.map((r) => r.id).join(', ')}</p>}
           {v.revision !== m.revision && (
             <p>이 버전 이후 회의 내용이 변경되었습니다. 선택한 버전의 내용을 내보냅니다.</p>

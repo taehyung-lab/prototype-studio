@@ -10,7 +10,7 @@ test('등록 초안과 수정본을 보존하고 내려받은 시연에서도 �
 }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await page.goto('/meetings');
-  await click('회의 등록');
+  await page.goto('/meetings/new');
   await page.getByLabel('회의 내용').fill('운영팀: 환불 승인 창에서만 합계 표시');
   await openMore(page);
   await page.getByLabel('회의 제목').fill('선택 금액 검토');
@@ -116,6 +116,8 @@ test('링크와 파일 원문과 사용자 점검표를 분리한다', async ({ 
   ]);
   await expect(page.getByText('기록.txt', { exact: true })).toBeVisible();
   await click('AI 없이 등록');
+  // 등록 화면에도 같은 파일 이름이 있으므로 회의 화면이 열린 뒤에 누른다.
+  await expect(page.getByRole('button', { name: '내용 수정' })).toBeVisible();
   await page.getByText('기록.txt', { exact: true }).click();
   await expect(page.locator('.original:visible')).toHaveText('기존 예약은 유지');
   await click('프로토타입 생성');
@@ -153,7 +155,7 @@ test('모바일 목록에서 가입 시연을 만들고 이메일과 약관을 �
 test('등록 직후 뒤로가면 새로고침 없이 목록에 새 회의가 한 번만 나타난다', async ({ page }) => {
   await page.goto('/meetings');
   await expect(page.getByText('총 2건')).toBeVisible();
-  await page.getByRole('button', { name: '회의 등록' }).click();
+  await page.goto('/meetings/new');
   await expect(page.getByRole('heading', { name: '회의 등록' })).toBeVisible();
   await openMore(page);
   await page.getByLabel('회의 제목').fill('예약 일정 검토');

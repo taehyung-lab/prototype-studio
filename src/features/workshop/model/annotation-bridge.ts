@@ -12,7 +12,9 @@ document.addEventListener('click',e=>{
  if(!inspect)return
  const el=e.target.closest('[data-area]')
  e.preventDefault();e.stopImmediatePropagation()
- parent.postMessage({traceArea:el?.dataset.area??''},'*')
+ const around=[]
+ for(let at=el;at;at=at.parentElement?.closest('[data-area]'))around.push(at.dataset.area)
+ parent.postMessage({traceArea:el?.dataset.area??'',traceAreas:around},'*')
 },true)
 const viewSheet=document.createElement('style')
 viewSheet.textContent='.viewing{outline:3px solid #a95735!important;outline-offset:-3px;box-shadow:inset 0 0 0 999px #a9573522!important}'
@@ -36,6 +38,18 @@ function view(area){
  redraw()
 }
 addEventListener('message',e=>{if(e.source===parent&&e.data&&'view' in e.data)view(e.data.view)})
+// 지금 보이는 화면과 그 안의 위치를 바깥에 알려 해당 화면의 근거만 보여 주게 한다.
+let told
+function tellScreen(){
+ const now=document.querySelector('[data-screen]:not([hidden])')
+ if(now&&now===told)return
+ told=now
+ const areas=[...document.querySelectorAll('[data-area]')].filter(el=>{const own=el.closest('[data-screen]');return !own||own===now}).map(el=>el.dataset.area)
+ const title=(now||document).querySelector('h1,h2,h3')?.textContent||document.title
+ parent.postMessage({screen:{title,areas}},'*')
+}
+new MutationObserver(tellScreen).observe(document.querySelector('main')||document.body,{subtree:true,attributeFilter:['hidden']})
+addEventListener('message',e=>{if(e.source===parent&&e.data?.where){told=undefined;tellScreen()}})
 `;
 // 다운로드 파일에는 의견 핀 코드와 댓글을 넣지 않는다.
 const annotationBridge =

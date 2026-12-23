@@ -1,0 +1,355 @@
+import { z } from 'zod';
+import type { DemoMaterial, Unit } from './materials';
+
+/**
+ * 시연 한 버전. AI가 정하는 것과 앱이 맡는 것을 나눈다.
+ * AI: 메뉴와 화면(screens), 함께 쓰는 자료(tables)와 규칙(rules), 모양(css), 정리글(notes), 화면 코드(script).
+ * 앱: 왼쪽 메뉴와 정리본, 격리, 자료 보관, 번호 대조, 버튼 검사, 버전.
+ */
+const id = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
+export const screen = z.object({
+  id,
+  unit: z.string(),
+  menu: z.string(),
+  title: z.string(),
+  /** 이 화면으로 묶은 시안 번호. */
+  from: z.array(z.string()),
+});
+export const table = z.object({
+  name: id,
+  note: z.string(),
+  columns: z.array(z.object({ name: id, values: z.string() })).min(1),
+  rows: z.array(z.array(z.string())),
+});
+export const rule = z.object({
+  name: id,
+  meaning: z.string(),
+  refs: z.array(z.string()),
+  /** 자료에 없어서 정한 부분. 없으면 빈 글자. */
+  assumed: z.string(),
+  code: z.string(),
+  examples: z.array(z.object({ args: z.string(), expected: z.string() })),
+});
+export const noteStatuses = ['합의', '방향만 합의', '미확정', '요청', '설명'] as const;
+/** 자료에서 정한 내용 하나. screens는 이 내용이 적용되는 모든 화면이고, 다른 묶음의 화면일 수 있다. */
+export const decision = z.object({
+  refs: z.array(z.string()),
+  screens: z.array(z.string()),
+  status: z.enum(noteStatuses),
+  text: z.string(),
+});
+export const note = decision.extend({
+  shown: z.enum(['시연에 있음', '일부만', '없음']),
+  reason: z.string(),
+});
+/** 화면을 만든 AI가 정리글마다 실제로 넣은 화면을 답한다. reason은 다 보여 주지 못한 까닭이다. */
+export const report = z.object({
+  note: z.string(),
+  screens: z.array(z.string()),
+  reason: z.string(),
+});
+export const menuAnswer = z.object({ screens: z.array(screen).min(1) });
+export const baseAnswer = z.object({
+  tables: z.array(table),
+  rules: z.array(rule),
+  css: z.string(),
+});
+export const partAnswer = z.object({ script: z.string(), shown: z.array(report) });
+export const rulesAnswer = z.object({ rules: z.array(rule) });
+export const notesAnswer = z.object({ notes: z.array(decision) });
+/** old는 코드에 정확히 한 번 나오는 원문 조각이다. */
+export const editsAnswer = z.object({
+  edits: z.array(z.object({ old: z.string(), new: z.string() })),
+});
+export const planAnswer = z.object({
+  summary: z.string(),
+  /** 답할 수 없을 만큼 요청이 모호하면 물어볼 말. 없으면 빈 글자. */
+  question: z.string(),
+  rules: z.array(rule),
+  columns: z.array(z.object({ table: z.string(), name: id, values: z.string(), fill: z.string() })),
+  notes: z.array(note.extend({ replaces: z.string() })),
+  screens: z.array(screen),
+  tasks: z.array(z.object({ unit: z.string(), what: z.string() })),
+});
+
+export type Screen = z.infer<typeof screen>;
+export type Table = z.infer<typeof table>;
+export type Rule = z.infer<typeof rule>;
+export type Decision = z.infer<typeof decision>;
+export type NoteText = z.infer<typeof note>;
+/** proposal은 새 자료가 이미 합의한 내용과 다를 때의 새 내용이다. 개발자가 고르기 전에는 기존 합의를 유지한다. */
+export type Note = NoteText & { id: string; proposal?: NoteText & { round: number } };
+export type Demo = {
+  screens: Screen[];
+  base: z.infer<typeof baseAnswer>;
+  notes: Note[];
+  /** 묶음마다의 화면 코드. 키는 묶음 번호다. */
+  scripts: Record<string, string>;
+  /** 자동으로 고친 뒤에도 남은 문제. */
+  problems: string[];
+};
+export type DemoVersion = {
+  number: number;
+  /** 몇 차 시연인지. 같은 회차에서 고치면 회차는 그대로다. */
+  round: number;
+  createdAt: string;
+  request: string;
+  summary: string;
+  /** 바뀐 곳. 첫 버전은 비어 있다. */
+  changed: string[];
+  counts: { refs: number; linked: number; screens: number; placed: number; problems: number };
+};
+export type DemoWork = {
+  /** 보관한 답을 나눠 쓰는 범위. 답을 쓸 수 없어 멈췄으면 바꿔서, 이어 할 때 새로 묻게 한다. */
+  run: string;
+  state: 'running' | 'stopped' | 'done';
+  kind: 'make' | 'change';
+  step: string;
+  done: number;
+  total: number;
+  startedAt: string;
+  /** 끝난 작업에 걸린 시간. */
+  ms?: number;
+  problem?: string;
+  change?: ChangeRequest;
+};
+export type ChangeRequest = {
+  text: string;
+  /** 고칠 기준 버전. 그사이 새 버전이 생겼으면 받지 않는다. */
+  base: number;
+  screen?: string;
+  /** 다음 회차 자료. 있으면 새 회차가 된다. */
+  materials?: DemoMaterial[];
+};
+/** 저장하는 시연 하나. 버전의 내용(Demo)은 버전마다 따로 저장한다. */
+export type DemoRecord = {
+  id: string;
+  title: string;
+  createdAt: string;
+  materials: DemoMaterial[];
+  /** 회차마다 넣은 자료 수. 자료 번호는 회차가 늘어도 바뀌지 않는다. */
+  rounds: number[];
+  versions: DemoVersion[];
+  work?: DemoWork;
+};
+export type DemoSummary = Pick<DemoRecord, 'id' | 'title' | 'createdAt' | 'versions' | 'work'>;
+/** 시연 화면이 보이는 내용. 확인할 것은 최신 버전의 것이다. */
+export type DemoView = DemoSummary & {
+  materials: { name: string; type: DemoMaterial['type']; gaps: string[] }[];
+  proposals: { id: string; text: string; proposal: string; round: number }[];
+  problems: string[];
+  /** 자료에 없어서 AI가 정한 규칙. */
+  assumed: { meaning: string; assumed: string }[];
+};
+
+/** 원본의 모든 시안이 정확히 한 화면에 있고, 화면 이름이 겹치지 않는지 본다. 빠진 시안은 '참고' 화면에 모아 둔다. */
+export function placeScreens(answered: Screen[], units: Unit[]) {
+  const taken = new Set<string>();
+  const ids = new Set<string>();
+  const screens: Screen[] = [];
+  for (const s of answered) {
+    const unit = units.find((u) => u.id === s.unit);
+    if (!unit || ids.has(s.id)) continue;
+    const from = s.from.filter((x) => unit.screens.some((o) => o.id === x) && !taken.has(x));
+    if (!from.length && unit.screens.length) continue;
+    from.forEach((x) => taken.add(x));
+    ids.add(s.id);
+    screens.push({ ...s, from });
+  }
+  for (const u of units) {
+    const lost = u.screens.map((s) => s.id).filter((x) => !taken.has(x));
+    const none = !screens.some((s) => s.unit === u.id);
+    if (lost.length || none)
+      screens.push({
+        id: 'rest_' + u.id,
+        unit: u.id,
+        menu: '참고',
+        title: '그 밖의 내용',
+        from: lost,
+      });
+  }
+  return screens;
+}
+/** 기존 합의와 달라 제안으로 남긴 번호도 다룬 것이다. */
+export const missingRefs = (
+  refs: string[],
+  notes: (Pick<Note, 'refs'> & Pick<Partial<Note>, 'proposal'>)[]
+) => {
+  const got = new Set(notes.flatMap((n) => [...n.refs, ...(n.proposal?.refs ?? [])]));
+  return refs.filter((r) => !got.has(r));
+};
+/** 원본에 없는 번호와 화면을 지운다. 근거가 하나도 남지 않으면 근거 없는 문장이므로 뺀다. */
+export function soundNotes<T extends Decision>(notes: T[], refs: Set<string>, screens: Screen[]) {
+  const known = new Set(screens.map((s) => s.id));
+  return notes.flatMap((n) => {
+    const kept = [...new Set(n.refs)].filter((r) => refs.has(r));
+    return kept.length
+      ? [{ ...n, refs: kept, screens: [...new Set(n.screens)].filter((s) => known.has(s)) }]
+      : [];
+  });
+}
+/**
+ * 정리글이 적용될 화면과 실제로 들어간 화면을 대조한다. reports는 화면을 새로 만든 묶음의 답이다.
+ * 답에 없는 화면은 들어가지 않은 것으로 보고 이름을 드러낸다.
+ */
+export function settleShown<T extends NoteText & { id: string }>(
+  notes: T[],
+  screens: Screen[],
+  reports: Record<string, z.infer<typeof report>[]>
+): T[] {
+  return notes.map((n) => {
+    const due = screens.filter((s) => reports[s.unit] && n.screens.includes(s.id));
+    if (!due.length) return n;
+    const mine = [...new Set(due.map((s) => s.unit))].flatMap((u) =>
+      reports[u]!.filter((r) => r.note === n.id)
+    );
+    const lost = due.filter((s) => !mine.some((r) => r.screens.includes(s.id)));
+    const reasons = [
+      ...new Set(mine.map((r) => r.reason.trim()).filter(Boolean)),
+      ...(lost.length ? ['들어가지 않은 화면: ' + lost.map((s) => s.title).join(', ')] : []),
+    ];
+    return {
+      ...n,
+      shown: lost.length === due.length ? '없음' : reasons.length ? '일부만' : '시연에 있음',
+      reason: reasons.join(' '),
+    };
+  });
+}
+export function countLinks(demo: Demo, units: Unit[]): DemoVersion['counts'] {
+  const refs = units.flatMap((u) => u.refs);
+  const originals = units.flatMap((u) => u.screens.map((s) => s.id));
+  const placed = new Set(demo.screens.flatMap((s) => s.from));
+  return {
+    refs: refs.length,
+    linked: refs.length - missingRefs(refs, demo.notes).length,
+    screens: originals.length,
+    placed: originals.filter((x) => placed.has(x)).length,
+    problems: demo.problems.length,
+  };
+}
+
+/**
+ * 실행해야만 드러나는 이름 오류를 코드에서 미리 찾는다. 입력한 뒤에만 부르는 규칙이나 이동은
+ * 버튼을 눌러 보는 검사가 지나칠 수 있다.
+ */
+export function unknownNames(script: string, demo: Pick<Demo, 'screens' | 'base'>) {
+  const found = new Set<string>();
+  const names = (pattern: RegExp) => [...script.matchAll(pattern)].map((m) => m[1]!);
+  const escape = (list: string[]) => [...new Set(list)].join('|');
+  const demoNames = escape([
+    'Demo',
+    ...names(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:window\.)?Demo\s*[,;\n]/g),
+  ]).replaceAll('$', '\\$');
+  const alias = (key: string) =>
+    escape([
+      `(?:${demoNames})\\.${key}`,
+      ...names(
+        new RegExp(`([A-Za-z_$][\\w$]*)\\s*=\\s*(?:${demoNames})\\.${key}\\s*[,;\\n]`, 'g')
+      ).map((x) => '\\b' + x.replaceAll('$', '\\$')),
+    ]);
+  const known = {
+    rules: demo.base.rules.map((r) => r.name),
+    db: demo.base.tables.map((t) => t.name),
+  };
+  for (const [key, list] of Object.entries(known))
+    for (const name of names(new RegExp(`(?<![\\w$.])(?:${alias(key)})\\.([A-Za-z_]\\w*)`, 'g')))
+      if (!list.includes(name))
+        found.add((key === 'rules' ? '공통 규칙에 없는 이름 ' : '공통 자료에 없는 표 ') + name);
+  for (const name of names(new RegExp(`(?:${demoNames})\\.go\\(\\s*['"]([^'"]+)['"]`, 'g')))
+    if (!demo.screens.some((s) => s.id === name)) found.add('없는 화면으로 이동 ' + name);
+  return [...found];
+}
+/**
+ * 코드가 바뀐 화면. 한 묶음의 코드에는 여러 화면이 있어 화면을 시작하는 자리로 나눠 비교한다.
+ * 첫 화면보다 앞은 여러 화면이 함께 쓰는 코드(shared)다.
+ */
+export function changedScreens(before: string | undefined, after: string, screens: Screen[]) {
+  const parts = (code: string) => {
+    const starts = screens
+      .map((s) => ({
+        id: s.id,
+        at: code.search(new RegExp(`\\.screen\\(\\s*['"\`]${s.id}['"\`]`)),
+      }))
+      .filter((x) => x.at >= 0)
+      .sort((a, b) => a.at - b.at);
+    return new Map([
+      ['', code.slice(0, starts[0]?.at)],
+      ...starts.map(({ id, at }, i) => [id, code.slice(at, starts[i + 1]?.at)] as const),
+    ]);
+  };
+  if (before === undefined) return { shared: false, screens };
+  const [old, now] = [parts(before), parts(after)];
+  return {
+    shared: old.get('') !== now.get(''),
+    screens: screens.filter((s) => old.get(s.id) !== now.get(s.id)),
+  };
+}
+/** AI가 준 고칠 곳을 적용한다. 정확히 한 번 나오는 조각만 바꾸고, 못 바꾼 수를 돌려준다. */
+export function applyEdits(code: string, edits: z.infer<typeof editsAnswer>['edits']) {
+  let missed = 0;
+  for (const e of edits) {
+    if (e.old && code.split(e.old).length === 2) code = code.replace(e.old, () => e.new);
+    else missed++;
+  }
+  return { code, missed };
+}
+
+type Changed = z.infer<typeof planAnswer>;
+/**
+ * 정리글을 고친다. 개발자가 요청한 것이면 바꾸고, 새 자료에서 나온 것이면 이미 합의한 글은
+ * 그대로 두고 새 내용을 proposal로 붙인다. 어느 쪽이든 이전 근거 번호는 잃지 않는다.
+ */
+export function mergeNotes(
+  before: Note[],
+  changed: Changed['notes'],
+  round: number,
+  asked: boolean
+) {
+  const notes = before.map((n) => ({ ...n }));
+  let next = Math.max(0, ...notes.map((n) => +n.id.slice(1))) + 1;
+  for (const { replaces, ...text } of changed) {
+    const old = notes.find((n) => n.id === replaces);
+    if (!old) notes.push({ ...text, id: 'n' + next++ });
+    else if (!asked && old.status === '합의' && old.text !== text.text)
+      old.proposal = { ...text, round };
+    else
+      Object.assign(old, text, {
+        refs: [
+          ...new Set([...old.refs, ...(asked ? (old.proposal?.refs ?? []) : []), ...text.refs]),
+        ],
+        screens: [...new Set([...old.screens, ...text.screens])],
+        ...(asked && { proposal: undefined }),
+      });
+  }
+  return notes;
+}
+/** 새 자료의 다른 내용을 받아들이지 않는다. 무엇을 채택하지 않았는지는 근거와 함께 남긴다. */
+export const keepAgreed = (notes: Note[], id: string): Note[] =>
+  notes.map((n) =>
+    n.id === id && n.proposal
+      ? {
+          ...n,
+          proposal: undefined,
+          refs: [...new Set([...n.refs, ...n.proposal.refs])],
+          reason: [
+            n.reason,
+            `${n.proposal.round}차 자료의 다른 내용은 채택하지 않음: ${n.proposal.text}`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        }
+      : n
+  );
+/** 새 자료만으로 규칙을 바꾸려 할 때, 합의가 유지된 글에 근거한 규칙은 그대로 둔다. */
+export function mergeRules(before: Rule[], changed: Rule[], notes: Note[], asked: boolean) {
+  const held = new Set(notes.filter((n) => n.proposal).flatMap((n) => n.refs));
+  const rules = [...before];
+  for (const r of changed) {
+    const at = rules.findIndex((x) => x.name === r.name);
+    if (at < 0) rules.push(r);
+    else if (asked || !rules[at]!.refs.some((x) => held.has(x))) rules[at] = r;
+  }
+  return rules;
+}
+export const versionName = (v: Pick<DemoVersion, 'round' | 'number'>) =>
+  v.round + '차 시연 v' + v.number;

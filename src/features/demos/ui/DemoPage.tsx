@@ -1,0 +1,307 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Download } from 'lucide-react';
+import { download } from '@/features/workshop';
+import { Button } from '@/shared/ui/button';
+import { Textarea } from '@/shared/ui/textarea';
+import { Spinner } from '@/shared/ui/spinner';
+import { demoAddress } from '../model/demo-address';
+import { versionName } from '../model/demo';
+import { useDemo } from '../model/use-demos';
+import { useMaterials } from '../model/use-materials';
+import { countText, minutes, workText } from '../model/work-text';
+import { DemoMaterials } from './DemoMaterials';
+import './demos.css';
+
+/** 시연을 화면 전체로 보고, 고칠 것을 말하고, 회차별로 내려받는다. 메뉴와 정리본은 시연 안에 있다. */
+export function DemoPage({ id, back }: { id: string; back: () => void }) {
+  const { query, change, run, file } = useDemo(id);
+  const [chosen, setChosen] = useState<number>();
+  const [panel, setPanel] = useState<'change' | 'round' | 'check'>();
+  const [text, setText] = useState('');
+  const [preview, setPreview] = useState(0);
+  const [screen, setScreen] = useState<string>();
+  const materials = useMaterials();
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const listen = (e: MessageEvent<{ screen?: unknown } | null>) => {
+      if (e.source === frame.current?.contentWindow && typeof e.data?.screen === 'string')
+        setScreen(e.data.screen);
+    };
+    window.addEventListener('message', listen);
+    return () => window.removeEventListener('message', listen);
+  }, []);
+  const d = query.data;
+  if (!d)
+    return (
+      <div className="ws demo-page">
+        <p role={query.error ? 'alert' : 'status'}>{query.error?.message ?? '불러오는 중'}</p>
+        <Button variant="outline" onClick={back}>
+          목록
+        </Button>
+      </div>
+    );
+  const latest = d.versions.at(-1);
+  const version = d.versions.find((v) => v.number === chosen) ?? latest;
+  const work = d.work;
+  const busy = work?.state === 'running';
+  const old = version !== latest;
+  const failure = change.error ?? run.error ?? file.error;
+  const checks = d.proposals.length + d.problems.length + d.assumed.length;
+  const toggle = (name: typeof panel) => setPanel((now) => (now === name ? undefined : name));
+  const send = (request: string, more = false) =>
+    change.mutate(
+      {
+        text: request,
+        base: latest!.number,
+        ...(screen && { screen }),
+        ...(more && { collect: materials.collect }),
+      },
+      {
+        onSuccess: () => {
+          setPanel(undefined);
+          setText('');
+          setChosen(undefined);
+          materials.clear();
+        },
+      }
+    );
+  const address = version
+    ? demoAddress(id, version.number)
+    : preview
+      ? demoAddress(id, undefined) + '&done=' + preview
+      : undefined;
+  return (
+    <div className="ws demo-page">
+      <div className="demo-bar">
+        <Button variant="ghost" size="sm" onClick={back}>
+          <ArrowLeft size={16} /> 목록
+        </Button>
+        <b>{d.title}</b>
+        {d.versions.map((v) => (
+          <Button
+            key={v.number}
+            size="sm"
+            variant={v === version ? 'default' : 'outline'}
+            aria-pressed={v === version}
+            title={v.request || v.summary}
+            onClick={() => setChosen(v.number)}
+          >
+            {versionName(v)}
+          </Button>
+        ))}
+        {version && <span className="demo-count">{countText(version.counts)}</span>}
+        <span className="grow" />
+        {latest && (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              aria-expanded={panel === 'check'}
+              onClick={() => toggle('check')}
+            >
+              확인할 것 {checks}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || old}
+              aria-expanded={panel === 'round'}
+              onClick={() => toggle('round')}
+            >
+              다음 회차 자료
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy || old}
+              aria-expanded={panel === 'change'}
+              onClick={() => toggle('change')}
+            >
+              수정 요청
+            </Button>
+          </>
+        )}
+        {version && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={file.isPending}
+            onClick={() =>
+              file.mutate(version.number, {
+                onSuccess: (html) =>
+                  download(
+                    `${d.title} ${versionName(version)}.html`,
+                    html,
+                    'text/html;charset=utf-8'
+                  ),
+              })
+            }
+          >
+            <Download size={15} /> 내려받기
+          </Button>
+        )}
+      </div>
+      {work && work.state !== 'done' && (
+        <div className="demo-work" role={busy ? 'status' : 'alert'}>
+          {busy && <Spinner />}
+          <span>
+            {work.kind === 'make' ? '시연 만들기' : '시연 고치기'} · {workText(work)}
+          </span>
+          {busy ? (
+            <Button size="sm" variant="outline" onClick={() => run.mutate('cancel')}>
+              취소
+            </Button>
+          ) : (
+            <>
+              <Button size="sm" onClick={() => run.mutate('retry')}>
+                이어서 하기
+              </Button>
+              {work.change?.text && !work.change.materials?.length && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setText(work.change!.text);
+                    setPanel('change');
+                  }}
+                >
+                  요청 고쳐 다시 보내기
+                </Button>
+              )}
+            </>
+          )}
+          {!latest && work.done > 0 && work.done !== preview && (
+            <Button size="sm" variant="outline" onClick={() => setPreview(work.done)}>
+              지금까지 만든 화면 보기
+            </Button>
+          )}
+        </div>
+      )}
+      {failure && (
+        <p role="alert" className="demo-work">
+          {failure.message}
+        </p>
+      )}
+      {panel === 'change' && latest && (
+        <form
+          className="demo-panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(text);
+          }}
+        >
+          <label>
+            고칠 내용 <small>지금 보고 있는 화면을 함께 보냅니다</small>
+            <Textarea value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} />
+          </label>
+          <Button type="submit" disabled={!text.trim() || change.isPending}>
+            시연에 반영
+          </Button>
+        </form>
+      )}
+      {panel === 'round' && latest && (
+        <form
+          className="demo-panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(text, true);
+          }}
+        >
+          <p>
+            {latest.round + 1}차 시연을 만듭니다. 이미 합의한 내용과 다르면 바꾸지 않고 ‘확인할
+            것’에 보입니다.
+          </p>
+          <DemoMaterials materials={materials} />
+          <Button
+            type="submit"
+            disabled={
+              materials.empty || !!materials.unread || !!materials.reading || change.isPending
+            }
+          >
+            {latest.round + 1}차 시연 만들기
+          </Button>
+        </form>
+      )}
+      {panel === 'check' && (
+        <div className="demo-panel">
+          {!checks && <p>확인할 것이 없습니다.</p>}
+          {d.proposals.map((p) => (
+            <div key={p.id} className="demo-check">
+              <b>기존 합의와 다른 {p.round}차 자료</b>
+              <p>기존: {p.text}</p>
+              <p>새 자료: {p.proposal}</p>
+              <div className="tools">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => run.mutate({ keep: p.id })}
+                >
+                  기존 유지
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    send(`정리글 ${p.id}을(를) 새 자료의 내용으로 바꿔 주세요: ${p.proposal}`)
+                  }
+                >
+                  새 내용으로 바꾸기
+                </Button>
+              </div>
+            </div>
+          ))}
+          {d.problems.map((p) => (
+            <p key={p}>
+              <b>고치지 못한 문제</b> {p}
+            </p>
+          ))}
+          {d.assumed.length > 0 && (
+            <details>
+              <summary>자료에 없어 AI가 정한 규칙 {d.assumed.length}개</summary>
+              {d.assumed.map((a) => (
+                <p key={a.meaning}>
+                  <b>{a.assumed}</b> {a.meaning}
+                </p>
+              ))}
+            </details>
+          )}
+          <details>
+            <summary>버전별 바뀐 내용</summary>
+            {d.versions.map((v) => (
+              <div key={v.number}>
+                <b>{versionName(v)}</b> {v.request || v.summary}
+                <ul>
+                  {v.changed.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </details>
+          <details>
+            <summary>등록한 자료 {d.materials.length}개</summary>
+            {d.materials.map((m, i) => (
+              <p key={i}>
+                {m.name} {m.gaps.join(' · ')}
+              </p>
+            ))}
+            {work?.ms && <p>마지막 작업에 {minutes(work.ms)} 걸렸습니다.</p>}
+          </details>
+        </div>
+      )}
+      {address ? (
+        <iframe
+          key={address}
+          ref={frame}
+          title={d.title + ' 시연'}
+          src={address}
+          sandbox="allow-scripts"
+        />
+      ) : (
+        <p className="demo-empty">
+          첫 묶음이 끝나면 여기서 볼 수 있습니다. 창을 닫아도 계속 만듭니다.
+        </p>
+      )}
+    </div>
+  );
+}

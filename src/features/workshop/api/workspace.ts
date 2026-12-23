@@ -19,8 +19,13 @@ export const storedMeetings = () => post<Meeting[] | null>('meetings', { op: 'li
 export const writeMeeting = (meeting: Meeting, op = 'save') =>
   post<{ saved: boolean } | null>('meetings', { op, meeting });
 export type Related = { name: string; link?: string; file?: string };
-export const importNotion = (url: string, round = 1) =>
-  post<{ body: string; links?: Related[] }>('notion', { url, round });
+/** child는 폴더에서 찾은 하위 문서다. 시작 폴더만 시연 구획에서 멈추고, 멈춘 제목을 excluded로 받는다. pictures는 읽지 않은 그림 수다. */
+export const importNotion = (url: string, round = 1, child = false) =>
+  post<{ body: string; links?: Related[]; excluded?: string[]; pictures?: number }>('notion', {
+    url,
+    round,
+    child,
+  });
 export const importAttachment = (url: string, file: string) =>
   post<{ bytes: string }>('notion', { url, file });
 /** 로그인된 브라우저로 피그마 링크를 열어 보이는 화면을 PNG data URL로 받는다. */

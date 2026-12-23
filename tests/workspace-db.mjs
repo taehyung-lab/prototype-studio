@@ -15,9 +15,10 @@ test('브라우저 간 회의와 버전 공유, 이전 편집 충돌 보호', as
     const a = await browser.newPage(),
       b = await browser.newPage();
     await a.goto(base + '/meetings/new');
+    await a.getByText('더 알려 주기').click();
     await a.getByLabel('회의 제목').fill(title);
     await a.getByLabel('회의 내용').fill('환불 시점 확인');
-    await a.getByText('회의 등록하기').click();
+    await a.getByRole('button', { name: 'AI 없이 등록', exact: true }).click();
     await a.getByText('프로토타입 생성').waitFor();
     const url = a.url();
     await b.goto(base + '/meetings');
@@ -35,10 +36,12 @@ test('브라우저 간 회의와 버전 공유, 이전 편집 충돌 보호', as
       .first()
       .waitFor();
     await b.goto(url + '/studio');
+    await b.getByRole('tab', { name: /^의견/ }).click();
     await b.getByLabel(/의견 입력/).fill('금액 확인');
     await b.getByText('의견 등록').click();
     await b.getByText('금액 확인', { exact: true }).waitFor();
     await a.reload();
+    await a.getByRole('tab', { name: /^의견/ }).click();
     await a.getByText('금액 확인', { exact: true }).waitFor();
     const [row] =
       await db`select payload from public.studio_workshop where payload->>'title'=${title}`;

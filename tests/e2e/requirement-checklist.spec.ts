@@ -1,8 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './studio-test';
 import { openMore } from './registration';
 
 // 가상 환불 회의를 등록하고 가상 AI 응답으로 v1 시연을 만든다.
-// 두 번째 요청은 이전 설계를 그대로 돌려주고(기존 화면 유지), 세 번째 요청은 없는 요구사항 키를 쓴다.
+// 두 번째 요청은 이전 설계에서 승인 버튼 문구만 고치고(같은 화면이면 새 버전을 만들지 않는다), 세 번째 요청은 없는 요구사항 키를 쓴다.
 async function startRefundMeeting(page: Page) {
   const click = (name: string | RegExp) =>
     page.getByRole('button', { name, exact: typeof name === 'string' }).click();
@@ -57,21 +57,24 @@ async function startRefundMeeting(page: Page) {
       if (requests.length === 1)
         return Response.json({ summary: '최초', accent: '#174399', screens: screens(ref) });
       if (requests.length === 2) {
-        // 기존 화면을 유지하라는 지시대로 이전 설계를 그대로 돌려준다. 사라진 요구사항 연결만 비운다.
+        // 기존 화면을 유지하라는 지시대로 이전 설계에서 승인 버튼 문구만 고친다. 사라진 요구사항 연결만 비운다.
         const base = input.base.design;
         return Response.json({
           ...base,
           summary: '기존 화면 유지',
-          screens: base.screens.map((s: { items: { point: string | number }[] }) => ({
-            ...s,
-            items: s.items.map((item) => ({
-              ...item,
-              point:
-                typeof item.point === 'string' && !points.some((p) => p.id === item.point)
-                  ? ''
-                  : item.point,
-            })),
-          })),
+          screens: base.screens.map(
+            (s: { items: { id: string; label: string; point: string | number }[] }) => ({
+              ...s,
+              items: s.items.map((item) => ({
+                ...item,
+                label: item.id === 'approve' ? '선택 건 승인' : item.label,
+                point:
+                  typeof item.point === 'string' && !points.some((p) => p.id === item.point)
+                    ? ''
+                    : item.point,
+              })),
+            })
+          ),
         });
       }
       return Response.json({

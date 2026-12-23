@@ -12,7 +12,7 @@ function Screen() {
     <MeetingListPage
       search={search}
       navigate={(next, { replace }) => void navigate({ search: next, replace })}
-      create={() => void navigate({ to: '/meetings/new', search })}
+      create={() => void navigate({ to: '/demos' })}
       open={(meetingId, studio) =>
         void navigate({
           to: studio ? '/meetings/$meetingId/studio' : '/meetings/$meetingId',

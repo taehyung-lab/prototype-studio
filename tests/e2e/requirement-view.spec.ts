@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './studio-test';
 
 // 가상 환불 시연: 목록 화면과 승인 창 두 화면. R1은 두 곳(목록 합계, 승인 창 합계), R2는 승인 창에만 있다.
 const html =
@@ -12,10 +12,13 @@ const html =
 test('요구사항을 눌러 시연에서 보고, 원래 화면으로 한 번에 돌아온다', async ({ page }) => {
   await page.addInitScript((layout) => {
     const original = window.fetch;
-    window.fetch = async (url, init) =>
-      url === '/__studio/ai'
-        ? Response.json({ summary: '두 화면 시연', html: layout, css: '' })
-        : original(url, init);
+    // 같은 화면이면 새 버전을 만들지 않으므로 두 번째부터는 닫기 버튼 문구를 바꿔 돌려준다.
+    let count = 0;
+    window.fetch = async (url, init) => {
+      if (url !== '/__studio/ai') return original(url, init);
+      const next = count++ ? layout.replace('닫기', '창 닫기') : layout;
+      return Response.json({ summary: '두 화면 시연', html: next, css: '' });
+    };
   }, html);
   await page.goto('/meetings/refund/studio');
   await page.getByText('수정사항 반영').click();
@@ -81,9 +84,12 @@ test('요구사항을 눌러 시연에서 보고, 원래 화면으로 한 번에
 
   // 띠가 떠도 시연 틀은 회색 영역 안에 머문다.
   await title('R2').click();
-  const canvas = await page.locator('.canvas').boundingBox();
-  const shown = await page.locator('.canvas iframe').boundingBox();
-  expect(shown!.y + shown!.height).toBeLessThanOrEqual(canvas!.y + canvas!.height);
+  // 스크롤 중에도 어긋나지 않게 두 위치를 같은 순간에 잰다.
+  const overflow = await page.locator('.canvas').evaluate((canvas) => {
+    const shown = canvas.querySelector('iframe')!.getBoundingClientRect();
+    return shown.bottom - canvas.getBoundingClientRect().bottom;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
   await back.click();
 
   // 같은 줄을 한 번 더 누르면 돌아간다.

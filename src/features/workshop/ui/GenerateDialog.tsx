@@ -2,7 +2,7 @@ import { Checkbox } from '@/shared/ui/checkbox';
 import { useGeneration } from '../model/use-generation';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog';
 import { Button } from '@/shared/ui/button';
 import {
@@ -12,20 +12,43 @@ import {
   needsTarget,
   scope,
   scopeNames,
+  type RequestedItem,
   type RevisionDraft,
 } from '../model/revision';
-import { RequestMaterials } from './RequestMaterials';
+import { isActive } from '../model/ai-job';
+import { unresolvedPoints } from '../model/decision';
+import { prefersLayout } from '../model/generation-input';
+import { DecisionReview } from './DecisionReview';
+import { RequestMaterials, type MaterialsHandle } from './RequestMaterials';
+import { WorkProgress } from './WorkProgress';
+import { pendingLinkMessages } from '../model/use-request-materials';
 import { download } from './download';
+import { useReadTime, type ReadTime } from '../model/use-read-time';
 import { template, type Version } from '../model/meeting';
 import { inDemo, openChecks } from '../model/requirements';
 import type { Actions } from './detail/MeetingPage';
+/** 창에서 고친 요청. 생성하지 않고 닫으면 요청란으로 돌려준다. */
+type EditedRequest = Pick<RevisionDraft, 'request' | 'materials'> & { skippedChecks: string[] };
 export function GenerateDialog({
   m,
   save,
   show,
   close,
   draft = emptyDraft,
-}: Actions & { close: () => void; draft?: Omit<RevisionDraft, 'checkIds'> }) {
+  editing = false,
+  readTime: given,
+}: Omit<Actions, 'show'> & {
+  /** 새 버전을 저장한 뒤. left는 화면에서 차이를 찾지 못한 요청이다. */
+  show: (left: RequestedItem[]) => void;
+  close: (edited?: EditedRequest) => void;
+  draft?: Omit<RevisionDraft, 'checkIds'> & { skippedChecks?: string[] };
+  /** 회의 조회에 저장하지 않은 내용 수정이 있는지. */
+  editing?: boolean;
+  /** 이 창을 열기 전에 자료를 읽은 시간. 수정 요청 화면이 모아 둔 것을 이어 쓴다. */
+  readTime?: ReadTime;
+}) {
+  const own = useReadTime();
+  const readTime = given ?? own;
   const { request, feedbackIds, marks } = draft;
   const [reading, setReading] = useState(false);
   const previous = m.versions.at(-1);
@@ -43,7 +66,9 @@ export function GenerateDialog({
     return hint.test(m.points.map((p) => p.text).join(' '));
   });
   const [example, setExample] = useState(false);
-  const [free, setFree] = useState(!!previous?.layout);
+  // 고르기 전에는 첫 생성과 같은 기본 방식을 쓴다. 자동 생성이 실패한 뒤 이어 할 때도 같은 화면을 만든다.
+  const [chosen, setFree] = useState<boolean>();
+  const free = chosen ?? prefersLayout(m);
   const [extra, setExtra] = useState(request);
   // 수정 요청 화면에서 붙인 자료로 시작하고, 이 창에서 더 붙이거나 뺄 수 있다.
   const [materials, setMaterials] = useState(draft.materials);
@@ -55,25 +80,59 @@ export function GenerateDialog({
       (!extra.trim() && feedback.some((c) => !c.position && needsTarget(c.text))));
   // 확인표에서 빠짐·다르게 됨으로 표시한 요구사항. 의견처럼 기본 포함하고 해제할 수 있다.
   const checks = openChecks(m);
-  const [checkIds, setCheckIds] = useState(() => checks.map((c) => c.id));
+  const [checkIds, setCheckIds] = useState(() =>
+    checks.map((c) => c.id).filter((id) => !draft.skippedChecks?.includes(id))
+  );
   const next: RevisionDraft = { request: extra, feedbackIds, checkIds, marks, materials };
   const payload = () => reviewRequest(m, next, kind, live);
-  const { failed, busy, submit } = useGeneration(
+  const unresolved = unresolvedPoints(m.points).length;
+  const omitted = useMemo(
+    () =>
+      reviewRequest(
+        m,
+        {
+          request: '',
+          feedbackIds: draft.feedbackIds,
+          checkIds: [],
+          marks: draft.marks,
+          materials,
+        },
+        'check',
+        false
+      ).omitted,
+    [m, draft.feedbackIds, draft.marks, materials]
+  );
+  const attached = useRef<MaterialsHandle>(null);
+  const [linkNotice, noteLink] = useState('');
+  const { failed, unchanged, busy, submit, job, cancel } = useGeneration(
     m,
     save,
-    () => {
+    (left) => {
       close();
-      show();
+      show(left);
     },
     next,
     kind,
-    live
+    live,
+    readTime
   );
+  const leave = () =>
+    close({
+      request: extra,
+      materials,
+      skippedChecks: checks.map((c) => c.id).filter((id) => !checkIds.includes(id)),
+    });
+  /** 링크 칸에 남은 주소가 있으면 읽기만 하고 멈춘다. 읽은 자료를 본 뒤 다시 누르게 한다. */
+  async function start() {
+    const pending = await attached.current?.readPendingLink();
+    noteLink(pending ? pendingLinkMessages[pending] : '');
+    if (!pending) await submit(!example, free);
+  }
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (!open && !busy) leave();
       }}
     >
       <DialogContent className="ws dialog">
@@ -128,6 +187,15 @@ export function GenerateDialog({
             ))}
           </div>
         </details>
+        <DecisionReview m={m} save={save} blocked={editing} />
+        {!example && omitted.length > 0 && (
+          <div className="notice" role="status">
+            <b>보내지 않거나 확인하지 못한 자료 {omitted.length}건</b>
+            {omitted.map((item, i) => (
+              <p key={i}>{item}</p>
+            ))}
+          </div>
+        )}
         <fieldset disabled={busy} className="stack">
           {checks.length > 0 && !example && (
             <div className="stack">
@@ -151,7 +219,13 @@ export function GenerateDialog({
               ))}
             </div>
           )}
-          <RequestMaterials onReading={setReading} materials={materials} change={setMaterials} />
+          <RequestMaterials
+            onReading={setReading}
+            readTime={readTime}
+            materials={materials}
+            change={setMaterials}
+            ref={attached}
+          />
           <label>
             추가 요청 (선택)
             <Textarea
@@ -235,7 +309,7 @@ export function GenerateDialog({
               <div>
                 <Button
                   variant="outline"
-                  disabled={unclear}
+                  disabled={unclear || unresolved > 0}
                   onClick={() =>
                     download(
                       m.title + '-request.json',
@@ -257,8 +331,8 @@ export function GenerateDialog({
         </fieldset>
         {!example && (
           <p>
-            회의 정리, 기존 시연, 선택한 의견과 이미지, 화면 표시, 붙인 자료, 선택한 확인표 항목,
-            추가 요청을 Codex에 보냅니다. 가상 자료를 사용하세요.
+            시연에 넣을 항목과 그 근거 줄, 회의 시안 이미지, 기존 시연, 선택한 의견과 화면 표시,
+            붙인 자료, 선택한 확인표 항목, 추가 요청을 Codex에 보냅니다. 가상 자료를 사용하세요.
           </p>
         )}
         {unclear && (
@@ -266,13 +340,32 @@ export function GenerateDialog({
             어떤 부분을 바꿀까요? 추가 요청에 제목, 버튼 등 대상과 원하는 동작을 적어 주세요.
           </p>
         )}
-        {busy && <p role="status">시연을 만들고 있습니다. 잠시 기다려 주세요.</p>}
+        {busy && isActive(job) && <WorkProgress job={job} cancel={() => void cancel()} />}
+        {busy && !isActive(job) && <p role="status">시연을 만들고 있습니다. 잠시 기다려 주세요.</p>}
         {failed && <p role="alert">{failed}</p>}
+        {linkNotice && !busy && !failed && <p role="alert">{linkNotice}</p>}
+        {unchanged && !linkNotice && (
+          <div>
+            <p role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+              v{unchanged.base} 화면·동작과 같아 새 버전을 만들지 않았습니다. 요청과 선택은 그대로
+              남아 있습니다. 바꿀 위치와 원하는 결과를 더 구체적으로 적어 다시 시도하세요.
+            </p>
+            {unchanged.explanation && (
+              <details>
+                <summary>AI가 쓴 설명</summary>
+                <p>{unchanged.explanation}</p>
+              </details>
+            )}
+          </div>
+        )}
         <div className="tools end">
-          <Button variant="outline" onClick={close} disabled={busy}>
+          <Button variant="outline" onClick={leave} disabled={busy}>
             취소
           </Button>
-          <Button disabled={busy || unclear || reading} onClick={() => void submit(!example, free)}>
+          <Button
+            disabled={busy || unclear || reading || unresolved > 0}
+            onClick={() => void start()}
+          >
             {busy
               ? '생성 중…'
               : example

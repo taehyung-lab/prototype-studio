@@ -5,11 +5,11 @@ import { Checkbox } from '@/shared/ui/checkbox';
 import { Textarea } from '@/shared/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import type { Meeting, Version } from '../../model/meeting';
+import { coverageSummary, type CoverageRow } from '../../model/demo-coverage';
 import {
   checkStates,
   inDemo,
   needsNote,
-  requirementLinks,
   type Check,
   type CheckState,
 } from '../../model/requirements';
@@ -34,6 +34,7 @@ export function Checklist({
   m,
   v,
   n,
+  coverage,
   viewing,
   view,
   back,
@@ -42,13 +43,14 @@ export function Checklist({
   m: Meeting;
   v: Version;
   n: number;
+  /** 시연 대상마다 원문, 화면 위치, 조작을 확인한 결과. */
+  coverage: CoverageRow[];
   /** 시연에서 보고 있는 요구사항과 위치 순번 */
   viewing?: { key: string; index: number };
   view: (key: string, index: number) => void;
   back: () => void;
   save: (next: Meeting) => Promise<boolean>;
 }) {
-  const links = requirementLinks(v);
   const previous = m.versions[n - 2];
   const points = v.notes.points.filter(inDemo);
   const [open, setOpen] = useState('');
@@ -99,6 +101,7 @@ export function Checklist({
         {count('빠짐') > 0 && <b className="missing"> · 빠짐 {count('빠짐')}</b>}
         {count('다르게 됨') > 0 && <b className="different"> · 다르게 됨 {count('다르게 됨')}</b>}
       </p>
+      <p className="coverage">{coverageSummary(coverage)}</p>
       <label className="tools only-open">
         <Checkbox checked={onlyOpen} onCheckedChange={(on) => setOnlyOpen(on === true)} />
         확인 안 한 것만 보기
@@ -106,7 +109,8 @@ export function Checklist({
       {points
         .filter((p) => !onlyOpen || !v.checks?.[p.id])
         .map((p) => {
-          const areas = links.get(p.id) ?? [];
+          const covered = coverage.find((r) => r.id === p.id);
+          const areas = covered?.areas ?? [];
           const check = v.checks?.[p.id];
           const before = previous?.checks?.[p.id];
           const expanded = open === p.id || editing?.key === p.id;
@@ -134,7 +138,11 @@ export function Checklist({
               <div className="check-foot">
                 <p className="check-meta">
                   {areas.length ? '화면 ' + areas.length + '곳' : '연결된 화면 없음 · 빠짐 후보'}
+                  {' · 원문 ' + (covered?.evidence.length ?? 0) + '줄'}
                   {before && ' · v' + (n - 1) + ' · ' + before.state}
+                  <span className="operation" data-state={covered?.operation}>
+                    {covered?.operation}
+                  </span>
                 </p>
                 <Select
                   value={check?.state ?? unchecked}
@@ -171,6 +179,20 @@ export function Checklist({
               {check?.note && !draft && <p className="check-note">{check.note}</p>}
               {expanded && (
                 <div className="check-detail">
+                  {covered?.unsupported && <p>시연에서 조작할 수 없음 · {covered.unsupported}</p>}
+                  {covered?.operation === '조작 미확인' && (
+                    <p>자동으로 확인하지 못했습니다. 직접 눌러 보고 상태를 고르세요.</p>
+                  )}
+                  {!!covered?.checks.length && (
+                    <ul className="operations" aria-label={p.id + ' 조작 확인'}>
+                      {covered.checks.map((c) => (
+                        <li key={c.name}>
+                          {c.ok === undefined ? '확인 전' : c.ok ? '통과' : '실패'} · {c.name}
+                          {c.actual && ' → ' + c.actual}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {areas.length > 0 && (
                     <div className="check-places">
                       {areas.map((name, index) => (

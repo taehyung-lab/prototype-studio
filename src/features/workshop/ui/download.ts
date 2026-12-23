@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import type { Notes } from '../model/meeting';
-import { escapeText } from '../model/prototype';
+import { escapeText } from '../model/escape-text';
 
 export function download(name: string, body: string | Uint8Array, type: string) {
   const a = document.createElement('a');
@@ -12,10 +12,12 @@ export function download(name: string, body: string | Uint8Array, type: string) 
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-export function exportNotes(n: Notes, format: 'Word' | 'Markdown' | 'PDF') {
+/** notice는 문서 머리에 적을 주의다(예: 일부 범위만 분석). */
+export function exportNotes(n: Notes, format: 'Word' | 'Markdown' | 'PDF', notice = '') {
   const lines = [
     '# ' + n.title,
     n.date,
+    ...(notice ? [notice] : []),
     '## 핵심 요약',
     n.summary,
     '## 요구사항',

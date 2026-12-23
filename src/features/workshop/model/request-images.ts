@@ -1,9 +1,10 @@
+import { imageLimit } from './request-limits';
+
 /**
  * AI 요청에 담긴 이미지를 첨부 파일로 꺼낸다. 로컬 AI 서버(server/studio-ai.ts)가 Codex에 `-i`로 넘긴다.
  * 순서: 선택한 의견의 캡처 → 화면 표시(①②…)의 캡처 → 붙인 자료 이미지. 꺼낸 자리에는 '첨부 n'을 남겨
  * AI가 본문에서 몇 번째 이미지인지 알 수 있게 한다. 원래 요청은 바꾸지 않는다.
  */
-const limit = 10;
 const dataUrl = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/;
 // PNG와 JPEG 파일의 첫 바이트(base64). 형식과 내용이 다르면 거절한다.
 const signature = { png: 'iVBORw0KGgo', jpeg: '/9j/' };
@@ -15,7 +16,7 @@ export function takeImages<T extends Record<string, unknown>>(input: T) {
   function take(value: unknown) {
     const match = typeof value === 'string' ? dataUrl.exec(value) : null;
     const type = match?.[1] as AttachedImage['type'] | undefined;
-    if (!match || !type || !match[2]!.startsWith(signature[type]) || images.length >= limit)
+    if (!match || !type || !match[2]!.startsWith(signature[type]) || images.length >= imageLimit)
       throw Error('image');
     images.push({ type, base64: match[2]! });
     return '첨부 ' + images.length;

@@ -1,7 +1,7 @@
 import { type IncomingMessage } from 'node:http';
-import postgres from 'postgres';
 import { z } from 'zod';
-import { loadEnv, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
+import { openDatabase } from './database';
 import { readNotion } from './read-notion';
 import { readFigma } from './read-figma';
 import { storedMeeting } from '../src/features/workshop/model/stored-meeting';
@@ -17,32 +17,23 @@ export function localRequest(req: IncomingMessage) {
     ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
   );
 }
+/** 요청 본문. 회의 한 건의 자료와 시연이 들어갈 크기(32MB)를 넘으면 undefined다. */
+export async function readBody(req: IncomingMessage) {
+  const parts: Buffer[] = [];
+  let bytes = 0;
+  for await (const part of req) {
+    bytes += part.length;
+    if (bytes > 32000000) return undefined;
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString();
+}
 export function workspace(): Plugin {
   return {
     name: 'local-workspace',
     apply: (_, env) => env.mode === 'mock' && env.command === 'serve',
     configureServer(server) {
-      const env = loadEnv('mock', process.cwd(), ['PG', 'STUDIO_']);
-      const port = env.STUDIO_PG_PORT;
-      let sql: ReturnType<typeof postgres> | undefined;
-      async function database() {
-        if (!sql) {
-          if (!env.PGDATABASE || !env.PGHOST) throw Error();
-          sql = postgres({
-            host: env.PGHOST,
-            port: Number(env.PGPORT || 5432),
-            database: env.PGDATABASE,
-            username: env.PGUSER,
-            password: env.PGPASSWORD,
-            max: 3,
-            connect_timeout: 5,
-            onnotice: () => {},
-          });
-        }
-        await sql`create table if not exists public.studio_workshop (id text primary key, stamp integer not null, payload jsonb not null, modified timestamptz default now())`;
-        return sql;
-      }
-      server.httpServer?.once('close', () => void sql?.end());
+      const database = openDatabase(server);
       for (const action of ['meetings', 'notion', 'figma']) {
         server.middlewares.use('/__studio/' + action, async (req, res) => {
           if (!localRequest(req)) {
@@ -54,23 +45,19 @@ export function workspace(): Plugin {
               .writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
               .end(JSON.stringify(data));
           try {
-            const parts: Buffer[] = [];
-            let bytes = 0;
-            for await (const part of req) {
-              bytes += part.length;
-              if (bytes > 32000000) {
-                send({}, 413);
-                return;
-              }
-              parts.push(part);
+            const body = await readBody(req);
+            if (body === undefined) {
+              send({}, 413);
+              return;
             }
-            const input = JSON.parse(Buffer.concat(parts).toString());
+            const input = JSON.parse(body);
             if (action === 'notion') {
               send(
                 await readNotion(
                   z.string().parse(input.url),
                   z.number().int().min(1).max(99).default(1).parse(input.round),
-                  z.uuid().optional().parse(input.file)
+                  z.uuid().optional().parse(input.file),
+                  z.boolean().default(false).parse(input.child)
                 )
               );
               return;
@@ -79,11 +66,11 @@ export function workspace(): Plugin {
               send(await readFigma(z.string().parse(input.url)));
               return;
             }
-            if (!port || req.socket.localPort !== Number(port)) {
+            if (!database.shared(req)) {
               send(null);
               return;
             }
-            const db = await database();
+            const db = await database.connect();
             if (input.op === 'list') {
               const rows =
                 await db`select payload from public.studio_workshop order by modified desc`;

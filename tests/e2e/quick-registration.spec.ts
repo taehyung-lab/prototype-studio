@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './studio-test';
 
 // 회의 등록은 글·파일·링크 중 무엇이든 넣고 AI가 먼저 초안(제목·방향·안건)을 보여 준다.
 // 확인하면 그 안건을 기준으로 자세히 정리하고 첫 시연까지 만든 뒤 시연 화면으로 간다.
@@ -91,8 +91,7 @@ test('노션·피그마 링크만 넣어도 AI 초안을 보여 주고, 확인�
   page: p,
 }) => {
   await fakeServer(p);
-  await p.goto('/meetings');
-  await click(p, '회의 등록');
+  await p.goto('/meetings/new');
   // 입력은 글 한 칸과 자료. 제목·회의일·참석 팀은 접힌 '더 알려 주기'에 있다.
   await expect(p.getByLabel('회의 제목')).toBeHidden();
   await p
@@ -154,7 +153,7 @@ test('자세한 정리가 실패해도 확인한 초안으로 회의가 남고 �
   await click(p, '회의 조회로 이동');
   await expect(p.getByRole('heading', { name: '환불 합계 표시' })).toBeVisible();
   await expect(p.getByText('선택 합계를 버튼 옆에 표시')).toBeVisible();
-  await expect(p.getByRole('button', { name: '프로토타입 생성' })).toBeVisible();
+  await expect(p.getByRole('button', { name: '초안으로 미리보기' })).toBeVisible();
 });
 
 test('초안 창을 닫으면 입력이 남고, AI 없이 등록하면 AI를 부르지 않는다', async ({ page: p }) => {

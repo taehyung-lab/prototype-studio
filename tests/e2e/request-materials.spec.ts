@@ -118,8 +118,7 @@ test('자료만 붙여도 보낼 수 있고, 피그마 링크는 읽은 화면 �
 });
 
 test('첫 시연 만들기에서도 자료를 붙여 보낸다', async ({ page: p }) => {
-  await p.goto('/meetings');
-  await click(p, '회의 등록');
+  await p.goto('/meetings/new');
   await p.getByLabel('회의 내용').fill('운영팀: 예약 화면 시안 공유');
   await click(p, 'AI 없이 등록');
   await click(p, '프로토타입 생성');

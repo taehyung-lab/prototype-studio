@@ -1,5 +1,6 @@
 import { workspace } from './server/workspace';
 import { studioAI } from './server/studio-ai';
+import { demoStudio } from './server/demos';
 // 파일 책임: 개발 서버·빌드 설정. 파일 route 생성(TanStack Router), React, Tailwind 4를 연결한다.
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
@@ -11,6 +12,7 @@ export default defineConfig({
   plugins: [
     workspace(),
     studioAI(),
+    demoStudio(),
     tanstackRouter({
       target: 'react',
       autoCodeSplitting: true,
@@ -26,5 +28,7 @@ export default defineConfig({
     include: ['@boosterlab/web-kit/permission'],
     extensions: ['.tsx'],
   },
+  // 등록한 자료와 시연은 화면 코드가 아니다. 저장할 때 개발 서버가 다시 읽지 않게 한다.
+  server: { watch: { ignored: ['**/.studio/**'] } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 });

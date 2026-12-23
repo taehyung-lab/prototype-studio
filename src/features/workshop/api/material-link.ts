@@ -7,8 +7,16 @@ const notionLink = /^https:\/\/((www|app)\.)?notion\.(so|com)\//i;
 /** 링크를 자료로 만든다(이미지 축소는 use-request-materials가 맡는다). 피그마는 화면 이미지, 노션은 본문을 읽고, 읽지 못하거나 다른 주소면 주소만 남긴다. */
 export async function readMaterialLink(
   raw: string,
-  round = 1
-): Promise<{ material: Material; notice: string; failed?: boolean; links?: Related[] }> {
+  round = 1,
+  child = false
+): Promise<{
+  material: Material;
+  notice: string;
+  failed?: boolean;
+  links?: Related[];
+  excluded?: string[];
+  pictures?: number;
+}> {
   const link = raw.trim();
   if (!/^https?:\/\//i.test(link) || !URL.canParse(link))
     throw Error('http 또는 https 주소를 넣어 주세요.');
@@ -31,10 +39,12 @@ export async function readMaterialLink(
   }
   if (notionLink.test(link)) {
     try {
-      const { body, links } = await importNotion(link, round);
+      const { body, links, excluded, pictures } = await importNotion(link, round, child);
       return {
         material: { name: 'Notion 본문', kind: 'document', body, link },
         links,
+        excluded,
+        pictures,
         notice: '노션 본문을 가져왔습니다.',
       };
     } catch {

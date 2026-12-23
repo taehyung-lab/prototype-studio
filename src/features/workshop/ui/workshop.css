@@ -243,6 +243,14 @@
   flex: 1;
   min-width: 0;
 }
+.ws .decision-review {
+  border: 1px solid #d9b8a8;
+  margin-bottom: 20px;
+  padding: 16px;
+}
+.ws .decision-review .evidence {
+  display: block;
+}
 .ws .notice {
   background: var(--soft);
   border-left: 3px solid var(--accent-ink);
@@ -394,6 +402,11 @@
   }
   .ws header {
     margin-bottom: 20px;
+  }
+}
+@media not print {
+  .ws .printonly {
+    display: none;
   }
 }
 @media print {
@@ -1194,12 +1207,260 @@
   gap: 6px;
 }
 
-/* 회의 등록 초안 확인: 진행 단계 */
+/* 오래 걸리는 작업의 진행 단계. 창과 회의 조회에서 같이 쓴다. */
+.ws .work-progress,
+.ws.dialog .work-progress {
+  display: grid;
+  gap: 8px;
+}
 .ws .steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws .steps li {
   display: flex;
-  gap: 16px;
-  padding-left: 18px;
+  gap: 12px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.ws .steps li[data-state='done'] {
+  border-color: #245c2f;
+}
+.ws .steps li[data-state='wait'] {
+  color: #6f6259;
 }
 .ws .steps [aria-current='step'] {
+  border-color: var(--accent-ink);
   font-weight: 700;
+}
+/* 제목과 실행 버튼은 고정하고 가운데 내용만 스크롤하는 창. */
+.ws.dialog.framed {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+.ws.dialog.framed .dialog-head,
+.ws.dialog.framed .dialog-foot {
+  flex: none;
+}
+.ws.dialog.framed .dialog-head {
+  padding-right: 28px;
+}
+.ws.dialog.framed .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.ws.dialog.framed .dialog-body > * {
+  min-width: 0;
+}
+.ws.dialog.framed .dialog-foot {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.ws.dialog .agenda-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ws.dialog .agenda-item textarea {
+  min-height: 0;
+}
+.ws.dialog .agenda-item > .tools {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+}
+.ws.dialog .agenda-item > .tools > * {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+.ws.dialog .agenda-item > .tools button:not([role='combobox']) {
+  padding: 0 8px;
+}
+.ws .analysis-panel {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f5efe8;
+}
+.ws.dialog .agenda-removed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ws.dialog .agenda-removed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 시트마다 추천 용도와 값만 찾기 선택. */
+.ws .material-areas,
+.ws.dialog .material-areas {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.ws .material-areas li,
+.ws.dialog .material-areas li {
+  display: grid;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+}
+/* 보내는 범위와 수정 결과: 이름과 문구가 길어도 줄을 바꾼다. */
+.ws .send-scope,
+.ws.dialog .send-scope,
+.ws .revision-result {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.ws .send-scope ul,
+.ws.dialog .send-scope ul {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow: auto;
+}
+.ws .revision-result ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws .revision-result li {
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+}
+.ws .revision-result [data-outcome='차이 확인'] b {
+  color: #245c2f;
+}
+.ws .revision-result [data-outcome='차이 없음'] b {
+  color: #b42318;
+}
+
+/* 시연 옆에서 여닫는 이 화면 근거와, 화면 밖에서 도는 조작 확인용 시연 */
+.ws .canvas-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+.ws .canvas-body > iframe {
+  grid-area: 2 / 1;
+  height: 100%;
+}
+.ws .canvas-body:not(:has(.screen-evidence)) > iframe {
+  grid-column: 1 / -1;
+}
+.ws .evidence-bar {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 14px;
+  color: #6f6259;
+}
+.ws .screen-evidence {
+  grid-area: 2 / 2;
+  width: 280px;
+  overflow: auto;
+  padding: 14px 16px;
+  border: var(--rule);
+  border-radius: 12px;
+  background: white;
+  font-size: 14px;
+}
+.ws .screen-evidence > .line {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.ws .screen-evidence article {
+  padding: 12px 0;
+  border-top: var(--rule);
+}
+.ws .screen-evidence p {
+  margin: 0 0 4px;
+}
+.ws .screen-evidence blockquote {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.ws .screen-evidence cite {
+  font-style: normal;
+  font-weight: 650;
+  color: var(--accent-ink);
+}
+.ws .screen-evidence .missing {
+  color: #a33a1d;
+}
+.ws .operation-runner {
+  position: fixed;
+  left: -4000px;
+  top: 0;
+  width: 1200px;
+  height: 800px;
+}
+.ws .coverage {
+  margin: 4px 0;
+  font-size: 13px;
+  color: #6f6259;
+}
+.ws .check-meta {
+  white-space: normal;
+}
+.ws .operation {
+  display: block;
+  font-weight: 650;
+}
+.ws .operation[data-state='조작 확인'] {
+  color: #245c2f;
+}
+.ws .operation:is([data-state='조작 실패'], [data-state='미지원']) {
+  color: #a33a1d;
+}
+.ws .operations {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 13px;
+}
+@media (max-width: 820px) {
+  .ws .screen-evidence {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    width: auto;
+    max-height: 70dvh;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 30px #412c1933;
+  }
 }
