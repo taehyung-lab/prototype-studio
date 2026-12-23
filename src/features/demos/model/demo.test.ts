@@ -74,13 +74,19 @@ describe('빠짐없이 확인', () => {
     );
     expect(notes).toEqual([text()]);
     expect(missingRefs(['a1i1q1', 'a1i1q2'], notes)).toEqual(['a1i1q2']);
-    const demo = { screens: [screen('list', ['a1i1'])], notes, problems: [] } as unknown as Demo;
+    const demo = {
+      screens: [screen('list', ['a1i1'])],
+      notes,
+      problems: [],
+      unsure: [],
+    } as unknown as Demo;
     expect(countLinks(demo, [unit('a1', ['a1i1', 'a1i2'], ['a1i1q1', 'a1i1q2'])])).toEqual({
       refs: 2,
       linked: 1,
       screens: 2,
       placed: 1,
       problems: 0,
+      unsure: 0,
     });
   });
 });

@@ -55,6 +55,8 @@ export type Group = (typeof groups)[keyof typeof groups];
 export type Seen = {
   controls: { from: string; name: string; group: Group }[];
   texts: string[];
+  /** 선택지, 흐린 안내 글, 상태 표시. 자료의 값일 수도 있어 없는 글이어도 문제로 단정하지 않는다. */
+  hints: string[];
 };
 
 /** 띄어쓰기와 기호를 뺀 글자. 시안의 '이름 *'과 화면의 '이름'을 같게 본다. */
@@ -135,6 +137,15 @@ const label = (x: Pick<Item, 'kind' | 'text'>) => x.kind + (x.text ? ' ' + x.tex
 /** 자료에 따라 보이지 않아도 되는 항목. 칸과 열은 언제나 화면의 구성이므로 AI가 그렇게 읽었어도 빼지 않는다. */
 const depends = (x: Item) => x.sample && ['글', '버튼', '체크박스', '라디오'].includes(x.kind);
 
+/** 자료 어디에도 없는 낱말이 들어 있는지. 숫자와 기호는 보지 않는다. source는 letters를 거친 글이다. */
+const madeUp = (text: string, source: string) =>
+  text.split(/[^\p{L}]+/u).some((w) => w.length > 1 && !source.includes(letters(w)));
+/** 자료에 없는 글만 고른다. */
+export const unknownTexts = (texts: string[], known: string) => {
+  const source = letters(known);
+  return [...new Set(texts.map((t) => t.trim()))].filter((t) => madeUp(t, source));
+};
+
 /** 화면 한 상태를 항목 목록과 양쪽으로 맞춰 본다. known은 자료의 모든 글과 가상 값이다. */
 export function compareView(seen: Seen, items: Item[], known: string): string[] {
   const found: string[] = [];
@@ -154,9 +165,13 @@ export function compareView(seen: Seen, items: Item[], known: string): string[] 
     if (!depends(x) && (x.kind in groups ? !shown.has(x.id) : !text.includes(letters(x.text))))
       found.push(`빠진 항목: ${label(x)} (${x.id})`);
   const source = letters(known + ' ' + items.map((x) => x.text + ' ' + x.value).join(' '));
-  for (const t of seen.texts) {
-    const made = t.split(/[^\p{L}]+/u).filter((w) => w.length > 1 && !source.includes(letters(w)));
-    if (made.length) found.push(`자료에 없는 글: ${t.trim().slice(0, 60)}`);
-  }
+  // 앞부분이 같으면 같은 항목으로 보므로, 버튼 이름에 덧붙인 뜻은 여기서 드러난다.
+  // 모양만 적은 아이콘은 시안에 이름이 없으니 빼고 본다.
+  const named = seen.controls.filter((c) => {
+    const item = c.group === '누르기' && items.find((x) => x.id === c.from);
+    return item && shown.has(item.id) && letters(item.text) && !/^\[.*\]$/.test(item.text.trim());
+  });
+  for (const t of [...seen.texts, ...named.map((c) => c.name)])
+    if (madeUp(t, source)) found.push(`자료에 없는 글: ${t.trim().slice(0, 60)}`);
   return [...new Set(found)];
 }

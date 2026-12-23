@@ -94,6 +94,8 @@ export type Demo = {
   scripts: Record<string, string>;
   /** 자동으로 고친 뒤에도 남은 문제. */
   problems: string[];
+  /** 앱이 맞는지 틀린지 가리지 못한 것. 고치지 않고 사람에게 보인다. */
+  unsure: string[];
 };
 export type DemoVersion = {
   number: number;
@@ -104,7 +106,15 @@ export type DemoVersion = {
   summary: string;
   /** 바뀐 곳. 첫 버전은 비어 있다. */
   changed: string[];
-  counts: { refs: number; linked: number; screens: number; placed: number; problems: number };
+  /** unsure가 없으면 시안과 맞춰 보기 전에 만든 버전이다. */
+  counts: {
+    refs: number;
+    linked: number;
+    screens: number;
+    placed: number;
+    problems: number;
+    unsure?: number;
+  };
 };
 export type DemoWork = {
   /** 보관한 답을 나눠 쓰는 범위. 답을 쓸 수 없어 멈췄으면 바꿔서, 이어 할 때 새로 묻게 한다. */
@@ -145,6 +155,7 @@ export type DemoView = DemoSummary & {
   materials: { name: string; type: DemoMaterial['type']; gaps: string[] }[];
   proposals: { id: string; text: string; proposal: string; round: number }[];
   problems: string[];
+  unsure: string[];
   /** 자료에 동작이 없어 누르면 그렇게 알리는 것. */
   unknown: string[];
 };
@@ -251,6 +262,7 @@ export function countLinks(demo: Demo, units: Unit[]): DemoVersion['counts'] {
     screens: originals.length,
     placed: originals.filter((x) => placed.has(x)).length,
     problems: demo.problems.length,
+    unsure: demo.unsure.length,
   };
 }
 

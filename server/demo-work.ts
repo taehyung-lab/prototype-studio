@@ -34,7 +34,7 @@ import {
   type Item,
 } from '../src/features/demos/model/source';
 import type { Unit } from '../src/features/demos/model/materials';
-import type { Problems } from './demo-check';
+import type { Checked, Problems } from './demo-check';
 
 /**
  * 시연 만들기와 고치기. 저장은 하지 않는다(demos.ts).
@@ -52,7 +52,7 @@ export type Ask = <T extends z.ZodType>(
 export type Tools = {
   ask: Ask;
   /** source는 자료의 모든 글이다. */
-  check: (demo: Demo, source: string) => Promise<Problems>;
+  check: (demo: Demo, source: string) => Promise<Checked>;
   /** 지금 하는 일과 끝난 묶음 수. */
   progress: (step: string, done?: number, total?: number) => void;
   /** 묶음 하나가 끝날 때마다 볼 수 있는 데까지의 시연. */
@@ -212,7 +212,7 @@ const merge = (a: Problems, unit: string, found: string[]) => {
   if (found.length) a[unit] = [...new Set([...(a[unit] ?? []), ...found])];
 };
 /** 문법, 이름, 버튼 순서로 확인한다. 문법이 틀리면 그 묶음은 실행되지 않으므로 먼저 본다. */
-async function inspect(tools: Tools, demo: Demo, source: string): Promise<Problems> {
+async function inspect(tools: Tools, demo: Demo, source: string): Promise<Checked> {
   const problems: Problems = {};
   const ready: Record<string, string> = {};
   for (const [unit, script] of Object.entries(demo.scripts)) {
@@ -224,10 +224,10 @@ async function inspect(tools: Tools, demo: Demo, source: string): Promise<Proble
     }
   }
   const pressed = await tools.check({ ...demo, scripts: ready }, source);
-  for (const [unit, found] of Object.entries(pressed)) merge(problems, unit, found);
-  return problems;
+  for (const [unit, found] of Object.entries(pressed.problems)) merge(problems, unit, found);
+  return { problems, unsure: pressed.unsure };
 }
-/** 찾은 문제를 그 묶음의 코드만 고쳐 두 번까지 바로잡는다. 고친 코드가 문법부터 틀리면 버린다. */
+/** 찾은 문제를 그 묶음의 코드만 고쳐 두 번까지 바로잡는다. 확인하지 못한 것은 고치지 않는다. 고친 코드가 문법부터 틀리면 버린다. */
 async function repair(
   tools: Tools,
   demo: Demo,
@@ -235,15 +235,16 @@ async function repair(
   already: string[] = []
 ): Promise<Demo> {
   let problems: Problems = {};
+  let unsure: string[];
   const left = () =>
     Object.entries(problems).flatMap(([unit, found]) => found.map((p) => unit + ' ' + p));
   for (let round = 0; ; round++) {
     tools.progress(round ? '고친 화면 다시 눌러 보기' : '시안과 맞춰 보고 버튼 눌러 보기');
-    problems = await inspect(tools, demo, source);
+    ({ problems, unsure } = await inspect(tools, demo, source));
     const units = Object.keys(problems).filter((u) =>
       problems[u]!.some((p) => !already.includes(u + ' ' + p))
     );
-    if (!units.length || round === 2) return { ...demo, problems: left() };
+    if (!units.length || round === 2) return { ...demo, problems: left(), unsure };
     tools.progress('찾은 문제 고치기', 0, units.length);
     let done = 0;
     if (units.includes('rules')) {
@@ -329,7 +330,7 @@ export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
     samples
   );
   const base = { ...answer, rules: soundRules(answer.rules, source) };
-  const demo: Demo = { screens, base, notes, items, scripts: {}, problems: [] };
+  const demo: Demo = { screens, base, notes, items, scripts: {}, problems: [], unsure: [] };
   const drawn = units.filter((u) => screens.some((s) => s.unit === u.id));
   let done = 0;
   progress('화면 만들기', 0, drawn.length);
@@ -355,6 +356,19 @@ export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
   );
 }
 
+/** 화면은 고치지 않고 글만 바꾼 정리글. 고치지 않은 화면에 새 글이 들어갔다고 하지 않는다. */
+const unshown = (before: Note[], notes: Note[], screens: Screen[], fixed: string[]) =>
+  notes.map((n): Note => {
+    const old = before.find((x) => x.id === n.id);
+    const touched = screens.some((s) => n.screens.includes(s.id) && fixed.includes(s.unit));
+    if (touched || old?.text === n.text) return n;
+    return {
+      ...n,
+      shown: old && old.shown !== '없음' ? '일부만' : '없음',
+      reason: '정리글만 바뀌고 화면은 고치지 않음',
+    };
+  });
+
 /** 바꿀 것을 알 수 없어 개발자에게 물어야 한다. */
 export class NeedsAnswer extends Error {}
 
@@ -374,6 +388,13 @@ export async function changeDemo(
   // 개발자가 요청한 글도 화면에 둘 수 있는 근거다.
   const source = sourceOf([...units, ...added]) + '\n' + change.text;
   let demo = before;
+  /** 고칠 묶음이 시안의 항목을 읽기 전에 만든 것이면 목록 대신 그 사실을 준다. */
+  const itemsOf = (unit: string) => {
+    const mine = demo.screens.filter((s) => s.unit === unit);
+    return mine.some((s) => s.from.length) && !mine.some((s) => s.from.some((v) => demo.items[v]))
+      ? '이 화면은 시안의 항목을 읽기 전에 만들어 항목 목록이 없다. 지금 있는 항목은 번호가 없어도 그대로 두고, 요청에 없는 항목은 더하지 않는다.'
+      : itemList(demo, mine);
+  };
   const summaries: string[] = [];
   const tasks = new Map<string, string[]>();
   const rulesBefore = before.base.rules;
@@ -466,10 +487,7 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
       const { edits } = await ask(
         '수정 ' + unit,
         editsAnswer,
-        `시연 화면 코드에서 아래 할 일에 필요한 곳만 바꾼다. 다른 동작과 문구는 그대로 둔다. old는 코드에 정확히 한 번 나오는 원문 조각, new는 바꿀 내용이다.\n[코드의 약속] ${codeGuide}\n항목 목록:\n${itemList(
-          demo,
-          demo.screens.filter((s) => s.unit === unit)
-        )}\n${shared(demo)}${guard}할 일:\n${what.join('\n')}\n원래 요청: ${change.text}\n코드:\n${script}`
+        `시연 화면 코드에서 아래 할 일에 필요한 곳만 바꾼다. 다른 동작과 문구는 그대로 둔다. old는 코드에 정확히 한 번 나오는 원문 조각, new는 바꿀 내용이다.\n[코드의 약속] ${codeGuide}\n항목 목록:\n${itemsOf(unit)}\n${shared(demo)}${guard}할 일:\n${what.join('\n')}\n원래 요청: ${change.text}\n코드:\n${script}`
       );
       const { code, missed } = applyEdits(script, edits);
       // 일부만 바뀐 코드는 요청을 반영한 것처럼 보이므로 쓰지 않는다.
@@ -485,30 +503,29 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
     }),
   ]);
   demo = { ...demo, notes: settleShown(demo.notes, demo.screens, reports) };
+  const sameRules = JSON.stringify(demo.base.rules) === JSON.stringify(rulesBefore);
+  if (asked && sameRules)
+    demo = { ...demo, notes: unshown(before.notes, demo.notes, demo.screens, [...tasks.keys()]) };
   const next = await repair(tools, { ...demo, scripts }, source, before.problems);
   if (asked && next.problems.some((p) => !before.problems.includes(p)))
     throw Object.assign(Error('worse'), { code: 'worse' });
-  return {
-    demo: next,
-    summary: summaries.filter(Boolean).join(' '),
-    changed: [
-      ...next.base.rules
-        .filter((r) => rulesBefore.find((x) => x.name === r.name)?.code !== r.code)
-        .map((r) => '공통 규칙 · ' + r.meaning),
-      ...Object.entries(next.scripts).flatMap(([u, code]) => {
-        const mine = next.screens.filter((s) => s.unit === u);
-        const { shared, screens } = changedScreens(before.scripts[u], code, mine);
-        const name = (s: Screen) => s.menu + ' > ' + s.title;
-        return [
-          ...(shared
-            ? ['함께 쓰는 코드(영향받을 수 있는 화면) · ' + mine.map(name).join(', ')]
-            : []),
-          ...screens.map((s) => '화면 · ' + name(s)),
-        ];
-      }),
-      ...next.notes
-        .filter((n) => before.notes.find((x) => x.id === n.id)?.text !== n.text)
-        .map((n) => '정리글 · ' + n.text),
-    ],
-  };
+  const changed = [
+    ...next.base.rules
+      .filter((r) => rulesBefore.find((x) => x.name === r.name)?.code !== r.code)
+      .map((r) => '공통 규칙 · ' + r.meaning),
+    ...Object.entries(next.scripts).flatMap(([u, code]) => {
+      const mine = next.screens.filter((s) => s.unit === u);
+      const { shared, screens } = changedScreens(before.scripts[u], code, mine);
+      const name = (s: Screen) => s.menu + ' > ' + s.title;
+      return [
+        ...(shared ? ['함께 쓰는 코드(영향받을 수 있는 화면) · ' + mine.map(name).join(', ')] : []),
+        ...screens.map((s) => '화면 · ' + name(s)),
+      ];
+    }),
+    ...next.notes
+      .filter((n) => before.notes.find((x) => x.id === n.id)?.text !== n.text)
+      .map((n) => '정리글 · ' + n.text),
+  ];
+  if (asked && !changed.length) throw Object.assign(Error('same'), { code: 'same' });
+  return { demo: next, summary: summaries.filter(Boolean).join(' '), changed };
 }

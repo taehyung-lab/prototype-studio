@@ -44,9 +44,10 @@ const demo = (script: string, code = '(db,x)=>x*2'): Demo => ({
   notes: [],
   items: {},
   problems: [],
+  unsure: [],
   scripts: { a1: script },
 });
-const run = (d: Demo) => pressEverything(d, new AbortController().signal);
+const run = async (d: Demo) => (await pressEverything(d, new AbortController().signal)).problems;
 const cases: [string, string, string, string][] = [
   ['팝업 안에서만 나는 오류', 'close();Demo.redraw()', 'nothing.here=1', '등록 > 저장'],
   ['공통 자료에 없는 열에 저장', ',price:String', ',cost:String', 'bookings.cost'],
@@ -65,7 +66,8 @@ for (const [name, from, to, found] of cases)
 /** 시안 두 장(목록, 등록 팝업)을 상태로 가진 화면. 어떤 업무든 같은 기준인지 보려고 도서 대출로 쓴다. */
 const drawn = `Demo.screen('loans',(el,ctx)=>{
   el.innerHTML='<h1>대출 목록</h1><label>회원 이름<input data-from="b1i1.2"></label><button class="open" data-from="b1i1.3">대출 등록</button><table><tr><th data-from="b1i1.4">반납일</th></tr><tr><td>2026-01-02</td></tr></table>';
-  const open=()=>Demo.modal('<h2>대출 등록</h2><input aria-label="도서명" data-from="b1i2.2"><button data-from="b1i2.3">저장</button>');
+  const open=()=>Demo.modal('<h2>대출 등록</h2><input aria-label="도서명" data-from="b1i2.2"><button data-from="b1i2.3">저장</button>',(box,close)=>{
+    box.querySelector('button').onclick=()=>{Demo.db.bookings.push({id:Demo.nextId('bookings'),price:box.querySelector('input').value});close();Demo.redraw()}});
   el.querySelector('.open').onclick=()=>Demo.go('loans',{view:'b1i2'});
   if(ctx.view==='b1i2')open()});`;
 const list = (view: string, all: [string, string][]) =>

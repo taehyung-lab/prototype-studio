@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -95,6 +95,7 @@ let demos: Demos;
 let asked: { kind: Kind; prompt: string }[];
 let answers: Partial<Record<Kind, (prompt: string) => unknown>>;
 let check: (demo: Demo, source: string) => Problems;
+let unsure: string[];
 const unitOf = (prompt: string) => prompt.match(/### 묶음 (\w)1 /)![1]!;
 /** 정리해 달라고 물은 번호. */
 const numbers = (prompt: string) => prompt.match(/번호: (.+)/)![1]!.split(', ');
@@ -138,7 +139,11 @@ const ask: AskAI = async (schema, prompt, _pictures, signal) => {
   return parsed.data as z.infer<typeof schema>;
 };
 const open = () =>
-  createDemos({ folder, ask, check: async (demo, _signal, source) => check(demo, source) });
+  createDemos({
+    folder,
+    ask,
+    check: async (demo, _signal, source) => ({ problems: check(demo, source), unsure }),
+  });
 const settled = async (id: string) => {
   for (;;) {
     const view = await demos.view(id);
@@ -155,6 +160,7 @@ beforeEach(async () => {
   asked = [];
   answers = {};
   check = () => ({});
+  unsure = [];
   demos = open();
 });
 afterEach(async () => {
@@ -223,6 +229,15 @@ describe('만들기', () => {
     expect(count('fix')).toBe(2);
     expect(view.problems).toEqual(['a1 s_a: 오류']);
     expect(view.versions[0]!.counts.problems).toBe(1);
+  });
+  it('확인하지 못한 것은 고치지 않고 버전에 따로 남긴다', async () => {
+    unsure = ['업무 > 목록: 시안과 맞춰 보지 못함'];
+    const view = await make();
+    expect(count('fix')).toBe(0);
+    expect(view.problems).toEqual([]);
+    expect(view.unsure).toEqual(unsure);
+    expect(view.versions[0]!.counts).toMatchObject({ problems: 0, unsure: 1 });
+    expect(await html(view.id, 1)).toContain(unsure[0]);
   });
   it('공통 규칙이 계산 예와 다르면 규칙을 고친다', async () => {
     check = (demo): Problems =>
@@ -433,6 +448,38 @@ describe('수정 요청', () => {
     answers.edit = normal.edit;
     await demos.retry(id);
     expect((await settled(id)).versions).toHaveLength(2);
+  });
+  it('바뀐 것이 하나도 없으면 완료라고 하지 않는다', async () => {
+    const { id } = await make();
+    await change(id);
+    expect(await settled(id)).toMatchObject({
+      versions: [{ number: 1 }],
+      work: { state: 'stopped', problem: expect.stringContaining('바뀐 것이 없') },
+    });
+  });
+  it('정리글만 바꾸는 요청은 받되, 화면에 반영됐다고 말하지 않는다', async () => {
+    const { id } = await make();
+    let after: Demo | undefined;
+    check = (demo) => ((after = demo), {});
+    answers.plan = () => ({
+      ...noPlan,
+      notes: [{ ...note(['a1i1q1'], '고친 글'), replaces: 'n1' }],
+    });
+    await change(id);
+    expect((await settled(id)).versions).toHaveLength(2);
+    expect(after!.notes[0]).toMatchObject({ text: '고친 글', shown: '일부만' });
+  });
+  it('항목을 읽기 전에 만든 버전은 고칠 수 있고, 목록이 없다는 이유로 있던 항목을 빼게 하지 않는다', async () => {
+    const { id } = await make();
+    const path = join(folder, 'demos', id, 'v1.json');
+    const old = JSON.parse(await readFile(path, 'utf8')) as Partial<Demo>;
+    delete old.items;
+    delete old.unsure;
+    await writeFile(path, JSON.stringify(old));
+    answers.plan = () => ({ ...noPlan, tasks: [{ unit: 'b1', what: '단추 이름', notes: [] }] });
+    await change(id);
+    expect((await settled(id)).versions).toHaveLength(2);
+    expect(asked.find((x) => x.kind === 'edit')!.prompt).toContain('항목 목록이 없다');
   });
   it('무엇을 바꿀지 모르면 추측하지 않고 묻는다', async () => {
     const { id } = await make();

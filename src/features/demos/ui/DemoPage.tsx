@@ -255,6 +255,14 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
               <b>시안과 다르거나 고치지 못한 곳</b> {p}
             </p>
           ))}
+          {d.unsure.length > 0 && (
+            <details>
+              <summary>앱이 확인하지 못한 것 {d.unsure.length}개</summary>
+              {d.unsure.map((x) => (
+                <p key={x}>{x}</p>
+              ))}
+            </details>
+          )}
           {d.unknown.length > 0 && (
             <details>
               <summary>자료에 동작이 없는 버튼 {d.unknown.length}개</summary>

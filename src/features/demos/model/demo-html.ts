@@ -23,7 +23,8 @@ export function stageHtml(demo: Demo) {
   const runtime = `(()=>{
 const $=s=>document.querySelector(s),screens={},views=${json(Object.fromEntries(demo.screens.map((s) => [s.id, viewsOf(s)])))},tables=${json(demo.base.tables)},problems=window.problems=[];
 let now='',ctx={};
-const say=m=>{m=now+': '+m;if(!problems.includes(m))problems.push(m)};
+// 뒤에 붙는 #묶음은 그 일을 한 코드가 있는 묶음이다. 다른 묶음의 화면으로 옮겨 간 뒤에 난 오류도 원인을 찾는다.
+const say=(m,e=new Error())=>{const u=/([a-z]+\\d+):\\d+:\\d+\\)?$/m.exec(e?.stack??'');m=now+': '+m+(u?' #'+u[1]:'');if(!problems.includes(m))problems.push(m)};
 // 화면 코드의 이름은 묶음 번호라, 오류가 난 자리를 '묶음:줄:칸'으로 알 수 있다.
 const where=e=>{const m=/([a-z]+\\d+):(\\d+):(\\d+)\\)?$/m.exec(e?.stack??'');return m?' @'+m.slice(1).join(':'):''};
 const plain=k=>typeof k!=='string'||k in Object.prototype||k==='toJSON'||k==='then';
@@ -36,7 +37,7 @@ for(const t of tables){
 const named=(o,what)=>new Proxy(o,{get:(o,k)=>{if(!plain(k)&&!(k in o))say(what+' '+k);return o[k]}});
 const db=named(rows,'공통 자료에 없는 표');
 const rules={};
-function draw(){const el=document.createElement('div');$('#stage').replaceChildren(el);try{screens[now](el,ctx)}catch(e){say('그리지 못함 '+(ctx.view??'')+' '+e.message+where(e));el.textContent='이 화면을 그리지 못했습니다.'}}
+function draw(){const el=document.createElement('div');$('#stage').replaceChildren(el);try{screens[now](el,ctx)}catch(e){say('그리지 못함 '+(ctx.view??'')+' '+e.message+where(e),e);el.textContent='이 화면을 그리지 못했습니다.'}}
 const closeModal=()=>{const m=$('#modal');m.hidden=true;m.replaceChildren()};
 window.Demo={db,context:{},rules:named(rules,'공통 규칙에 없는 이름'),
   esc:v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),
@@ -49,9 +50,9 @@ window.Demo={db,context:{},rules:named(rules,'공통 규칙에 없는 이름'),
   missing:names=>Demo.toast('비어 있어 저장하지 않았습니다: '+names.map(n=>n.replace(/[\\s*]+$/,'')).join(', ')),
   toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(t.timer);t.timer=setTimeout(()=>{t.hidden=true},2500)},
   modal(html,f){const m=$('#modal'),b=document.createElement('div');b.className='mbox';b.setAttribute('role','dialog');b.innerHTML=html;m.replaceChildren(b);m.hidden=false;m.onclick=e=>{if(e.target===m)closeModal()};f?.(b,closeModal)}};
-window.made=()=>Object.keys(screens);
-addEventListener('error',e=>say(e.message+where(e.error)));
-addEventListener('unhandledrejection',e=>say(String(e.reason?.message??e.reason)+where(e.reason)));
+window.made=()=>Object.keys(screens);window.at=()=>({screen:now,view:ctx.view});
+addEventListener('error',e=>say(e.message+where(e.error),e.error));
+addEventListener('unhandledrejection',e=>say(String(e.reason?.message??e.reason)+where(e.reason),e.reason));
 addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.go==='string')Demo.go(e.data.go,{view:e.data.view})});
 })();`;
   const rules = demo.base.rules.map(
@@ -94,6 +95,7 @@ export function demoHtml({
     names,
     unknown: unknownActions(demo.scripts),
     problems: demo.problems,
+    unsure: demo.unsure,
     ready: Object.keys(demo.scripts),
   };
   const shell = `(()=>{
@@ -118,7 +120,7 @@ function summary(){
   const lines=(title,items)=>{if(!items.length)return;const ul=make('ul');ul.append(...items.map(x=>make('li',x)));doc.append(make('h2',title+' '+items.length+'건'),ul)};
   list('정해야 할 것',D.notes.filter(n=>n.status==='미확정'||n.status==='방향만 합의'||n.proposal));
   list('합의했지만 시연에 없는 것',D.notes.filter(n=>n.status==='합의'&&n.shown==='없음'&&!n.proposal));
-  lines('자료에 동작이 없는 것',D.unknown);lines('시안과 다른 채로 남은 것',D.problems);
+  lines('자료에 동작이 없는 것',D.unknown);lines('시안과 다른 채로 남은 것',D.problems);lines('앱이 확인하지 못한 것',D.unsure);
   const first=n=>D.screens.find(s=>n.screens.includes(s.id));
   for(const menu of [...new Set(D.screens.map(s=>s.menu)),undefined])list(menu??'화면이 없는 내용',D.notes.filter(n=>first(n)?.menu===menu));
 }

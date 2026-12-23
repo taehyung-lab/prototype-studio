@@ -21,7 +21,7 @@ import { demoSandbox } from '../src/features/demos/model/demo-address';
 import { demoHtml } from '../src/features/demos/model/demo-html';
 import { toUnits, type DemoMaterial } from '../src/features/demos/model/materials';
 import { runCodex } from './codex';
-import { pressEverything, type Problems } from './demo-check';
+import { pressEverything, type Checked } from './demo-check';
 import { changeDemo, makeDemo, NeedsAnswer } from './demo-work';
 import { localRequest, readBody } from './workspace';
 
@@ -55,6 +55,7 @@ const messages: Record<string, string> = {
   browser:
     '버튼을 눌러 볼 브라우저를 열지 못했습니다. 터미널에서 pnpm exec playwright install chromium을 실행하세요.',
   edit: '화면 코드의 고칠 곳을 정확히 찾지 못해 시연을 바꾸지 않았습니다. 다시 시도하거나 요청을 나눠 주세요.',
+  same: '요청으로 바뀐 것이 없어 새 버전을 만들지 않았습니다. 바꿀 화면과 내용을 더 자세히 적어 주세요.',
   worse:
     '고친 화면에서 새 문제가 나와 시연을 바꾸지 않았습니다. 이전 버전은 그대로입니다. 요청을 나눠 다시 시도해 주세요.',
   restart: '서버가 다시 시작되어 멈췄습니다. 이어서 하면 끝난 부분은 다시 묻지 않습니다.',
@@ -79,7 +80,7 @@ export function createDemos({
 }: {
   folder: string;
   ask: AskAI;
-  check?: (demo: Demo, signal: AbortSignal, source: string) => Promise<Problems>;
+  check?: (demo: Demo, signal: AbortSignal, source: string) => Promise<Checked>;
   parallel?: number;
   onLog?: (entry: object) => void;
 }) {
@@ -101,6 +102,7 @@ export function createDemos({
     return {
       ...demo,
       items: demo.items ?? {},
+      unsure: demo.unsure ?? ['이 버전은 시안과 맞춰 보기 전에 만들었습니다.'],
       notes: demo.notes.map((n) => ({ ...n, adds: n.adds ?? [] })),
     };
   };
@@ -265,7 +267,7 @@ export function createDemos({
           message: (e as Error).message.slice(0, 200),
         });
       // 답은 받았지만 쓸 수 없었다. 같은 답을 다시 꺼내면 또 멈춘다.
-      const unusable = e instanceof NeedsAnswer || ['edit', 'worse'].includes(code);
+      const unusable = e instanceof NeedsAnswer || ['edit', 'worse', 'same'].includes(code);
       ended = {
         ...job,
         state: 'stopped',
@@ -320,6 +322,7 @@ export function createDemos({
             : []
         ),
         problems: demo?.problems ?? [],
+        unsure: demo?.unsure ?? [],
         unknown: unknownActions(demo?.scripts ?? {}),
       };
     },

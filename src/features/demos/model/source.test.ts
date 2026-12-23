@@ -32,6 +32,7 @@ const good: Seen = {
     { from: 'a1i1.6', name: '검색', group: '누르기' },
   ],
   texts: ['대출 목록', '2026-03-04', '가상회원'],
+  hints: [],
 };
 const note = (over: Partial<Note> = {}): Note => ({
   id: 'n1',
@@ -150,7 +151,7 @@ describe('글로 더하는 항목', () => {
   it('건수와 쪽 번호는 자료에 따라 달라도 되지만, 칸과 열은 그렇게 읽었어도 있어야 한다', () => {
     const missing = (kind: '버튼' | '입력칸', sample: boolean) =>
       compareView(
-        { controls: [], texts: [] },
+        { controls: [], texts: [], hints: [] },
         [{ id: 'x', kind, text: '67', value: '', sample }],
         ''
       );
