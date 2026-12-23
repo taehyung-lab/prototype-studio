@@ -7,12 +7,22 @@ import { demoSandbox } from '../../src/features/demos/model/demo-address';
 import { createDemos, readDemoAddress, runDemoCommand, type Demos } from '../../server/demos';
 
 /** 개발 서버 대신 이 과정에서 실제 저장·작업·버튼 검사를 돌리고, AI 답만 가짜로 준다. Codex를 부르지 않는다. */
-type Answers = { fail?: string; pictures: number[]; prompts: string[]; hold?: Promise<void> };
+type Answers = {
+  fail?: string;
+  pictures: number[];
+  prompts: string[];
+  hold?: Promise<void>;
+  /** 이 말로 시작하는 물음만 붙잡아 둔다. */
+  holdAt?: string;
+};
 const note = (refs: string[], text: string, status = '합의') => ({
   refs,
   screens: ['list'],
   status,
   text,
+  topic: '예약 찾기',
+  teams: [],
+  talk: '전화번호로 찾자는 의견도 있었다',
   adds: [],
   shown: '시연에 있음',
   reason: '',
@@ -95,7 +105,7 @@ const test = base.extend<{ ai: Answers; server: { demos: Demos } }>({
           ask: async (schema, prompt, pictures) => {
             ai.prompts.push(prompt);
             ai.pictures.push(pictures.length);
-            await ai.hold;
+            if (!ai.holdAt || prompt.startsWith(ai.holdAt)) await ai.hold;
             if (ai.fail && prompt.startsWith(ai.fail)) throw Error('quota');
             return schema.parse(reply(prompt)) as z.infer<typeof schema>;
           },
@@ -235,7 +245,16 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await shell.getByRole('button', { name: '전체 정리' }).click();
   const whole = shell.getByRole('article', { name: '전체 정리' });
   await expect(whole.getByText('합의 1건')).toBeVisible();
-  await expect(whole.getByText('이름으로 예약을 찾는다')).toBeVisible();
+  await expect(whole.getByRole('heading', { name: '주 내용' })).toBeVisible();
+  await expect(whole.getByText('예약 찾기: 이름으로 예약을 찾는다')).toBeVisible();
+  await expect(whole.getByRole('heading', { name: /팀별 안건/ })).toBeVisible();
+  await expect(whole.getByText('오간 이야기: 전화번호로 찾자는 의견도 있었다')).toBeVisible();
+  // 근거가 된 원문은 앱에서만 펼쳐 본다.
+  await whole.getByRole('button', { name: '원문 보기' }).first().click();
+  const original = page.getByRole('region', { name: '원문' });
+  await expect(original).toContainText('이름으로 찾습니다');
+  await original.getByRole('button', { name: '원문 닫기' }).click();
+  await expect(original).toBeHidden();
   await expect(whole.getByText('자료에 동작이 없는 것 1건')).toBeVisible();
   await shell.getByRole('button', { name: '예약 목록' }).click();
   await expect(whole).toBeHidden();
@@ -257,7 +276,9 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await page.getByRole('button', { name: '1차 시연 v1' }).click();
   await expect(stage(page).getByText('1000원')).toBeVisible();
   await expect(page.getByRole('button', { name: '수정 요청' })).toBeDisabled();
+  expect(html).not.toContain('이름으로 찾습니다');
   await page.setContent(html);
+  await expect(page.getByRole('button', { name: '원문 보기' })).toHaveCount(0);
   await expect(page.frameLocator('#demo').getByText('2500원')).toBeVisible();
   await expect(page.getByAltText('원래 시안')).toBeVisible();
 });
@@ -333,6 +354,21 @@ test('양식이 다른 JSON과 읽지 못한 링크는 이유를 알리고, 빠�
   await page.getByRole('button', { name: /빼기/ }).click();
   await expect(page.getByRole('button', { name: '시연 만들기' })).toBeEnabled();
   expect(ai.prompts).toEqual([]);
+});
+test('정리가 끝나면 시연을 기다리지 않고 정리본부터 열린다', async ({ page, ai }) => {
+  let release = () => {};
+  ai.hold = new Promise<void>((done) => (release = done));
+  ai.holdAt = '업무 시연 중';
+  await start(page);
+  const shell = page.frameLocator('iframe[title$="시연"]');
+  const whole = shell.getByRole('article', { name: '전체 정리' });
+  await expect(whole.getByText('예약 찾기: 이름으로 예약을 찾는다')).toBeVisible();
+  await expect(whole.getByText('시연은 아직 만드는 중입니다')).toBeVisible();
+  await expect(whole.getByText('합의했지만 시연에 없는 것')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '내려받기' })).toHaveCount(0);
+  release();
+  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
+  await expect(stage(page).getByText('예약 1건')).toBeVisible();
 });
 test('만들다 멈추면 이유를 보이고, 새로고침한 뒤에도 이어서 끝낸다', async ({ page, ai }) => {
   ai.fail = '업무 시연 중';

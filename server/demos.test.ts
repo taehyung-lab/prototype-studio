@@ -51,6 +51,9 @@ const note = (
   reason: '',
   replaces: '',
   relation: '새 내용',
+  topic: '안건',
+  teams: [] as string[],
+  talk: '',
 });
 const priceRule = (code: string) => ({
   name: 'price',
@@ -570,6 +573,85 @@ describe('회차 저장', () => {
 });
 
 /** 이미 합의한 것은 개발자가 고르기 전에는 어떤 길로도 바뀌지 않아야 한다. */
+describe('정리본', () => {
+  const secret = '원문에만 있는 말을 그대로 적은 문장';
+  const spoken = (): DemoMaterial => {
+    const m = plan('예약') as Extract<DemoMaterial, { type: 'plan' }>;
+    m.specs[0]!.screens[0]!.questions[0]!.answers[0]!.content = secret;
+    return m;
+  };
+  it('팀은 질문에 적힌 역할과 글에 있는 이름만 쓰고, 지어낸 팀은 뺀다', async () => {
+    let made: Demo | undefined;
+    check = (demo) => ((made = demo), {});
+    answers.notes = (p) => ({
+      notes: numbers(p).map((r) => ({ ...note([r]), teams: ['마케팅팀', '없는팀'] })),
+    });
+    await make([plan('예약'), { type: 'text', name: '회의', body: '마케팅팀이 쿠폰을 요청했다' }]);
+    const teams = (ref: string) => made!.notes.find((n) => n.refs.includes(ref))!.teams;
+    expect(teams('a1i1q1')).toEqual(['운영']);
+    expect(teams('bp1')).toEqual(['마케팅팀']);
+  });
+  it('내려받는 파일에는 원문이 없고, 앱에서만 번호로 원문을 본다', async () => {
+    answers.notes = (p) => ({
+      notes: numbers(p).map((r) => ({
+        ...note([r]),
+        adds:
+          r === 'a1i1q1'
+            ? [
+                {
+                  kind: '버튼',
+                  text: '확정',
+                  places: ['s_a'],
+                  replaces: '',
+                  uses: [],
+                  quote: secret,
+                },
+              ]
+            : [],
+      })),
+    });
+    const { id } = await make([spoken()]);
+    expect(await readFile(join(folder, 'demos', id, 'v1.json'), 'utf8')).toContain(secret);
+    expect(await html(id, 1)).not.toContain(secret);
+    const got = await runDemoCommand(
+      demos,
+      JSON.stringify({ op: 'originals', id, refs: ['a1i1q1', '없는번호'] })
+    );
+    expect(got).toMatchObject([{ ref: 'a1i1q1', from: '예약 기획안' }]);
+    expect((got as { text: string }[])[0]!.text).toContain(secret);
+  });
+  it('시연을 다 만들기 전에 정리본부터 볼 수 있고, 아직 만들지 않은 것을 빠졌다고 하지 않는다', async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    demos = createDemos({
+      folder,
+      ask: async (schema, prompt, pictures, signal) => {
+        if (kindOf(prompt) === 'base') await held;
+        return ask(schema, prompt, pictures, signal);
+      },
+      check: async () => ({ problems: {}, unsure: [] }),
+    });
+    const { id } = await demos.create('시연', materials);
+    while (!(await demos.view(id)).work?.ready) await new Promise((done) => setTimeout(done, 5));
+    const early = await demos.html(id, undefined, false);
+    expect(early).toContain('a1i1q1 정리');
+    expect(early).toContain('"making":true');
+    release();
+    expect((await settled(id)).work?.state).toBe('done');
+    expect(await html(id, 1)).toContain('"making":false');
+  });
+  it('화면을 말하지 않은 자료는 공통 자료와 화면을 묻지 않고 정리본으로 끝난다', async () => {
+    answers.menu = () => ({ screens: [] });
+    const view = await make([{ type: 'text', name: '회의', body: '환불은 7일 안에 한다' }]);
+    expect(view).toMatchObject({
+      work: { state: 'done' },
+      versions: [{ counts: { refs: 1, linked: 1, problems: 0 } }],
+    });
+    expect(asked.map((x) => x.kind).sort()).toEqual(['menu', 'notes']);
+    expect(await html(view.id, 1)).toContain('bp1'.replace('b', 'a') + ' 정리');
+  });
+});
+
 describe('회차가 바꾸지 못하는 합의', () => {
   const memo = (body: string): DemoMaterial => ({ type: 'text', name: '회차 요약', body });
   const next = async (id: string, base: number, body: string) => {
@@ -731,6 +813,26 @@ describe('회차가 바꾸지 못하는 합의', () => {
 });
 
 describe('막힌 회차 이어 하기', () => {
+  it('제안을 하나만 두던 때의 버전도 열고, 그 제안을 받아들일 수 있다', async () => {
+    const { id } = await make();
+    const path = join(folder, 'demos', id, 'v1.json');
+    const old = JSON.parse(await readFile(path, 'utf8')) as { notes: Record<string, unknown>[] };
+    const bare = ({ topic: _, teams: __, talk: ___, ...n }: Record<string, unknown>) => n;
+    old.notes = old.notes.map(bare);
+    old.notes[0]!.proposal = {
+      ...bare(old.notes[1]!),
+      id: undefined,
+      text: '무료로 한다',
+      round: 2,
+    };
+    await writeFile(path, JSON.stringify(old));
+    const [p] = (await demos.view(id)).proposals;
+    expect(p).toMatchObject({ note: 'n1', proposal: '무료로 한다', round: 2 });
+    expect(await html(id, 1)).toContain('무료로 한다');
+    answers.plan = () => ({ ...noPlan, rules: [priceRule('(db,x)=>0')] });
+    await demos.change(id, { text: '바꿔 주세요', base: 1, adopt: p!.id });
+    expect(await settled(id)).toMatchObject({ work: { state: 'done' }, proposals: [] });
+  });
   it('되물음에 답하면 올린 자료를 그대로 두고 이어 한다', async () => {
     const { id } = await make();
     answers.plan = (p) =>

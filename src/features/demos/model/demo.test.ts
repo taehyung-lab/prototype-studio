@@ -24,6 +24,7 @@ const unit = (id: string, screens: string[], refs: string[] = []): Unit => ({
   product: '예약',
   text: '',
   refs,
+  originals: {},
   pictures: [],
   screens: screens.map((s) => ({ id: s, label: s, pictures: [] })),
 });
@@ -39,6 +40,9 @@ const text = (over: Partial<NoteText> = {}): NoteText => ({
   screens: ['list'],
   status: '합의',
   text: '이름으로 찾는다',
+  topic: '예약 찾기',
+  teams: [],
+  talk: '',
   adds: [],
   shown: '시연에 있음',
   reason: '',

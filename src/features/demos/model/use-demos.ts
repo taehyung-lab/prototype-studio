@@ -6,6 +6,7 @@ import {
   keepNote,
   listDemos,
   readDemoHtml,
+  readOriginals,
   retryDemo,
   viewDemo,
 } from '../api/demos';
@@ -64,5 +65,6 @@ export function useDemo(id: string) {
   const file = useMutation({
     mutationFn: (version: number) => readDemoHtml(demoAddress(id, version)),
   });
-  return { query, change, run, file };
+  const originals = useMutation({ mutationFn: (refs: string[]) => readOriginals(id, refs) });
+  return { query, change, run, file, originals };
 }

@@ -19,6 +19,7 @@ import {
   roundNotesAnswer,
   rulesAnswer,
   settleShown,
+  soundTeams,
   soundNotes,
   soundRules,
   unknownNames,
@@ -68,7 +69,7 @@ const guard =
 const statusGuide =
   'status: 채택된 답변이 무엇을 하기로 했거나 반영했다는 것이면 합의다. 채택됐어도 본문에 재논의, 내부 검토, 추가 확인이 남았으면 방향만 합의나 미확정이다. 양쪽이 합의했다고 적힌 답변은 채택 표시가 없어도 합의다. 질문·답변 형식이 아닌 회의 글은 무엇을 하기로 정했다고 적힌 것만 합의다. 답이 없는 질문이나 요구는 요청, 질문이 아닌 화면 설명이나 안내는 설명이다. ';
 const noteGuide =
-  '자료의 [ ] 번호를 빠짐없이 다룬다. 같은 결정이면 묶어 refs에 번호를 모두 적고, 문장에 쓴 사실이 다른 번호에서 왔으면 그 번호도 적는다. text는 무엇을 어떻게 하기로 했는지 한두 문장이고 지어내지 않는다. ' +
+  '자료의 [ ] 번호를 빠짐없이 다룬다. 같은 결정이면 묶어 refs에 번호를 모두 적고, 문장에 쓴 사실이 다른 번호에서 왔으면 그 번호도 적는다. text는 무엇을 어떻게 하기로 했는지 한두 문장이고 지어내지 않는다. topic은 이 내용이 속한 안건의 짧은 이름이고, 같은 안건이면 같은 이름을 쓴다. teams에는 이 안건을 꺼내거나 맡은 팀을 자료에 적힌 이름 그대로 적고, 적혀 있지 않으면 비운다. 사람 이름은 적지 않는다. talk는 결론까지 오간 의견과 까닭을 한두 문장으로 줄인 것이다. 원문을 그대로 옮기지 않고, 결론만 있으면 비운다. ' +
   statusGuide +
   `screens에는 이 내용이 보이거나 적용되는 화면 id를 전체 화면에서 모두 적는다. 다른 묶음의 화면도 빠뜨리지 않는다.
 adds는 시안에 없는 항목을 화면에 두기로 글이나 채택된 답변의 그림이 직접 말한 것이다. quote에는 그렇게 말한 글을 자료에서 이어진 한 부분만 글자 그대로 옮긴다. 업무, 이관, 정책, 동작만 말하고 화면의 항목을 말하지 않았으면 비운다. 이미 시안에 있으면 적지 않는다. 시안이 있는 화면에는 합의한 것만 적는다. 시안이 없는 화면은 글이 말한 제목, 칸, 열, 버튼이 모두 adds가 된다. adds의 places에는 글과 답변 그림이 가리킨 바로 그 시안의 번호를 적는다. 모든 페이지처럼 화면 전체를 말했거나 시안이 없는 화면이면 화면 id를 적는다. 답변 그림이 보여 주는 화면이나 팝업이 시안에 없으면 비슷한 다른 시안에 두지 말고 비운다. uses에는 글이 바꾸려는 지금의 조작에서 고르거나 누르는 항목의 이름을 글에 나온 대로 모두 적는다(예: 고른 뒤 확인을 누르는 과정을 줄이자고 했으면 고르는 항목과 확인). 새로 두기만 하면 비운다. replaces는 이 항목 때문에 없어지는 시안 항목의 이름이고 없으면 비운다.`;
@@ -190,7 +191,12 @@ async function writeNotes(
           relation: '새 내용' as const,
         }));
     for (const n of soundNotes(answers, new Set(unit.refs), screens))
-      notes.push(soundAdds({ ...n, shown: '없음' as const, reason: '' }, source, drawn));
+      notes.push(
+        soundTeams(
+          soundAdds({ ...n, shown: '없음' as const, reason: '' }, source, drawn),
+          unit.originals
+        )
+      );
   }
   return notes;
 }
@@ -345,6 +351,18 @@ export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
     return { screens, notes: number(notes.flat()) };
   };
   const { screens, notes } = await plan();
+  const demo: Demo = {
+    screens,
+    base: { tables: [], rules: [], css: '' },
+    notes,
+    items,
+    scripts: {},
+    problems: [],
+    unsure: [],
+  };
+  if (!screens.length) return demo;
+  // 정리가 끝났으면 시연을 기다리지 않고 볼 수 있다.
+  tools.partial?.({ ...demo });
   progress('공통 자료 정하기');
   // 어떤 칸이 있는지 모두 읽은 뒤에 정한다. 먼저 정하면 시안에 없는 칸이 생기고 있는 칸이 빠진다.
   const answer = await ask(
@@ -353,8 +371,7 @@ export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
     `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 바탕을 정한다.\n${baseGuide}\ncss: 첨부 시안의 색·글꼴 크기·표·입력칸·버튼을 따르는 공통 스타일이다. 첨부가 없으면 차분한 업무 화면으로 정한다. .box .row .grid .btn .btn.primary .tag .muted와 table, input, select, label만 꾸민다. 외부 자원을 쓰지 않는다.${guard}항목 목록(칸·열):\n${itemList({ screens, notes, items: dataItems(items) }, screens)}\n${units.map(about).join('\n')}`,
     samples
   );
-  const base = { ...answer, rules: soundRules(answer.rules, source) };
-  const demo: Demo = { screens, base, notes, items, scripts: {}, problems: [], unsure: [] };
+  demo.base = { ...answer, rules: soundRules(answer.rules, source) };
   const drawn = units.filter((u) => screens.some((s) => s.unit === u.id));
   let done = 0;
   progress('화면 만들기', 0, drawn.length);
@@ -409,6 +426,10 @@ export async function changeDemo(
   const { ask, progress } = tools;
   const asked = !added.length;
   const refs = new Set([...units, ...added].flatMap((u) => u.refs));
+  const originals = Object.assign(
+    {},
+    ...[...units, ...added].map((u) => u.originals)
+  ) as Unit['originals'];
   // 개발자가 요청한 글도 화면에 둘 수 있는 근거다.
   const source = sourceOf([...units, ...added]) + '\n' + change.text;
   let demo = change.adopt
@@ -468,7 +489,9 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
     ];
     const drawn = { screens: all, items: asked ? {} : demo.items };
     const planned = plan.notes.flatMap((n) =>
-      soundNotes([n], refs, all).map((kept) => soundAdds(kept, source, drawn))
+      soundNotes([n], refs, all).map((kept) =>
+        soundTeams(soundAdds(kept, source, drawn), originals)
+      )
     );
     // 계획이 빠뜨린 번호도 기존 합의와 비교한 뒤에 무엇을 고칠지 정한다.
     const more = unit

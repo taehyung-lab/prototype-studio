@@ -15,7 +15,7 @@ import './demos.css';
 
 /** 시연을 화면 전체로 보고, 고칠 것을 말하고, 회차별로 내려받는다. 메뉴와 정리본은 시연 안에 있다. */
 export function DemoPage({ id, back }: { id: string; back: () => void }) {
-  const { query, change, run, file } = useDemo(id);
+  const { query, change, run, file, originals } = useDemo(id);
   const [chosen, setChosen] = useState<number>();
   const [panel, setPanel] = useState<'change' | 'round' | 'check'>();
   const [text, setText] = useState('');
@@ -24,14 +24,17 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const [answer, setAnswer] = useState('');
   const materials = useMaterials((query.data?.versions.at(-1)?.round ?? 0) + 1);
   const frame = useRef<HTMLIFrameElement>(null);
+  const { mutate: readOriginals } = originals;
   useEffect(() => {
-    const listen = (e: MessageEvent<{ screen?: unknown } | null>) => {
-      if (e.source === frame.current?.contentWindow && typeof e.data?.screen === 'string')
-        setScreen(e.data.screen);
+    const listen = (e: MessageEvent<{ screen?: unknown; refs?: unknown } | null>) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      if (typeof e.data?.screen === 'string') setScreen(e.data.screen);
+      const refs = e.data?.refs;
+      if (Array.isArray(refs) && refs.every((x) => typeof x === 'string')) readOriginals(refs);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, []);
+  }, [readOriginals]);
   const d = query.data;
   if (!d)
     return (
@@ -47,7 +50,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const work = d.work;
   const busy = work?.state === 'running';
   const old = version !== latest;
-  const failure = change.error ?? run.error ?? file.error;
+  const failure = change.error ?? run.error ?? file.error ?? originals.error;
   const checks = d.proposals.length + d.problems.length;
   const toggle = (name: typeof panel) => setPanel((now) => (now === name ? undefined : name));
   const send = (request: string, more = false, adopt?: string) =>
@@ -68,10 +71,12 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
         },
       }
     );
+  // 정리가 끝나면 시연을 기다리지 않고 정리본부터 연다. 그 뒤에 만든 화면은 원할 때 다시 연다.
+  const seen = preview || +!!work?.ready;
   const address = version
     ? demoAddress(id, version.number)
-    : preview
-      ? demoAddress(id, undefined) + '&done=' + preview
+    : seen
+      ? demoAddress(id, undefined) + '&done=' + seen
       : undefined;
   return (
     <div className="ws demo-page">
@@ -192,8 +197,8 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
               )}
             </>
           )}
-          {!latest && work.done > 0 && work.done !== preview && (
-            <Button size="sm" variant="outline" onClick={() => setPreview(work.done)}>
+          {!latest && work.ready !== undefined && work.ready > seen && (
+            <Button size="sm" variant="outline" onClick={() => setPreview(work.ready!)}>
               지금까지 만든 화면 보기
             </Button>
           )}
@@ -203,6 +208,21 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
         <p role="alert" className="demo-work">
           {failure.message}
         </p>
+      )}
+      {originals.data && (
+        <section className="demo-panel" aria-label="원문">
+          <Button size="sm" variant="outline" onClick={() => originals.reset()}>
+            원문 닫기
+          </Button>
+          {originals.data.map((x) => (
+            <div key={x.ref}>
+              <b>
+                {x.ref} · {x.from}
+              </b>
+              <p className="demo-original">{x.text}</p>
+            </div>
+          ))}
+        </section>
       )}
       {panel === 'change' && latest && (
         <form
@@ -330,7 +350,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
         />
       ) : (
         <p className="demo-empty">
-          첫 묶음이 끝나면 여기서 볼 수 있습니다. 창을 닫아도 계속 만듭니다.
+          자료 정리가 끝나면 여기서 정리본을 먼저 볼 수 있습니다. 창을 닫아도 계속 만듭니다.
         </p>
       )}
     </div>

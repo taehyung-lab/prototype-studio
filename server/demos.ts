@@ -17,6 +17,7 @@ import {
   type DemoView,
   type DemoWork,
   type Note,
+  type NoteText,
   type Proposal,
 } from '../src/features/demos/model/demo';
 import { demoSandbox } from '../src/features/demos/model/demo-address';
@@ -100,18 +101,25 @@ export function createDemos({
   }
   const read = async <T>(path: string) => JSON.parse(await readFile(path, 'utf8')) as T;
   /** 시안의 항목을 따로 읽기 전에 만든 버전도 열리게 한다. 그 버전은 시안과 대조하지 않는다. */
+  /** 정리글에 안건·팀·오간 이야기를 적기 전에 만든 버전이면 비워 둔다. */
+  const oldText = <T extends NoteText>(n: T): T => ({
+    ...n,
+    adds: n.adds ?? [],
+    topic: n.topic ?? '',
+    teams: n.teams ?? [],
+    talk: n.talk ?? '',
+  });
   const readDemo = async (path: string): Promise<Demo> => {
     const demo = await read<Demo>(path);
     return {
       ...demo,
       items: demo.items ?? {},
       unsure: demo.unsure ?? ['이 버전은 시안과 맞춰 보기 전에 만들었습니다.'],
-      notes: demo.notes.map(({ proposal, ...n }: Note & { proposal?: Omit<Proposal, 'id'> }) => ({
-        ...n,
-        adds: n.adds ?? [],
-        // 제안을 하나만 두던 때의 버전.
-        ...(proposal && { proposals: [{ ...proposal, id: n.id + '-1' }] }),
-      })),
+      notes: demo.notes.map(({ proposal, ...n }: Note & { proposal?: Omit<Proposal, 'id'> }) => {
+        // 제안을 하나만 두던 때의 버전도 읽는다.
+        const proposals = proposal ? [{ ...proposal, id: n.id + '-1' }] : n.proposals;
+        return { ...oldText(n), ...(proposals && { proposals: proposals.map(oldText) }) };
+      }),
     };
   };
   /** 진행 표시와 만드는 중인 시연은 자주 바뀐다. 시연마다 앞의 저장이 끝난 뒤 순서대로 쓴다. */
@@ -244,7 +252,10 @@ export function createDemos({
         Object.assign(job, { step, done, total });
         void save(r).catch(() => {});
       },
-      partial: (demo: Demo) => void queue(r.id, 'now.json', demo).catch(() => {}),
+      partial: (demo: Demo) =>
+        void queue(r.id, 'now.json', demo)
+          .then(() => (job.ready = (job.ready ?? 0) + 1))
+          .catch(() => {}),
     };
     try {
       if (job.kind === 'make') {
@@ -456,6 +467,14 @@ export function createDemos({
       });
       return summary(r);
     },
+    /** 번호가 가리키는 자료의 글. 내려받는 파일에는 넣지 않고 앱에서만 본다. */
+    async originals(id: string, refs: string[]) {
+      const units = toUnits((await find(id)).materials);
+      return refs.flatMap((ref) => {
+        const unit = units.find((u) => u.originals[ref]);
+        return unit ? [{ ref, from: unit.product, text: unit.originals[ref]!.text }] : [];
+      });
+    },
     /** 내려받거나 화면에 보일 HTML. number가 없으면 만드는 중인 첫 시연이다. */
     async html(id: string, number: number | undefined, withPictures: boolean) {
       const r = await find(id);
@@ -478,6 +497,7 @@ export function createDemos({
       return demoHtml({
         title: r.title,
         label: version ? versionName(version) : '만드는 중',
+        making: !version,
         demo,
         products: products(r),
         pictures,
@@ -570,6 +590,7 @@ const command = z.discriminatedUnion('op', [
     id: safeId,
     answer: z.string().trim().max(1000).optional(),
   }),
+  z.object({ op: z.literal('originals'), id: safeId, refs: z.array(z.string()).max(500) }),
   z.object({ op: z.literal('cancel'), id: safeId }),
   z.object({ op: z.literal('keep'), id: safeId, proposal: z.string() }),
 ]);
@@ -591,6 +612,8 @@ export async function runDemoCommand(demos: Demos, body: string): Promise<unknow
     }
     case 'retry':
       return demos.retry(c.id, c.answer);
+    case 'originals':
+      return demos.originals(c.id, c.refs);
     case 'cancel':
       return demos.cancel(c.id);
     case 'keep':

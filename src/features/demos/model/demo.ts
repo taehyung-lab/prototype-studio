@@ -38,6 +38,10 @@ export const decision = z.object({
   screens: z.array(z.string()),
   status: z.enum(noteStatuses),
   text: z.string(),
+  /** 회의자료처럼 보이는 정리본에 쓴다. topic은 안건, teams는 자료에 적힌 팀, talk는 결론까지 오간 이야기다. */
+  topic: z.string(),
+  teams: z.array(z.string()),
+  talk: z.string(),
   /** 글이 화면에 두라고 직접 말한 항목. */
   adds: z.array(addition),
 });
@@ -51,7 +55,8 @@ export const report = z.object({
   screens: z.array(z.string()),
   reason: z.string(),
 });
-export const menuAnswer = z.object({ screens: z.array(screen).min(1) });
+/** 화면을 말하지 않은 자료는 비어 있고, 정리본만 만든다. */
+export const menuAnswer = z.object({ screens: z.array(screen) });
 export const baseAnswer = z.object({
   tables: z.array(table),
   rules: z.array(rule),
@@ -140,6 +145,8 @@ export type DemoWork = {
   done: number;
   total: number;
   startedAt: string;
+  /** 만드는 중에 볼 수 있게 된 횟수. 처음은 정리본만, 다음부터는 만든 화면까지 있다. */
+  ready?: number;
   /** 끝난 작업에 걸린 시간. */
   ms?: number;
   problem?: string;
@@ -238,6 +245,16 @@ export function soundNotes<T extends Decision>(notes: T[], refs: Set<string>, sc
       : [];
   });
 }
+/** 질문에 적힌 역할을 팀으로 쓰고, AI가 적은 팀은 자료에 있는 이름만 남긴다. */
+export const soundTeams = <T extends Decision>(note: T, originals: Unit['originals']): T => {
+  const from = note.refs.flatMap((r) => originals[r] ?? []);
+  const said = from.map((o) => o.text).join('\n');
+  const teams = [
+    ...from.flatMap((o) => o.role ?? []),
+    ...note.teams.filter((name) => quoted(name, said)),
+  ];
+  return { ...note, teams: [...new Set(teams)] };
+};
 /**
  * 정리글이 적용될 화면과 실제로 들어간 화면을 대조한다. reports는 화면을 새로 만든 묶음의 답이다.
  * 답에 없는 화면은 들어가지 않은 것으로 보고 이름을 드러낸다.
@@ -377,6 +394,7 @@ export function mergeNotes(
       Object.assign(old, text, {
         refs: [...new Set([...old.refs, ...text.refs])],
         screens: [...new Set([...old.screens, ...text.screens])],
+        teams: [...new Set([...old.teams, ...text.teams])],
       });
   }
   return notes;
@@ -436,6 +454,7 @@ export const adoptProposal = (notes: Note[], id: string): Note[] =>
       ...text,
       refs: [...new Set([...n.refs, ...text.refs])],
       screens: [...new Set([...n.screens, ...text.screens])],
+      teams: [...new Set([...n.teams, ...text.teams])],
       proposals: n.proposals!.filter((p) => p !== chosen),
     };
   });

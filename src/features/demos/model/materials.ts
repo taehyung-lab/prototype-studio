@@ -104,6 +104,8 @@ export type Unit = {
   text: string;
   /** 정리글이 모두 다뤄야 하는 설명·질문·글의 번호. */
   refs: string[];
+  /** 번호 → 자료의 글 그대로와, 질문이면 물은 쪽의 역할. */
+  originals: Record<string, { text: string; role?: string }>;
   /** 어느 시연 화면에든 들어가야 하는 시안. */
   screens: { id: string; label: string; pictures: string[] }[];
   /** 보낼 그림과 그 그림이 붙은 번호. */
@@ -154,6 +156,7 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
           product: m.name,
           text: '',
           refs: [],
+          originals: {},
           screens: [],
           pictures: [],
         };
@@ -161,13 +164,20 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
       }
       unit.text += (unit.text ? '\n' : '') + part.text;
       unit.refs.push(...part.refs);
+      Object.assign(unit.originals, part.originals);
       unit.screens.push(...part.screens);
       unit.pictures.push(...part.pictures);
     };
     if (m.type === 'text') {
       paragraphs(m.body).forEach((block, n) => {
         const ref = mark + 'p' + (n + 1);
-        add({ text: '- [' + ref + '] ' + block, refs: [ref], screens: [], pictures: [] });
+        add({
+          text: '- [' + ref + '] ' + block,
+          refs: [ref],
+          originals: { [ref]: { text: block } },
+          screens: [],
+          pictures: [],
+        });
       });
       return;
     }
@@ -176,6 +186,7 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
       add({
         text: '## 시안 ' + id + ' · ' + m.name,
         refs: [],
+        originals: {},
         screens: [{ id, label: m.name, pictures: m.pictures }],
         pictures: m.pictures.map((name) => ({ of: id, name })),
       });
@@ -187,6 +198,7 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
       s.screens.forEach((x, xi) => {
         const id = mark + (si + 1) + 'i' + (xi + 1);
         const refs: string[] = [];
+        const originals: Unit['originals'] = {};
         const pictures = x.pictures.map((name) => ({ of: id, name }));
         const lines: string[] = [];
         if (!xi)
@@ -195,7 +207,9 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
         x.descriptions.forEach((d, n) => {
           const ref = id + 'd' + (n + 1);
           refs.push(ref);
-          lines.push('- [' + ref + '] 설명 ' + d.title + ': ' + d.content);
+          const text = '설명 ' + d.title + ': ' + d.content;
+          originals[ref] = { text };
+          lines.push(`- [${ref}] ${text}`);
         });
         x.questions.forEach((q, n) => {
           const ref = id + 'q' + (n + 1);
@@ -203,12 +217,12 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
           const where = q.pin
             ? ', 시안의 가로 ' + Math.round(q.pin.x) + '% 세로 ' + Math.round(q.pin.y) + '%'
             : '';
-          lines.push(
-            `- [${ref}] 질문(${q.role}, ${q.closed ? '종료' : '진행 중'}${where}) ${q.title}: ${q.content}`
-          );
+          const said = [
+            `질문(${q.role}, ${q.closed ? '종료' : '진행 중'}${where}) ${q.title}: ${q.content}`,
+          ];
           pictures.push(...q.pictures.map((name) => ({ of: ref, name })));
           for (const a of q.answers) {
-            lines.push(
+            said.push(
               '  - ' +
                 (a.accepted ? '채택된 답변' : '답변') +
                 (a.pictures.length ? '(첨부 그림 있음)' : '') +
@@ -217,10 +231,13 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
             );
             pictures.push(...a.pictures.map((name) => ({ of: ref, name })));
           }
+          originals[ref] = { text: said.join('\n'), ...(q.role && { role: q.role }) };
+          lines.push(`- [${ref}] ${said.join('\n')}`);
         });
         add({
           text: lines.join('\n'),
           refs,
+          originals,
           screens: [
             { id, label: s.group + ' > ' + s.title + ' > ' + x.name, pictures: x.pictures },
           ],
@@ -230,9 +247,11 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
       // 시안이 없는 기획도 정책 글이 있으면 버리지 않는다.
       if (!s.screens.length) {
         const ref = mark + (si + 1) + 't';
+        const text = `${s.group} > ${s.title}: ${s.policy || '시안과 설명이 아직 없음'}`;
         add({
-          text: `- [${ref}] ${s.group} > ${s.title}: ${s.policy || '시안과 설명이 아직 없음'}`,
+          text: `- [${ref}] ${text}`,
           refs: [ref],
+          originals: { [ref]: { text } },
           screens: [],
           pictures: [],
         });

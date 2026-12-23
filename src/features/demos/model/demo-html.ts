@@ -73,6 +73,7 @@ export function demoHtml({
   title,
   label,
   demo,
+  making = false,
   products,
   pictures = {},
   names = {},
@@ -80,6 +81,8 @@ export function demoHtml({
   title: string;
   label: string;
   demo: Demo;
+  /** 아직 만드는 중이면 화면에 들어갔는지를 말하지 않는다. */
+  making?: boolean;
   /** 묶음 번호 → 자료 이름. */
   products: Record<string, string>;
   pictures?: Record<string, string[]>;
@@ -87,9 +90,13 @@ export function demoHtml({
   names?: Record<string, string>;
 }) {
   const data = {
-    label,
+    making,
     screens: demo.screens,
-    notes: demo.notes,
+    // 근거로 옮긴 원문은 파일에 넣지 않는다. 번호만 남기고 원문은 앱에서 본다.
+    notes: demo.notes.map(({ adds: _, proposals = [], ...n }) => ({
+      ...n,
+      proposals: proposals.map(({ round, text }) => ({ round, text })),
+    })),
     products,
     pictures,
     names,
@@ -108,21 +115,36 @@ for(const unit of new Set(D.screens.map(s=>s.unit)))for(const s of D.screens.fil
   const b=make('button',s.title+(D.ready.includes(unit)?'':' · 만드는 중'));b.dataset.id=s.id;b.onclick=()=>open(s);nav.append(b);
 }
 const statuses=['합의','방향만 합의','미확정'];
-const card=n=>{const c=make('article','','card');c.append(make('span',n.status,'st s'+statuses.indexOf(n.status)),make('small',' '+n.shown),make('p',n.text));
+const card=n=>{const c=make('article','','card');if(n.topic)c.append(make('b',n.topic),' ');c.append(make('span',n.status,'st s'+statuses.indexOf(n.status)),make('small',D.making?'':' '+n.shown));
+  if(n.talk)c.append(make('p','오간 이야기: '+n.talk));c.append(make('p',(n.talk?'결과: ':'')+n.text));
   if(n.reason)c.append(make('p',n.reason,'why'));
   if(n.lost)c.append(make('p','화면에 두라는 말을 자료에서 찾지 못해 넣지 않음: '+n.lost.join(', '),'why'));
   for(const p of n.proposals??[])c.append(make('p',p.round+'차 자료의 다른 내용: '+p.text,'why'));
-  c.append(make('small','근거 '+n.refs.join(', ')));return c};
+  c.append(make('small','근거 '+n.refs.join(', ')));
+  // 원문은 이 파일에 없다. 앱 안에서 볼 때만 앱에 청한다.
+  if(parent!==window){const b=make('button','원문 보기','src');b.onclick=()=>parent.postMessage({refs:n.refs},'*');c.append(b)}
+  return c};
+const brief=n=>n.text+(n.status==='합의'?'':' ('+n.status+')');
 function summary(){
   const doc=$('#doc');doc.replaceChildren(make('h1','전체 정리'));
   const count=make('p',['합의','방향만 합의','미확정','요청','설명'].map(k=>k+' '+D.notes.filter(n=>n.status===k).length+'건').join(' · '));doc.append(count);
+  if(D.making)doc.append(make('p','시연은 아직 만드는 중입니다. 정리한 내용을 먼저 볼 수 있습니다.'));
+  const teams=[...new Set(D.notes.flatMap(n=>n.teams))],first=n=>D.screens.find(s=>n.screens.includes(s.id))?.menu;
+  doc.append(make('h2','주 내용'));
+  for(const menu of [...new Set(D.screens.map(s=>s.menu)),undefined]){
+    const mine=D.notes.filter(n=>first(n)===menu&&n.status!=='설명');if(!mine.length)continue;
+    const ul=make('ul');for(const topic of new Set(mine.map(n=>n.topic))){const li=make('li',topic),of=mine.filter(n=>n.topic===topic);
+      if(topic&&of.length>1){const sub=make('ul');sub.append(...of.map(n=>make('li',brief(n))));li.append(sub);ul.append(li)}
+      else ul.append(...of.map(n=>make('li',(topic?topic+': ':'')+brief(n))))}
+    if(D.screens.length)doc.append(make('h3',menu??'화면이 없는 내용'));doc.append(ul);
+  }
   const list=(title,notes)=>{if(!notes.length)return;doc.append(make('h2',title+' '+notes.length+'건'),...notes.map(card))};
   const lines=(title,items)=>{if(!items.length)return;const ul=make('ul');ul.append(...items.map(x=>make('li',x)));doc.append(make('h2',title+' '+items.length+'건'),ul)};
-  list('정해야 할 것',D.notes.filter(n=>n.status==='미확정'||n.status==='방향만 합의'||n.proposals?.length));
-  list('합의했지만 시연에 없는 것',D.notes.filter(n=>n.status==='합의'&&n.shown==='없음'&&!n.proposals?.length));
+  list('정해야 할 것',D.notes.filter(n=>n.status==='미확정'||n.status==='방향만 합의'||n.proposals.length));
+  if(!D.making&&D.screens.length)list('합의했지만 시연에 없는 것',D.notes.filter(n=>n.status==='합의'&&n.shown==='없음'&&!n.proposals.length));
   lines('자료에 동작이 없는 것',D.unknown);lines('시안과 다른 채로 남은 것',D.problems);lines('앱이 확인하지 못한 것',D.unsure);
-  const first=n=>D.screens.find(s=>n.screens.includes(s.id));
-  for(const menu of [...new Set(D.screens.map(s=>s.menu)),undefined])list(menu??'화면이 없는 내용',D.notes.filter(n=>first(n)?.menu===menu));
+  for(const team of teams)list('팀별 안건 · '+team,D.notes.filter(n=>n.teams.includes(team)));
+  list(teams.length?'팀이 적히지 않은 내용':'안건별 내용',D.notes.filter(n=>!n.teams.length));
 }
 function show(id,view){
   const s=D.screens.find(s=>s.id===id);if(!s)return;now=id;at=s.from.includes(view)?view:s.from[0];
@@ -141,12 +163,12 @@ function open(s,view){if(!$('#doc').hidden)$('#all').click();const ready=D.ready
 pick.onchange=()=>open(D.screens.find(s=>s.id===now),pick.value);
 $('#all').onclick=e=>{const on=$('#doc').hidden;if(on)summary();$('#doc').hidden=!on;$('#stagebox').hidden=on;e.currentTarget.setAttribute('aria-pressed',String(on))};
 addEventListener('message',e=>{if(e.source!==frame.contentWindow)return;
-  if(e.data?.ready===true)open(D.screens.find(s=>D.ready.includes(s.unit))??D.screens[0]);
+  if(e.data?.ready===true){const s=D.screens.find(s=>D.ready.includes(s.unit));if(s)open(s);else $('#all').click()}
   else if(typeof e.data?.screen==='string')show(e.data.screen,e.data.view)});
 for(const [button,name] of [['#fold-nav','no-nav'],['#fold-notes','no-notes']])$(button).onclick=e=>{const off=document.body.classList.toggle(name);e.currentTarget.setAttribute('aria-pressed',String(!off))};
 if(innerWidth<1200)$('#fold-notes').click();
 frame.srcdoc=${json(stageHtml(demo))};
 })()`;
   const name = title.replace(/[&<>]/g, (c) => '&#' + c.charCodeAt(0) + ';');
-  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name} · ${label}</title>${csp}<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:14px/1.6 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;display:grid;grid-template:44px minmax(0,1fr)/200px minmax(0,1fr) 330px;height:100vh;color:#18212c}body.no-nav{grid-template-columns:0 minmax(0,1fr) 330px}body.no-notes{grid-template-columns:200px minmax(0,1fr) 0}body.no-nav.no-notes{grid-template-columns:0 minmax(0,1fr) 0}.no-nav #nav,.no-notes #notes{visibility:hidden}header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #d3d9e1}header b{margin-right:auto}header button{border:1px solid #c5ccd6;border-radius:6px;background:#fff;padding:4px 10px;font:inherit;cursor:pointer}header button[id^=fold][aria-pressed=false]{color:#66717f}#all[aria-pressed=true]{background:#18212c;color:#fff}#nav{background:#2b3440;color:#b9c2cc;overflow:auto;padding:6px 0;grid-column:1}#nav h2{font-size:12px;color:#fff;margin:10px 14px 0}#nav b{display:block;padding:12px 14px 4px;font-size:12px}#nav button{display:block;width:100%;text-align:left;padding:7px 20px;border:0;background:none;color:#fff;font:inherit;cursor:pointer}#nav button[aria-current=true]{background:#475264}#middle{min-width:0;min-height:0;grid-column:2}#stagebox{height:100%;display:flex;flex-direction:column}#views{padding:6px 14px;border-bottom:1px solid #d3d9e1}#views select{font:inherit;max-width:70%}#demo{width:100%;flex:1;min-height:0;border:0;display:block}#doc{height:100%;overflow:auto;padding:20px 28px}#doc>*{max-width:900px}#doc h1{font-size:20px;margin:0}#doc h2{font-size:16px;margin:26px 0 6px}#wait{padding:40px}#notes{grid-column:3;overflow:auto;padding:12px;border-left:1px solid #d3d9e1}#notes h2{font-size:15px;margin:8px 0}.card{border:1px solid #d3d9e1;border-radius:6px;padding:10px;margin:8px 0}.card p{margin:4px 0}.card small{color:#5a6573}.why{color:#a33a1d}.st{padding:1px 8px;border-radius:99px;background:#e6ebf1;font-size:12px}.s0{background:#dff3e4}.s1{background:#dfe8fb}.s2{background:#fdebd3}#notes img{width:100%;border:1px solid #d3d9e1;margin:6px 0}</style><header><b>${name} · ${label}</b><button id="all" aria-pressed="false">전체 정리</button><button id="fold-nav" aria-pressed="true">메뉴</button><button id="fold-notes" aria-pressed="true">정리본</button></header><nav id="nav" aria-label="시연 메뉴"></nav><div id="middle"><article id="doc" aria-label="전체 정리" hidden></article><div id="stagebox"><label id="views" hidden>시안 상태 <select id="view"></select></label><iframe id="demo" title="시연 화면" sandbox="${demoPermissions}"></iframe><p id="wait" hidden>이 화면은 아직 만드는 중입니다. 오른쪽에서 원래 시안을 볼 수 있습니다.</p></div></div><aside id="notes" aria-label="정리본"></aside><script>${inScript(shell)}</script></html>`;
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name} · ${label}</title>${csp}<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:14px/1.6 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;display:grid;grid-template:44px minmax(0,1fr)/200px minmax(0,1fr) 330px;height:100vh;color:#18212c}body.no-nav{grid-template-columns:0 minmax(0,1fr) 330px}body.no-notes{grid-template-columns:200px minmax(0,1fr) 0}body.no-nav.no-notes{grid-template-columns:0 minmax(0,1fr) 0}.no-nav #nav,.no-notes #notes{visibility:hidden}header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #d3d9e1}header b{margin-right:auto}header button{border:1px solid #c5ccd6;border-radius:6px;background:#fff;padding:4px 10px;font:inherit;cursor:pointer}header button[id^=fold][aria-pressed=false]{color:#66717f}#all[aria-pressed=true]{background:#18212c;color:#fff}#nav{background:#2b3440;color:#b9c2cc;overflow:auto;padding:6px 0;grid-column:1}#nav h2{font-size:12px;color:#fff;margin:10px 14px 0}#nav b{display:block;padding:12px 14px 4px;font-size:12px}#nav button{display:block;width:100%;text-align:left;padding:7px 20px;border:0;background:none;color:#fff;font:inherit;cursor:pointer}#nav button[aria-current=true]{background:#475264}#middle{min-width:0;min-height:0;grid-column:2}#stagebox{height:100%;display:flex;flex-direction:column}#views{padding:6px 14px;border-bottom:1px solid #d3d9e1}#views select{font:inherit;max-width:70%}#demo{width:100%;flex:1;min-height:0;border:0;display:block}#doc{height:100%;overflow:auto;padding:20px 28px}#doc>*{max-width:900px}#doc h1{font-size:20px;margin:0}#doc h2{font-size:16px;margin:26px 0 6px}#doc h3{font-size:14px;margin:14px 0 0}#doc ul{margin:4px 0;padding-left:20px}.src{margin-left:8px;border:0;background:none;color:#2456a6;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}#wait{padding:40px}#notes{grid-column:3;overflow:auto;padding:12px;border-left:1px solid #d3d9e1}#notes h2{font-size:15px;margin:8px 0}.card{border:1px solid #d3d9e1;border-radius:6px;padding:10px;margin:8px 0}.card p{margin:4px 0}.card small{color:#5a6573}.why{color:#a33a1d}.st{padding:1px 8px;border-radius:99px;background:#e6ebf1;font-size:12px}.s0{background:#dff3e4}.s1{background:#dfe8fb}.s2{background:#fdebd3}#notes img{width:100%;border:1px solid #d3d9e1;margin:6px 0}</style><header><b>${name} · ${label}</b><button id="all" aria-pressed="false">전체 정리</button><button id="fold-nav" aria-pressed="true">메뉴</button><button id="fold-notes" aria-pressed="true">정리본</button></header><nav id="nav" aria-label="시연 메뉴"></nav><div id="middle"><article id="doc" aria-label="전체 정리" hidden></article><div id="stagebox"><label id="views" hidden>시안 상태 <select id="view"></select></label><iframe id="demo" title="시연 화면" sandbox="${demoPermissions}"></iframe><p id="wait" hidden>이 화면은 아직 만드는 중입니다. 오른쪽에서 원래 시안을 볼 수 있습니다.</p></div></div><aside id="notes" aria-label="정리본"></aside><script>${inScript(shell)}</script></html>`;
 }
