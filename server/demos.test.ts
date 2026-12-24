@@ -837,6 +837,47 @@ describe('회차가 바꾸지 못하는 합의', () => {
     expect((await next(id, 1, '저장을 없앤다')).proposals).toHaveLength(1);
     expect(count('edit')).toBe(0);
   });
+  it('고르기 전에 미룬 글은 더한 항목이 보인다고 알리고, 고르면 마저 반영한다', async () => {
+    const { id } = await make();
+    const adds = [
+      {
+        kind: '버튼',
+        text: '메모',
+        places: ['s_a'],
+        rows: [],
+        uses: [],
+        quote: '메모 버튼',
+        replaces: '',
+      },
+    ];
+    answers.plan = () => ({
+      ...noPlan,
+      notes: [
+        changes('무료로 한다', { refs: ['cp1'] }),
+        { ...note(['cp1'], '메모 버튼을 둔다', ['s_a']), adds },
+      ],
+      tasks: [{ unit: 'a1', what: '메모 버튼 두기', notes: [], refs: ['cp1'] }],
+    });
+    const view = await next(id, 1, '무료로 한다. 메모 버튼을 둔다');
+    expect(count('edit')).toBe(0);
+    const memo = (await version(id, 2)).notes.find((n) => n.text === '메모 버튼을 둔다')!;
+    expect(memo).toMatchObject({ shown: '일부만' });
+    expect(memo.reason).toContain('더한 항목은 보이지만');
+    expect(view.unknown).toContain("'메모'을(를) 누르면 무엇을 하나요?");
+    expect(view.unsure.join()).toContain('메모 버튼 두기');
+
+    answers.plan = () => noPlan;
+    answers.edit = () => ({
+      ...nothing,
+      notes: [{ note: memo.id, items: ['a1i1.1'], state: '설계서에 있음', question: '' }],
+    });
+    await demos.change(id, { text: '바꿔 주세요', base: 2, adopt: view.proposals[0]!.id });
+    const after = await settled(id);
+    expect(after.work?.state).toBe('done');
+    expect(prompts('edit')[0]).toContain('메모 버튼을 둔다');
+    expect(after.unsure.join()).not.toContain('메모 버튼 두기');
+    expect((await version(id, 3)).notes.find((n) => n.id === memo.id)!.shown).toBe('시연에 있음');
+  });
   it('보류한 내용과 무관한 새 내용과 규칙은 그대로 반영한다', async () => {
     const { id } = await make();
     answers.plan = () => ({

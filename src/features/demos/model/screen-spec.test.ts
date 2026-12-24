@@ -293,6 +293,58 @@ describe('표와 칸이 다루는 대상', () => {
     expect(spec.unique.map((u) => u.view)).toEqual(['lend']);
   });
 });
+describe('저장할 칸이 없는 화면', () => {
+  const look = {
+    ...items,
+    a1i3: [item('a1i3.1', '글', '상태', '연체'), item('a1i3.2', '버튼', '반납 처리')],
+  };
+  const both = {
+    ...holds,
+    forms: [...holds.forms, { view: 'a1i3', of: '대출', mode: '조회' as const }],
+  };
+  const decide = (over: Partial<Action>) =>
+    doing(
+      soundSpec(
+        { ...answer, actions: [act({ items: ['a1i3.2'], to: 'a1i1', ...over })] },
+        look,
+        both,
+        new Set(Object.keys(look)),
+        source
+      ),
+      'a1i3.2'
+    );
+  it('정해진 값을 저장하면 그 대상의 값을 바꾸는 일이고, 바꿀 값도 없으면 묻는다', () => {
+    expect(decide({ sets: [start] })).toMatchObject({ do: '값 바꾸기', to: 'a1i1' });
+    expect(decide({}).do).toBe('정해야 함');
+  });
+});
+describe('근거가 확인되지 않은 수정', () => {
+  const none = { notes: [], redo: [], texts: [], places: [], unique: [], waiting: [], choices: [] };
+  const edit = (over: Partial<Action>) =>
+    changeSpec(
+      {
+        ...none,
+        conditions: [],
+        enter: false,
+        actions: [
+          act({ items: ['a1i2.2'], basis: '글', ref: '요청', quote: '없는 글이다', ...over }),
+        ],
+      },
+      check(),
+      items,
+      holds,
+      new Set(['a1i1', 'a1i2']),
+      source
+    );
+  it('움직이던 일을 지우지 않고 그대로 두며, 다르게 바꾸려던 것이면 묻는다', () => {
+    const same = edit({ to: 'a1i1' });
+    expect(doing(same, 'a1i2.2')).toMatchObject({ do: '저장', to: 'a1i1' });
+    expect(same.questions).toEqual(check().questions);
+    const other = edit({ do: '삭제' });
+    expect(doing(other, 'a1i2.2').do).toBe('저장');
+    expect(other.questions.some((q) => q.question.includes('삭제'))).toBe(true);
+  });
+});
 describe('시안에서 읽은 값', () => {
   it('이름이 없거나 겹치는 열의 값도 남긴다', () => {
     const odd = {

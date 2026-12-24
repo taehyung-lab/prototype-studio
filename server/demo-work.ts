@@ -21,7 +21,12 @@ import {
   type Report,
   type Screen,
 } from '../src/features/demos/model/demo';
-import { changeSpec, editDrawn, editsInRound } from '../src/features/demos/model/screen-spec';
+import {
+  changeSpec,
+  editDrawn,
+  editsInRound,
+  type SpecEdits,
+} from '../src/features/demos/model/screen-spec';
 import { soundAdds, valueGone, type Drawn } from '../src/features/demos/model/source';
 import type { Unit } from '../src/features/demos/model/materials';
 import type { Problems } from './demo-check';
@@ -170,6 +175,20 @@ export class NeedsAnswer extends Error {}
 const named = (problems: Problems) =>
   Object.entries(problems).flatMap(([unit, found]) => found.map((p) => unit + ' ' + p));
 
+const noEdits: SpecEdits = {
+  actions: [],
+  conditions: [],
+  unique: [],
+  waiting: [],
+  choices: [],
+  enter: false,
+  notes: [],
+  redo: [],
+  texts: [],
+  places: [],
+};
+/** 고르기 전이라 미룬 일. 고르고 나면 이 표시로 찾아 마저 반영한다. */
+const putOff = '고르지 않은 내용이 있어 하는 일은 고치지 않음';
 /** 설계서 없이 만든 예전 시연은 같은 자료로 설계서를 만들어 옮긴다. 화면 나눔과 정리글은 그대로 둔다. */
 async function toSpecs(tools: Tools, before: Demo, units: Unit[]) {
   if (before.specs || !before.screens.length) return { demo: asPlanned(before), moved: false };
@@ -278,13 +297,17 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
         tasks.set(t.unit, [...(tasks.get(t.unit) ?? []), t.what]);
       else {
         held.add(t.unit);
-        said.push('고르지 않은 내용이 있어 화면을 고치지 않았습니다: ' + t.what);
+        said.push(putOff + ': ' + t.what);
       }
     }
     for (const s of asked ? screens : [])
       tasks.set(s.unit, [...(tasks.get(s.unit) ?? []), '새 화면을 만든다: ' + s.title]);
     progress('바꿀 곳 찾기', i + 1, added.length || 1);
   }
+  const settledNow = !!change.adopt && !demo.notes.some((n) => n.proposals?.length);
+  for (const n of settledNow ? demo.notes.filter((x) => x.reason.includes(putOff)) : [])
+    for (const { unit } of demo.screens.filter((s) => n.screens.includes(s.id)))
+      tasks.set(unit, [...(tasks.get(unit) ?? []), `미뤘던 정리글 ${n.id} 반영: ${n.text}`]);
   for (const n of demo.notes)
     for (const p of n.proposals ?? []) p.refs.forEach((r) => waiting.add(r));
   const originalsNow = { ...sourcesOf(demo, everyUnit, change.text) };
@@ -350,15 +373,33 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
       notes: demo.notes.map((n, i) => (touched.has(n.id) ? settled[i]! : n)),
     };
   }
+  // 새 글이 더한 항목은 보이므로, 하는 일을 정하지 않은 버튼이 있으면 묻는다.
+  for (const u of held)
+    if (!tasks.has(u) && demo.specs[u])
+      demo.specs = {
+        ...demo.specs,
+        [u]: changeSpec(
+          noEdits,
+          demo.specs[u],
+          viewItemsOf(demo, u),
+          demo.holds,
+          viewIds(demo),
+          usable
+        ),
+      };
   demo = paint(demo);
-  // 막은 일의 글은 화면에 들어가지 않았다.
+  // 미룬 글은 더한 항목만 화면에 있다.
   const untouched = new Set(
     demo.screens.flatMap((s) => (held.has(s.unit) && !tasks.has(s.unit) ? [s.id] : []))
   );
   demo.notes = demo.notes.map((n) =>
     before.notes.some((x) => x.id === n.id) || !n.screens.some((s) => untouched.has(s))
       ? n
-      : { ...n, shown: '없음', reason: '고르지 않은 내용이 있어 화면을 고치지 않음' }
+      : {
+          ...n,
+          shown: n.adds.length ? '일부만' : '없음',
+          reason: (n.adds.length ? '더한 항목은 보이지만 ' : '') + putOff,
+        }
   );
   if (asked) demo.notes = unshown(before.notes, demo.notes, demo.screens, [...tasks.keys()]);
   progress('시안과 맞춰 보고 버튼 눌러 보기');
@@ -366,7 +407,8 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
   // 요청대로 바꾸면 시안의 값이 안 보일 수 있다. 막지 않고 사람에게 알린다.
   const gone = asked ? named(checked.problems).filter((p) => p.includes(valueGone)) : [];
   const problems = named(checked.problems).filter((p) => !gone.includes(p));
-  const kept = [...new Set([...(before.said ?? []), ...said])];
+  const earlier = (before.said ?? []).filter((x) => !settledNow || !x.startsWith(putOff));
+  const kept = [...new Set([...earlier, ...said])];
   const next = {
     ...demo,
     problems,

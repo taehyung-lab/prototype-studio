@@ -274,7 +274,34 @@ export function soundSpec(
   };
   const nameList = (of: string[]) =>
     [...new Set(of.map((id) => known.get(id)?.text || id))].slice(0, 3).join(', ');
-  const actions = answer.actions.flatMap((a): Action[] => {
+  /** 받아들일 수 없는 답. 이미 움직이던 일이 있으면 지우지 않고 그대로 둔다. */
+  const refuse = (a: Action, of: string[], question: string): Action[] => {
+    const works = of.flatMap((id) => {
+      const old = before?.actions.find((x) => x.items.includes(id));
+      return old && old.do !== '정해야 함' ? [{ id, old }] : [];
+    });
+    works.forEach(({ id }) => decided.delete(id));
+    const changed = works.filter(({ old }) => old.do !== a.do || (a.to && old.to !== a.to));
+    if (changed.length)
+      ask(
+        changed.map((x) => x.id),
+        `'${nameList(changed.map((x) => x.id))}'을(를) '${a.do}'(으)로 바꾸려 했지만 근거를 찾지 못해 전처럼 두었습니다. 무엇을 하나요?`
+      );
+    const rest = of.filter((id) => !works.some((x) => x.id === id));
+    return rest.length ? [undecided(rest, question)] : [];
+  };
+  /** 그 항목이 있는 화면에 저장할 값을 적는 칸이 있는지. 저장할 대상이 없으면 undefined다. */
+  const fillable = (of: string[]) => {
+    const forms = holds.forms.filter((f) => items[f.view]?.some((x) => of.includes(x.id)));
+    return forms.length
+      ? forms.some((f) => items[f.view]!.some((x) => x.kind === '입력칸' || x.kind === '선택상자'))
+      : undefined;
+  };
+  const actions = answer.actions.flatMap((given): Action[] => {
+    // 적는 칸이 없는 화면에서 정해진 값을 저장하는 것은 보고 있는 대상의 값을 바꾸는 일이다.
+    const turns =
+      given.do === '저장' && fillable(given.items) === false && given.sets.some((s) => s.value);
+    const a: Action = turns ? { ...given, do: '값 바꾸기' } : given;
     // 한 항목의 일은 한 번만 정한다. 먼저 적은 것을 쓴다.
     const of = a.items.filter((id) => known.has(id) && !decided.has(id));
     of.forEach((id) => decided.add(id));
@@ -282,23 +309,21 @@ export function soundSpec(
     if (a.do === '정해야 함')
       return [undecided(of, a.question || `'${nameList(of)}'을(를) 누르면 무엇을 하나요?`)];
     if (a.basis === '글' && !proven(a))
-      return [
-        undecided(
-          of,
-          `'${nameList(of)}'은(는) '${a.do}'로 보이지만 근거를 원문에서 찾지 못했습니다. 무엇을 하나요?`
-        ),
-      ];
+      return refuse(
+        a,
+        of,
+        `'${nameList(of)}'은(는) '${a.do}'로 보이지만 근거를 원문에서 찾지 못했습니다. 무엇을 하나요?`
+      );
     const to = views.has(a.to) ? a.to : '';
     // 무엇을 저장하는지 모르면 눌러도 바뀌는 것이 없다. 움직이는 것처럼 두지 않고 묻는다.
-    if (a.do === '저장' && !holds.forms.some((f) => items[f.view]?.some((x) => of.includes(x.id))))
-      return [
-        undecided(
-          of,
-          a.question || `'${nameList(of)}'을(를) 누르면 어느 목록의 무엇이 저장되나요?`
-        ),
-      ];
+    if (a.do === '저장' && !fillable(of))
+      return refuse(
+        a,
+        of,
+        a.question || `'${nameList(of)}'을(를) 누르면 어느 목록의 무엇이 저장되나요?`
+      );
     if (a.do === '화면 열기' && !to)
-      return [undecided(of, a.question || `'${nameList(of)}'을(를) 누르면 어느 화면이 열리나요?`)];
+      return refuse(a, of, a.question || `'${nameList(of)}'을(를) 누르면 어느 화면이 열리나요?`);
     // 정해 둔 값은 그 값이 원문에 있을 때만 쓴다.
     const sets = a.sets.filter((s) => {
       if (!nameOf(s.field)) return false;
