@@ -460,6 +460,9 @@ test('시안 없이 글만 있는 화면에서도 저장하면 아래 목록에 
     ['표의 열', '물품'],
     ['표의 열', '상태'],
     ['제목', '대출 목록'],
+    // 다음 회차가 더한 칸과 열이다. 목록을 정한 뒤에 생겨 목록의 항목에는 없다.
+    ['입력칸', '비고'],
+    ['표의 열', '비고'],
   ].map(([kind, text]) => ({ kind, text, places: ['lend'], rows: [], replaces: '' }));
   const base = make();
   const demo = {
@@ -502,8 +505,10 @@ test('시안 없이 글만 있는 화면에서도 저장하면 아래 목록에 
   const made = { ...demo, holds, specs: { a1: spec }, base: { ...demo.base, tables }, scripts };
   const { rows, press, fill, said } = await open(page, made);
   await fill('물품', '빔프로젝터');
+  await fill('비고', '충전기 포함');
   await press('빌리기');
   await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('충전기 포함');
   await expect(rows).toContainText('대여중');
   await fill('물품', '빔프로젝터');
   await press('빌리기');

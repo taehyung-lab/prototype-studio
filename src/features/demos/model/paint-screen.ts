@@ -611,19 +611,31 @@ export const paintCss = `.painted{background:#fff;font-size:12px;color:#222;min-
 
 const cellOf = (item: string, x: number, w: number) =>
   ({ item, x, w, look: '보통', hint: false, tall: false }) as const;
-/** 글이 두라고 한 항목과 시안이 없는 화면의 항목을 아래로 차례로 놓는다. 이어진 열은 표 하나다. */
-function placeAdded(added: Item[]): ViewLayout['lines'] {
+/** 글이 두라고 한 항목과 시안이 없는 화면의 항목을 아래로 차례로 놓는다. 같은 목록의 열은 표 하나다. */
+function placeAdded(added: Item[], lists: Holds['lists']): ViewLayout['lines'] {
   const lines: ViewLayout['lines'] = [];
   for (const x of added) {
     const last = lines.at(-1);
     const column = x.kind === '표의 열';
     const side = pressable(x) && last && !last.table && last.cells.length < 6;
     const kind = last && added.find((y) => y.id === last.cells[0]!.item)!;
-    if (column && last?.table) last.cells.push(cellOf(x.id, 0, 10));
-    else if (side && kind && pressable(kind))
+    if (column) {
+      const tables = lines.filter((l) => l.table);
+      const mine = lists.find((l) => l.items.includes(x.id));
+      const table = mine
+        ? tables.find((l) => l.cells.some((c) => mine.items.includes(c.item)))
+        : // 어느 목록인지 정하지 않은 열은 표가 하나면 그 표에 잇는다.
+          tables.length === 1
+          ? tables[0]
+          : last?.table
+            ? last
+            : undefined;
+      if (table) table.cells.push(cellOf(x.id, 0, 10));
+      else lines.push({ box: '본문', table: true, cells: [cellOf(x.id, 0, 10)] });
+    } else if (side && kind && pressable(kind))
       last.cells.push(cellOf(x.id, 2 + last.cells.length * 16, 14));
     else
-      lines.push({ box: '본문', table: column, cells: [cellOf(x.id, 2, pressable(x) ? 14 : 45)] });
+      lines.push({ box: '본문', table: false, cells: [cellOf(x.id, 2, pressable(x) ? 14 : 45)] });
   }
   return lines;
 }
@@ -654,7 +666,10 @@ export function paintDemo(
       const tables = lines.filter((l) => l.table);
       const columns = tables.length === 1 ? more.filter((x) => x.kind === '표의 열') : [];
       tables[0]?.cells.push(...columns.map((x) => cellOf(x.id, 0, 10)));
-      const added = placeAdded(more.filter((x) => !columns.includes(x)));
+      const added = placeAdded(
+        more.filter((x) => !columns.includes(x)),
+        holds.lists.filter((l) => l.view === v)
+      );
       lines.splice(foot < 0 ? lines.length : foot, 0, ...added);
       return [v, { popup: demo.layout[v]?.popup ?? false, lines }];
     })
