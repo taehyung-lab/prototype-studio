@@ -755,7 +755,20 @@ export const paintCss = `${pictureCss}.painted{background:#fff;font-size:12px;co
 const cellOf = (item: string, x: number, w: number) =>
   ({ item, x, w, look: '보통', hint: false, tall: false }) as const;
 /** 글이 두라고 한 항목과 시안이 없는 화면의 항목을 아래로 차례로 놓는다. 같은 목록의 열은 표 하나다. */
-function placeAdded(added: Item[], lists: Holds['lists']): ViewLayout['lines'] {
+/** 시안이 없는 항목을 놓는 순서. 글에는 자리가 없으므로 적고, 누르고, 결과를 보는 차례로만 둔다. */
+const turn: Record<Item['kind'], number> = {
+  제목: 0,
+  탭: 1,
+  입력칸: 2,
+  선택상자: 2,
+  체크박스: 2,
+  라디오: 2,
+  버튼: 3,
+  '표의 열': 4,
+  글: 5,
+};
+function placeAdded(items: Item[], lists: Holds['lists']): ViewLayout['lines'] {
+  const added = [...items].sort((a, b) => turn[a.kind] - turn[b.kind]);
   const lines: ViewLayout['lines'] = [];
   for (const x of added) {
     const last = lines.at(-1);

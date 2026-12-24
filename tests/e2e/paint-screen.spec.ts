@@ -510,7 +510,12 @@ test('시안 없이 글만 있는 화면에서도 저장하면 아래 목록에 
   );
   const { tables, scripts } = paintDemo({ ...demo, holds, specs: { a1: spec } });
   const made = { ...demo, holds, specs: { a1: spec }, base: { ...demo.base, tables }, scripts };
-  const { rows, press, fill, said } = await open(page, made);
+  const { rows, press, fill, said, box } = await open(page, made);
+  // 글은 자리를 말하지 않으므로 나중에 더한 칸도 적고, 누르고, 목록을 보는 차례에 둔다.
+  const top = async (role: 'textbox' | 'button' | 'columnheader', name: string) =>
+    (await box.getByRole(role, { name, exact: true }).boundingBox())!.y;
+  expect(await top('textbox', '비고')).toBeLessThan(await top('button', '빌리기'));
+  expect(await top('button', '빌리기')).toBeLessThan(await top('columnheader', '상태'));
   await fill('물품', '빔프로젝터');
   await fill('비고', '충전기 포함');
   await press('빌리기');

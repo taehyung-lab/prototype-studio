@@ -225,6 +225,20 @@ describe('설계서 고치기', () => {
         ['a1i2.3', '진한 버튼'],
       ],
     ]);
+    // 시안 그림이 있으면 고친 항목을 그림 위에 다시 그리게 알린다.
+    const picture = {
+      width: 1000,
+      pieces: [500],
+      at: { 'a1i2.2': { box: [10, 10, 60, 20] as [number, number, number, number] } },
+      tables: [],
+      bars: [],
+      menu: [],
+      covers: [],
+      changed: [],
+    };
+    const pictured = { ...drawn, layout: { a1i2: { ...drawn.layout.a1i2, picture } } };
+    const seen = editDrawn(pictured, { texts: text('확정'), places: [] }, '저장을 확정으로');
+    expect(seen.layout.a1i2!.picture!.changed).toEqual(['a1i2.2']);
     const wrong = editDrawn(drawn, { texts: text('완료'), places: [] }, '저장을 확정으로');
     expect(wrong.items).toEqual(items);
   });

@@ -30,14 +30,16 @@ const demo: Pick<Demo, 'screens' | 'items' | 'notes' | 'specs'> = {
   notes: [],
   items: {
     a1i1: [item('a1i1.1', '등록'), item('a1i1.2', '회원 보기')],
-    a1i2: [item('a1i2.1', '저장'), item('a1i2.2', '등록')],
+    a1i2: [item('a1i2.1', '저장'), item('a1i2.2', '등록'), item('a1i2.3', '더하기')],
     a2i1: [item('a2i1.1', '저장')],
   },
   specs: {
     a1: {
       ...none,
       actions: [
-        act(['a1i1.1', 'a1i2.2'], { do: '화면 열기', to: 'a1i2' }),
+        // 같은 일을 하는 항목은 따로 적었어도 한 줄이다.
+        act(['a1i1.1'], { do: '화면 열기', to: 'a1i2' }),
+        act(['a1i2.2', 'a1i2.3'], { do: '화면 열기', to: 'a1i2' }),
         act(['a1i1.2'], { do: '화면 열기', to: 'a2i1', basis: '시안' }),
         act(['a1i2.1'], {
           basis: '글',
@@ -62,7 +64,7 @@ const demo: Pick<Demo, 'screens' | 'items' | 'notes' | 'specs'> = {
 test('화면마다 무엇을 누르면 무엇이 되는지와 까닭을 한 줄씩 적는다', () => {
   expect(planOf(demo)).toEqual({
     loans: [
-      { what: '등록', does: '같은 화면의 다른 상태 열기', because: '이름' },
+      { what: '등록, 더하기', does: '같은 화면의 다른 상태 열기', because: '이름' },
       { what: '회원 보기', does: '‘회원 등록’ 화면 열기', because: '다른 시안' },
       { what: '저장', does: '저장 · 상태 = 대출중 → 같은 화면의 다른 상태', because: '글 q1' },
     ],

@@ -186,3 +186,10 @@ test('모든 행에 되풀이되는 버튼은 첫 행만 적어도 행마다 놓
   ]);
   expect(placed.items.find((x) => x.text === '도서')!.rows![1]).not.toContain('반납');
 });
+
+test('칸 밖에 적힌 이름표의 자리를 남기고, 상자 안에 적힌 이름은 따로 남기지 않는다', () => {
+  const { items, layout } = placeMarks('a1i1', read, marks, 1);
+  const at = (text: string) => layout.picture!.at[items.find((x) => x.text === text)!.id]!;
+  expect(at('회원').name).toEqual(read.texts[1]!.box);
+  expect(at('찾기').name).toBeUndefined();
+});

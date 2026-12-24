@@ -81,9 +81,10 @@ export function editPicture(
     if (!beside || item === after) continue;
     if (at) next.covers.push(...boxesOf(at));
     const [x, y, , h] = beside.box;
-    const free: Box | undefined = at &&
-      !at.name &&
-      !at.value && [x + beside.box[2] + gap, y + (h - at.box[3]) / 2, at.box[2], at.box[3]];
+    const free: Box | undefined =
+      at && !at.name && !at.value
+        ? [x + beside.box[2] + gap, y + (h - at.box[3]) / 2, at.box[2], at.box[3]]
+        : undefined;
     const taken = Object.entries(next.at).some(
       ([id, other]) => id !== item && !!free && boxesOf(other).some((b) => overlaps(free, b))
     );
