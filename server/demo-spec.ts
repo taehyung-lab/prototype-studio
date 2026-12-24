@@ -31,6 +31,8 @@ export type Tools = {
   ask: Ask;
   /** source는 자료의 모든 글이다. */
   check: (demo: Demo, source: string) => Promise<Checked>;
+  /** 그림을 나눠 크게 본 그림들. 없으면 비어 있다. */
+  closeups: (picture: string) => Promise<string[]>;
   /** 지금 하는 일과 끝난 묶음 수. */
   progress: (step: string, done?: number, total?: number) => void;
   /** 묶음 하나가 끝날 때마다 볼 수 있는 데까지의 시연. */
@@ -80,21 +82,28 @@ notes: 정리글마다 note에 id, items에 그 내용이 이루어지는 항목
 
 type Drawn = { items: Demo['items']; layout: Record<string, ViewLayout> };
 /** 시안마다 항목과 자리를 읽는다. 같은 그림은 한 번만 읽고, 다른 시연에서 읽은 것도 쓴다. */
-export async function readViews({ ask, progress }: Tools, units: Unit[], step: string) {
+export async function readViews({ ask, progress, closeups }: Tools, units: Unit[], step: string) {
   const reads = new Map<string, Promise<z.infer<typeof readView>>>();
   const views = units.flatMap((u) => u.screens);
   const total = new Set(views.flatMap((v) => (v.pictures.length ? [v.pictures.join()] : []))).size;
   let done = 0;
   progress(step, 0, total);
+  const readOne = async (pictures: string[]) => {
+    const near = (await Promise.all(pictures.map(closeups))).flat();
+    const order = near.length
+      ? `\n앞의 ${pictures.length}장이 화면 전체이고, 나머지는 같은 화면을 왼쪽에서 오른쪽, 위에서 아래로 나눠 크게 본 것이다. 자리는 전체 그림에서, 글자는 크게 본 그림에서 읽는다. 겹쳐 보이는 것은 한 번만 적는다.`
+      : '';
+    // 아무것도 읽지 못한 답은 나눠 쓰지 않아, 다음 시연에서 다시 읽는다.
+    return ask('시안 읽기', readView, readGuide + order + guard, [...pictures, ...near], (a) =>
+      a.lines.some((l) => l.cells.length)
+    );
+  };
   const read = (pictures: string[]) => {
     const key = pictures.join();
     if (!reads.has(key))
       reads.set(
         key,
-        // 아무것도 읽지 못한 답은 나눠 쓰지 않아, 다음 시연에서 다시 읽는다.
-        ask('시안 읽기', readView, readGuide + guard, pictures, (a) =>
-          a.lines.some((l) => l.cells.length)
-        ).then((a) => {
+        readOne(pictures).then((a) => {
           progress(step, ++done, total);
           return a;
         })

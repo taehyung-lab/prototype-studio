@@ -38,6 +38,7 @@ import { localRequest, readBody } from './workspace';
  *   readings/<지문>.json   시안에서 읽은 항목. 같은 그림이면 모든 시연이 나눠 쓴다
  *   demos/<id>/answers/    검증한 AI 답. 멈췄다 이어 할 때 같은 물음을 다시 묻지 않는다
  *   pictures/<지문>.jpg    같은 그림은 한 번만 저장한다
+ *   pictures/<지문>.json   그 그림을 나눠 크게 본 그림의 지문. 작은 글자를 읽을 때 함께 준다
  */
 export type AskAI = <T extends z.ZodType>(
   schema: T,
@@ -54,6 +55,8 @@ export class DemoError extends Error {
 }
 /** AI가 코드에 적은 설명에는 원문이 섞일 수 있어, 화면에 주거나 내려받는 파일에서는 뺀다. */
 function withoutComments(demo: Demo): Demo {
+  // 설계서로 그린 화면의 코드는 앱이 만든 것이다.
+  if (demo.specs) return demo;
   const clean = (code: string) =>
     /\/[/*]/.test(code)
       ? ts.transpileModule(code, {
@@ -119,6 +122,9 @@ export function createDemos({
   const records = new Map<string, DemoRecord>();
   const at = (id: string, ...rest: string[]) => join(folder, 'demos', id, ...rest);
   const picturePath = (name: string) => join(folder, 'pictures', pictureName.parse(name) + '.jpg');
+
+  const closeupsPath = (name: string) =>
+    join(folder, 'pictures', pictureName.parse(name) + '.json');
 
   /** 쓰다 꺼져도 반쯤 쓴 파일이 남지 않게 다른 이름으로 쓰고 바꾼다. */
   async function write(path: string, value: unknown) {
@@ -280,6 +286,8 @@ export function createDemos({
     const tools = {
       ask: asker(r.id, job.run, signal),
       check: (demo: Demo, source: string) => check(demo, signal, source),
+      // 크게 본 그림을 함께 저장하기 전에 넣은 자료에는 없다.
+      closeups: (name: string) => read<string[]>(closeupsPath(name)).catch(() => []),
       progress(step: string, done = 0, total = 0) {
         Object.assign(job, { step, done, total });
         void save(r).catch(() => {});
@@ -404,12 +412,13 @@ export function createDemos({
       };
     },
     /** 그림 하나를 내용의 지문으로 저장한다. */
-    async picture(jpeg: string) {
+    async picture(jpeg: string, closeups: string[] = []) {
       await load();
       const bytes = Buffer.from(jpeg, 'base64');
       if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new DemoError('picture');
       const name = createHash('sha256').update(bytes).digest('hex');
       await writeFile(picturePath(name), bytes);
+      if (closeups.length) await write(closeupsPath(name), closeups);
       return { name };
     },
     async create(title: string, materials: DemoMaterial[]) {
@@ -610,7 +619,7 @@ const material: z.ZodType<DemoMaterial> = z.discriminatedUnion('type', [
 const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('list') }),
   z.object({ op: z.literal('view'), id: safeId }),
-  z.object({ op: z.literal('picture'), jpeg: z.string() }),
+  z.object({ op: z.literal('picture'), jpeg: z.string(), closeups: pictures.optional() }),
   z.object({
     op: z.literal('create'),
     title: z.string().trim().min(1).max(100),
@@ -642,7 +651,7 @@ export async function runDemoCommand(demos: Demos, body: string): Promise<unknow
     case 'view':
       return demos.view(c.id);
     case 'picture':
-      return demos.picture(c.jpeg);
+      return demos.picture(c.jpeg, c.closeups);
     case 'create':
       return demos.create(c.title, c.materials);
     case 'change': {

@@ -265,7 +265,8 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await start(page);
   await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
   await expect(page.getByText('시안 1/1 · 질문·설명 2/2 · 찾은 문제 없음')).toBeVisible();
-  expect(Math.max(...ai.pictures)).toBe(2);
+  // 400×1200 시안은 전체 한 장과 크게 본 두 장으로 읽는다.
+  expect(Math.max(...ai.pictures)).toBe(3);
   expect(ai.prompts.join()).not.toContain('secret-token');
   const shell = page.frameLocator('iframe[title$="시연"]');
   await expect(stage(page).getByText('1000원')).toBeVisible();

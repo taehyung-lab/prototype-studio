@@ -364,6 +364,23 @@ describe('자료에 있는 것만', () => {
     await make([await drawn('대출', 1), await drawn('반납', 1), await drawn('회원', 2)]);
     expect(count('items')).toBe(2);
   });
+  it('크게 본 그림이 있으면 시안을 읽을 때만 함께 준다', async () => {
+    const given: Record<string, number[]> = {};
+    demos = createDemos({
+      folder,
+      ask: async (schema, prompt, pictures, signal) => {
+        (given[kindOf(prompt)] ??= []).push(pictures.length);
+        return ask(schema, prompt, pictures, signal);
+      },
+      check: async () => ({ problems: {}, unsure: [] }),
+    });
+    const jpeg = (mark: number) => Buffer.from([0xff, 0xd8, mark]).toString('base64');
+    const near = [(await demos.picture(jpeg(7))).name, (await demos.picture(jpeg(8))).name];
+    await demos.picture(jpeg(1), near);
+    await make([await drawn('대출', 1), await drawn('반납', 2)]);
+    expect(given.items!.sort()).toEqual([1, 3]);
+    expect(given.actions).toEqual([1, 1]);
+  });
   it('이미 읽은 그림은 다른 시연을 만들 때도, 앱을 다시 켠 뒤에도 다시 읽지 않는다', async () => {
     await make([await drawn('대출', 1)]);
     demos = open();
