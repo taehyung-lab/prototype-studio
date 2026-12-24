@@ -258,12 +258,14 @@ const start = async (page: Page) => {
 };
 const stage = (page: Page) => page.frameLocator('iframe[title$="시연"]').frameLocator('#demo');
 
+/** 새 버전은 앱이 브라우저를 따로 띄워 버튼을 모두 눌러 본 뒤에 나온다. */
+const made = { timeout: 30_000 };
 test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내용이 새 버전으로 남고, 내려받아 열린다', async ({
   page,
   ai,
 }) => {
   await start(page);
-  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible(made);
   await expect(page.getByText('시안 1/1 · 질문·설명 2/2 · 찾은 문제 없음')).toBeVisible();
   // 400×1200 시안은 전체 한 장과 크게 본 두 장으로 읽는다.
   expect(Math.max(...ai.pictures)).toBe(3);
@@ -301,7 +303,7 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await page.getByRole('button', { name: '수정 요청' }).click();
   await page.getByLabel('고칠 내용').fill('금액을 2500원으로 바꿔 주세요');
   await page.getByRole('button', { name: '시연에 반영' }).click();
-  await expect(page.getByRole('button', { name: '1차 시연 v2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1차 시연 v2' })).toBeVisible(made);
   expect(ai.prompts.find((x) => x.startsWith('개발자의 수정'))).toContain('list 예약 목록');
   await expect(stage(page).getByText('2500원')).toBeVisible();
   const saving = page.waitForEvent('download');
@@ -343,7 +345,7 @@ test('되물음에 바로 답하면 이어서 반영한다', async ({ page }) =>
 test('필수 칸이 비어 저장하지 못하면 앱이 비어 있는 칸의 이름을 알린다', async ({ page }) => {
   await start(page);
   // 만드는 동안 열린 정리본이 완성된 시연으로 바뀐 뒤에 본다.
-  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible(made);
   await expect(stage(page).getByText('1000원')).toBeVisible();
   await stage(page)
     .locator('body')
@@ -362,7 +364,7 @@ test('다음 회차 자료는 기존 합의를 바꾸지 않고, 다른 내용�
   await page.getByRole('button', { name: '다음 회차 자료' }).click();
   await page.getByLabel('회의 요약').fill('전화번호로 예약을 찾기로 했다');
   await page.getByRole('button', { name: '2차 시연 만들기' }).click();
-  await expect(page.getByRole('button', { name: '2차 시연 v2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '2차 시연 v2' })).toBeVisible(made);
   await page.getByRole('button', { name: /확인할 것/ }).click();
   await expect(page.getByText('기존: 이름으로 예약을 찾는다')).toBeVisible();
   await expect(page.getByText('새 자료: 전화번호로 예약을 찾는다')).toBeVisible();
@@ -406,7 +408,7 @@ test('정리가 끝나면 시연을 기다리지 않고 정리본부터 열린�
   await expect(whole.getByText('합의했지만 시연에 없는 것')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '내려받기' })).toHaveCount(0);
   release();
-  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible(made);
   await expect(stage(page).getByText('1000원')).toBeVisible();
 });
 test('만들다 멈추면 이유를 보이고, 새로고침한 뒤에도 이어서 끝낸다', async ({ page, ai }) => {
