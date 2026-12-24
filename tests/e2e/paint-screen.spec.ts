@@ -409,6 +409,10 @@ test('표 안의 체크박스, 나란한 두 표, 이름 없는 열, 버튼에 �
     [['제목', '대출 목록']],
     [['버튼', '1회차 반납', '2026-03-20 20:00']],
     [
+      ['버튼', '[위쪽 꺾쇠]'],
+      ['버튼', '[모래시계]'],
+    ],
+    [
       ['체크박스', ''],
       ['체크박스', ''],
       ['표의 열', '회원', '', { rows: ['한서점', '윤책방'] }],
@@ -426,8 +430,8 @@ test('표 안의 체크박스, 나란한 두 표, 이름 없는 열, 버튼에 �
     layout: { a1i1: odd.layout },
     holds: {
       lists: [
-        { view: 'a1i1', of: '대출', items: [id(5), id(6)] },
-        { view: 'a1i1', of: '신청', items: [id(9)] },
+        { view: 'a1i1', of: '대출', items: [id(7), id(8)] },
+        { view: 'a1i1', of: '신청', items: [id(11)] },
       ],
       forms: [],
     },
@@ -446,6 +450,9 @@ test('표 안의 체크박스, 나란한 두 표, 이름 없는 열, 버튼에 �
   await expect(stage.getByRole('table').nth(1).locator('tbody tr')).toHaveCount(1);
   await expect(stage.getByRole('checkbox', { name: '문자 받기' })).toBeChecked();
   await expect(stage.getByText('2026-03-20 20:00')).toBeVisible();
+  // 아는 모양은 그림 글자로, 모르는 모양은 읽은 말 그대로 보인다.
+  await expect(stage.getByRole('button', { name: '[위쪽 꺾쇠]' })).toHaveText('⌃');
+  await expect(stage.getByRole('button', { name: '[모래시계]' })).toHaveText('모래시계');
   const { problems } = await pressEverything(made, new AbortController().signal);
   expect(problems).toEqual({});
 });

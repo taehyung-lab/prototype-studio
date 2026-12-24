@@ -73,27 +73,32 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       .map((x) => [x.id, x])
   );
   const does = new Map(P.spec.actions.flatMap((a) => a.items.map((id) => [id, a] as const)));
-  const shapes: Record<string, string> = {
-    종: '♤',
-    달력: '▦',
-    '위쪽 화살표': '⌃',
-    '아래쪽 화살표': '⌄',
-    '왼쪽 화살표': '←',
-    '오른쪽 화살표': '→',
-    뒤로가기: '←',
-    돋보기: '⌕',
-    X: '✕',
-    닫기: '✕',
-    톱니바퀴: '⚙',
-    다운로드: '⤓',
-    내려받기: '⤓',
-    더보기: '⋮',
-    물음표: '?',
-    새로고침: '⟳',
-  };
+  /** 시안을 읽은 말은 '위쪽 화살표'와 '위쪽 꺾쇠'처럼 달라서 낱말로 찾는다. 없는 모양은 읽은 말 그대로 보인다. */
+  const shapes: [RegExp, string][] = [
+    [/그래프|막대/, ''],
+    [/^위.*(화살표|꺾쇠)/, '⌃'],
+    [/^아래.*(화살표|꺾쇠)/, '⌄'],
+    [/^왼.*(화살표|꺾쇠)|뒤로가기/, '←'],
+    [/^오른.*(화살표|꺾쇠)/, '→'],
+    [/[×X]$|닫기/, '✕'],
+    [/종$/, '♤'],
+    [/달력/, '▦'],
+    [/돋보기/, '⌕'],
+    [/^시계/, '◷'],
+    [/새로고침/, '⟳'],
+    [/최대화|전체 ?화면/, '⤢'],
+    [/최소화/, '⤡'],
+    [/톱니바퀴|설정/, '⚙'],
+    [/다운로드|내려받기/, '⤓'],
+    [/더하기/, '＋'],
+    [/더보기|점 세 개/, '⋮'],
+    [/물음표/, '?'],
+    [/^정보/, 'ⓘ'],
+    [/^체크$/, '✓'],
+  ];
   const face = (name: string) => {
     const shape = /^\[(.*)\]$/.exec(name.trim())?.[1];
-    return esc(shape ? (shapes[shape] ?? shape) : name);
+    return esc(shape ? shapes.find(([word]) => word.test(shape))?.[1] || shape : name);
   };
   /** 접어 둔 자리. 화면을 다시 열면 시안처럼 펼친다. */
   const folds = new WeakMap<Context, Set<string>>();
@@ -288,8 +293,8 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
           floating.push(one({ ...c, look: '테두리 버튼' }));
           continue;
         }
-        // 누르는 글자가 옆 칸과 겹치지 않을 만큼은 자리를 준다.
-        const need = pressing(x) ? Math.ceil(x.text.length * 1.1 + 1.5) : 2;
+        // 누르는 글자와 제목이 옆 칸과 겹치지 않을 만큼은 자리를 준다.
+        const need = pressing(x) || x.kind === '제목' ? Math.ceil(x.text.length * 1.1 + 1.5) : 2;
         const from = Math.max(end, Math.min(96, Math.max(0, Math.round(c.x))));
         const wide = Math.max(need, Math.min(100 - from, Math.round(c.w)));
         end = Math.min(100, from + wide);
