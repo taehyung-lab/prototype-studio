@@ -36,6 +36,9 @@ export type ViewPicture = {
   changed: string[];
   /** 옮긴 항목이 원래 있던 자리. 색을 여기에서 읽는다. */
   from?: Record<string, Box>;
+  /** 글자를 고친 항목. revalued는 그 가운데 칸 안의 값까지 고친 것이다. */
+  reworded?: string[];
+  revalued?: string[];
   /** 요청으로 바꾼 모양. */
   looks?: Record<string, string>;
   /** 그림에 자리가 없는 항목을 바로 아래에 둘 항목. */

@@ -83,8 +83,11 @@ async function design(page: Page, view: string, html: string) {
   const marks: Marks = { ...rest, popup: false, skip: [], pairs: [], bars: [], fixes: [] };
   return { image, ...placeMarks(view, read, marks, 1) };
 }
-async function make(page: Page, adds: Addition[] = []) {
-  const views = { a1i1: await design(page, 'a1i1', list), a1i2: await design(page, 'a1i2', form) };
+async function make(page: Page, adds: Addition[] = [], second = form) {
+  const views = {
+    a1i1: await design(page, 'a1i1', list),
+    a1i2: await design(page, 'a1i2', second),
+  };
   const items = { a1i1: views.a1i1.items, a1i2: views.a1i2.items };
   const id = (view: keyof typeof items, kind: Item['kind'], text: string) =>
     items[view].find((x) => x.kind === kind && x.text === text)!.id;
@@ -203,20 +206,20 @@ async function open(page: Page, made: Awaited<ReturnType<typeof make>>) {
   };
 }
 /** 두 그림에서 눈에 띄게 다른 픽셀의 비율. b는 그림 안의 자리다. */
-async function difference(page: Page, a: string, b: string, [ax, ay, w, h]: Box, by = ay) {
+async function difference(page: Page, a: string, b: string, [ax, ay, w, h]: Box, by = ay, bx = ax) {
   const blank = await page.context().newPage();
   const rate = await blank.evaluate(
-    async ({ a, b, ax, ay, w, h, by }) => {
-      const read = async (data: string, y: number) => {
+    async ({ a, b, ax, ay, w, h, by, bx }) => {
+      const read = async (data: string, x: number, y: number) => {
         const image = new Image();
         image.src = 'data:image/png;base64,' + data;
         await image.decode();
         const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
         const paper = canvas.getContext('2d')!;
-        paper.drawImage(image, -ax, -y);
+        paper.drawImage(image, -x, -y);
         return paper.getImageData(0, 0, w, h).data;
       };
-      const [x, y] = [await read(a, ay), await read(b, by)];
+      const [x, y] = [await read(a, ax, ay), await read(b, bx, by)];
       let off = 0;
       for (let i = 0; i < x.length; i += 4)
         if (
@@ -228,25 +231,30 @@ async function difference(page: Page, a: string, b: string, [ax, ay, w, h]: Box,
           off++;
       return off / (w * h);
     },
-    { a, b, ax, ay, w, h, by }
+    { a, b, ax, ay, w, h, by, bx }
   );
   await blank.close();
   return rate;
 }
 /** 그 자리에 있는 색의 수. */
-async function colors(page: Page, image: string, [x, y, w, h]: Box) {
+async function colors(page: Page, image: string, ...boxes: Box[]) {
   const blank = await page.context().newPage();
   const count = await blank.evaluate(
-    async ({ image, x, y, w, h }) => {
+    async ({ image, boxes }) => {
       const drawn = new Image();
       drawn.src = 'data:image/png;base64,' + image;
       await drawn.decode();
-      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const canvas = Object.assign(document.createElement('canvas'), {
+        width: drawn.width,
+        height: drawn.height,
+      });
       const paper = canvas.getContext('2d')!;
-      paper.drawImage(drawn, -x, -y);
-      return new Set(new Uint32Array(paper.getImageData(0, 0, w, h).data.buffer)).size;
+      paper.drawImage(drawn, 0, 0);
+      return new Set(
+        boxes.flatMap((b) => [...new Uint32Array(paper.getImageData(...b).data.buffer)])
+      ).size;
     },
-    { image, x, y, w, h }
+    { image, boxes }
   );
   await blank.close();
   return count;
@@ -375,10 +383,11 @@ test('요청으로 고친 글자와 옮긴 버튼이 그림 위에 보이고, �
           to: '연체 불가',
         },
         { item: id('회원'), from: '회원', to: '고객' },
+        { item: id('찾기'), from: '찾기', to: '조회' },
       ],
-      places: [{ item: id('새 대출'), after: id('총 2건'), look: '진한 버튼' }],
+      places: [{ item: id('새 대출'), after: id('총 2건'), look: '보통' }],
     },
-    '연체 불가로 줄이고 회원은 고객으로, 새 대출은 건수 옆으로'
+    '연체 불가로 줄이고 회원은 고객으로, 찾기는 조회로, 새 대출은 건수 옆으로'
   );
   const plan = { ...made.demo, ...edited };
   const { tables, scripts } = paintDemo({
@@ -396,6 +405,22 @@ test('요청으로 고친 글자와 옮긴 버튼이 그림 위에 보이고, �
   const flat = (box: Box) => colors(page, after, box);
   expect(await flat([rule[0] + 90, rule[1], rule[2] - 95, rule[3]])).toBe(1);
   expect(await flat([from[0] + 6, from[1] + 6, from[2] - 12, from[3] - 12])).toBe(1);
+  // 비운 자리는 버튼의 색이 아니라 둘레의 색이고, 옮긴 버튼은 시안에 있던 모양 그대로다.
+  const page0: Box = [500, 20, 10, 10];
+  expect(await colors(page, after, [from[0] + 8, from[1] + 8, 4, 4], page0)).toBe(1);
+  const there = (await stage.getByRole('button', { name: '새 대출' }).boundingBox())!;
+  const paper = (await sheet.boundingBox())!;
+  const spot = [there.x - paper.x, there.y - paper.y].map(Math.round) as [number, number];
+  expect(await difference(page, made.images.a1i1, after, from, spot[1], spot[0])).toBeLessThan(
+    0.02
+  );
+  // 글자만 고친 버튼은 둘레의 모양이 그대로다.
+  const find = at[id('찾기')]!.box.map(Math.round) as Box;
+  expect(await difference(page, made.images.a1i1, after, [find[0], find[1], 7, find[3]])).toBe(0);
+  await expect(stage.getByRole('button', { name: '조회' })).toHaveText('조회');
+  // 이름만 고친 칸은 테두리까지 시안 그대로다.
+  const member = at[id('회원')]!.box.map(Math.round) as Box;
+  expect(await difference(page, made.images.a1i1, after, member)).toBe(0);
   const total = (await stage.getByText('총 2건').boundingBox())!;
   const moved = (await stage.getByRole('button', { name: '새 대출' }).boundingBox())!;
   expect(moved.x).toBeGreaterThan(total.x + total.width);
@@ -507,4 +532,42 @@ test('표 안의 적는 행은 진짜 칸이고, 적고 추가하면 그 값만 
   await rows.nth(1).getByRole('button', { name: '삭제' }).click();
   await expect(rows).toHaveCount(2);
   await expect(stage.getByText('100원')).toHaveCount(0);
+});
+
+test('작은 창에 더한 칸은 창 안에 놓이고, 다시 그린 표의 글자 크기는 시안과 비슷하다', async ({
+  page,
+}) => {
+  const css = 'position:absolute;left:300px;top:40px;width:400px;height:300px;background:#fff';
+  const inside = `<div style="position:absolute;inset:0;background:#999"><div style="${css}"><p style="margin:20px"><b data-name data-t>회원</b> <input data-c="입력칸"></p><p style="margin:20px"><button data-c="버튼" data-t>저장</button></p></div></div>`;
+  const add = (kind: Item['kind'], places: string[]): Addition => ({
+    kind,
+    text: '비고',
+    places,
+    replaces: '',
+    uses: [],
+    quote: '비고',
+  });
+  const made = await make(page, [add('입력칸', ['a1i2']), add('표의 열', ['a1i1'])], inside);
+  const { sheet, stage, press } = await open(page, made);
+  // 글꼴이 달라도 글자가 차지하는 폭이 시안과 비슷해야 한다.
+  const wide = await stage.getByRole('cell', { name: '한서점' }).evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e.firstChild!);
+    return range.getBoundingClientRect().width;
+  });
+  const name = made.demo.items.a1i1!.find((x) => x.kind === '표의 열' && x.text === '회원')!;
+  const drawn = (made.demo.layout!.a1i1!.picture!.at[name.id]!.box[2] / 2) * 3;
+  expect(Math.abs(wide / drawn - 1)).toBeLessThan(0.08);
+  await press('새 대출');
+  const paper = (await sheet.boundingBox())!;
+  const note = (await stage.getByRole('textbox', { name: '비고' }).boundingBox())!;
+  const member = (await stage.getByRole('textbox', { name: '회원' }).boundingBox())!;
+  expect(note.x).toBeGreaterThanOrEqual(member.x - 60);
+  expect(note.x + note.width).toBeLessThan(paper.x + 700);
+  // 창 밖의 바탕은 더한 줄에서도 끊기지 않는다.
+  const y = Math.round(note.y - paper.y);
+  const outside = await shot(sheet);
+  expect(await colors(page, outside, [285, y, 10, 20], [200, 20, 10, 10], [710, y, 10, 20])).toBe(
+    1
+  );
 });

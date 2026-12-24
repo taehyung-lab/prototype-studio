@@ -524,6 +524,9 @@ export function editDrawn(
   const edited = Object.values(items)
     .flat()
     .flatMap((x, i) => (x === every[i] ? [] : [x.id]));
+  const revalued = Object.values(items)
+    .flat()
+    .flatMap((x, i) => (x.value === every[i]!.value ? [] : [x.id]));
   const columns = new Set(
     [...every, ...added].flatMap((x) => (x.kind === '표의 열' ? [x.id] : []))
   );
@@ -560,7 +563,8 @@ export function editDrawn(
         picture,
         edited,
         places.filter((p) => here.has(p.item) || here.has(p.after)),
-        (id) => columns.has(id)
+        (id) => columns.has(id),
+        revalued
       );
     return { ...rest, lines, ...(now && { picture: now }) };
   };

@@ -43,7 +43,8 @@ export function editPicture(
   picture: ViewPicture,
   texts: string[],
   places: Place[],
-  isColumn: (item: string) => boolean
+  isColumn: (item: string) => boolean,
+  values: string[] = []
 ): ViewPicture | undefined {
   const next: ViewPicture = {
     ...picture,
@@ -51,6 +52,8 @@ export function editPicture(
     covers: [...picture.covers],
     changed: [...new Set([...picture.changed, ...texts.filter((id) => picture.at[id])])],
     from: { ...picture.from },
+    revalued: [...new Set([...(picture.revalued ?? []), ...values])],
+    reworded: [...new Set([...(picture.reworded ?? []), ...texts.filter((id) => picture.at[id])])],
     looks: { ...picture.looks },
     below: [...(picture.below ?? [])],
   };
@@ -83,7 +86,13 @@ export function editPicture(
     const [x, y, , h] = beside.box;
     const free: Box | undefined =
       at && !at.name && !at.value
-        ? [x + beside.box[2] + gap, y + (h - at.box[3]) / 2, at.box[2], at.box[3]]
+        ? [
+            // 그림 조각이 번지지 않게 원래 자리에서 정수만큼만 옮긴다.
+            at.box[0] + Math.round(x + beside.box[2] + gap - at.box[0]),
+            at.box[1] + Math.round(y + (h - at.box[3]) / 2 - at.box[1]),
+            at.box[2],
+            at.box[3],
+          ]
         : undefined;
     const taken = Object.entries(next.at).some(
       ([id, other]) => id !== item && !!free && boxesOf(other).some((b) => overlaps(free, b))

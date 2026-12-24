@@ -119,6 +119,28 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
     흐림: '--bg:#fff;--fg:#888;',
   };
   const size = (height: number) => Math.max(9, Math.min(34, Math.round(height * 0.75)));
+  const ruler = page.createElement('canvas').getContext('2d')!;
+  /** 그림에 적힌 글자의 폭으로 구한 글자 크기. 인식한 높이는 받침이나 숫자에 따라 달라 폭이 더 정확하다. */
+  const sizeOf = (text: string, [, , w, h]: Box) => {
+    const lines = text.split('\n');
+    ruler.font = "100px system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+    const wide = Math.max(...lines.map((line) => ruler.measureText(line).width));
+    const high = h / lines.length;
+    const found = wide ? (w * 100) / wide : high * 0.75;
+    return Math.round(Math.max(9, high * 0.6, Math.min(high * 1.25, found)) * 10) / 10;
+  };
+  /** 항목을 치운 자리에 칠할 색. 둘레의 네 변에서 가장 많이 나온 바탕색이다. */
+  const around = (view: string, [x, y, w, h]: Box) => {
+    const sides: Box[] = [
+      [x, y - 4, w, 2],
+      [x, y + h + 2, w, 2],
+      [x - 4, y, 2, h],
+      [x + w + 2, y, 2, h],
+    ];
+    const colors = sides.map((side) => ink(view, side).bg);
+    const count = (c: string) => colors.filter((x) => x === c).length;
+    return colors.reduce((a, b) => (count(b) > count(a) ? b : a));
+  };
 
   const html = (o: Look) => {
     const { view, picture } = o;
@@ -145,6 +167,15 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
         })
         .join('');
     };
+    /** 그림의 한 자리를 그대로 옮겨 보이는 배경. */
+    const piece = (from: Box) => {
+      const [x, y] = from.map(Math.round) as Box;
+      let top = 0;
+      let i = 0;
+      while (i < picture.pieces.length - 1 && y >= top + picture.pieces[i]!)
+        top += picture.pieces[i++]!;
+      return `<span class="pic pic-${view}-${i}" style="background-size:${picture.width}px ${picture.pieces[i]}px;background-position:${-x}px ${top - y}px"></span>`;
+    };
     /** 늘어난 자리는 바로 위 한 줄을 아래로 늘려 채운다. 양옆의 메뉴와 테두리가 끊기지 않는다. */
     const stretch = (y: number, from: string) => {
       let top = 0;
@@ -164,13 +195,16 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
       const state = (same: boolean) => (same && !moved && !over ? 'asis' : 'now');
       const words = (box: Box, shown: string, was: string, tag = 'span') =>
         shown || was
-          ? `<${tag} class="spot words ${state(shown === was)}" style="${place(box, top)}min-width:${box[2]}px;${paints(box)}font-size:${size(box[3] / Math.max(1, was.split('\n').length))}px">${esc(shown)}</${tag}>`
+          ? `<${tag} class="spot words ${state(shown === was)}" style="${place(box, top)}min-width:${box[2]}px;${paints(box)}font-size:${sizeOf(was || shown, box)}px">${esc(shown)}</${tag}>`
           : '';
+      const pressable = x.kind === '버튼' || x.kind === '탭';
       const look = moved ? lookInks[picture.looks?.[x.id] ?? ''] : undefined;
-      const style = place(at.box, top, left) + (look ?? paints(origin(x.id)));
+      // 그림 조각은 정수 자리에 두어야 번지지 않는다.
+      const box = moved && !look && pressable ? (at.box.map(Math.round) as Box) : at.box;
+      const style = place(box, top, left) + (look ?? paints(origin(x.id)));
       const name = moved && at.name ? words(at.name, x.text, x.text) : '';
-      if (x.kind === '버튼' || x.kind === '탭')
-        return `<button type="button" class="spot ${state(true)}" style="${style}" ${o.mark(x)}${o.pressed === x.id ? ' aria-pressed="true"' : ''}>${o.face(x.text)}</button>`;
+      if (pressable)
+        return `<button type="button" class="spot ${state(true)}${moved && !look ? ' piece' : ''}" style="${style}font-size:${sizeOf(x.text, [0, 0, at.box[2] * 0.7, Math.min(18, at.box[3] * 0.6)])}px;" ${o.mark(x)}${o.pressed === x.id ? ' aria-pressed="true"' : ''}>${moved && !look ? piece(origin(x.id)) + (picture.reworded?.includes(x.id) ? `<b>${o.face(x.text)}</b>` : '') : o.face(x.text)}</button>`;
       if (x.kind === '체크박스' || x.kind === '라디오') {
         const was = /체크됨/.test(x.value);
         return `${name}<label class="spot box ${state(on === was)}" style="${style}"><input type="${x.kind === '라디오' ? 'radio' : 'checkbox'}" name="${esc(view + (x.kind === '라디오' ? '' : x.id))}" data-was="${was ? 1 : ''}" ${o.mark(x)}${on ? ' checked' : ''}></label>`;
@@ -178,8 +212,10 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
       if (x.kind === '입력칸' || x.kind === '선택상자') {
         const hint = o.hinted.has(x.id);
         const was = hint ? '' : x.value;
+        // 이름만 고친 칸은 칸의 모양을 그대로 둔다.
+        const redrawn = !!picture.revalued?.includes(x.id) || !!picture.from?.[x.id];
         const font = `font-size:${size(at.value?.[3] ?? 18)}px;padding-left:${Math.max(4, (at.value?.[0] ?? at.box[0] + 8) - at.box[0] - 2)}px;`;
-        const common = `class="spot ${state(value === was)}" style="${style}${font}" data-was="${esc(was)}" ${o.mark(x)}`;
+        const common = `class="spot ${value === was && !over && !redrawn ? 'asis' : 'now'}" style="${style}${font}" data-was="${esc(was)}" ${o.mark(x)}`;
         if (x.kind === '선택상자')
           return `${name}<select ${common}>${o
             .options(x, value)
@@ -238,7 +274,13 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
         const row = t.rows[i] ?? t.rows.at(-1);
         return row ? row.bottom - row.top : 34;
       };
-      const font = size(Math.min(...columns.map((c) => picture.at[c.item]!.box[3]).concat(18)));
+      const fonts = columns
+        .flatMap((c) => {
+          const x = o.items.get(c.item)!;
+          return x.text && !changed.has(c.item) ? [sizeOf(x.text, picture.at[c.item]!.box)] : [];
+        })
+        .sort((a, b) => a - b);
+      const font = fonts[fonts.length >> 1] ?? 13;
       const strip: Box = [left, first + 2, Math.max(8, right - left), Math.max(4, high(0) - 6)];
       const head: Box = [left, top + 2, Math.max(8, right - left), Math.max(4, first - top - 4)];
       const control = (r: ShownTable['rows'][number]) =>
@@ -353,9 +395,13 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
       }),
     ];
     const extra = (y: number) => {
-      const xs = loose.map((x) => picture.at[x.id]!.box);
-      const left = Math.min(...xs.map((b) => b[0]), picture.width / 4);
-      return `<div class="band added">${stretch(Math.max(0, y - 1), '0')}<div class="more" style="margin-left:${left}px;width:${Math.max(280, Math.max(...xs.map((b) => b[0] + b[2])) - left)}px">${o.added}</div></div>`;
+      // 적는 칸이 있으면 그 칸들의 폭에 맞춘다. 창이 작아도 밖으로 나가지 않는다.
+      const near = o.fields.flatMap((id) => picture.at[id]?.box ?? []).length
+        ? o.fields.flatMap((id) => (picture.at[id] ? [picture.at[id]!.box] : []))
+        : loose.map((x) => picture.at[x.id]!.box);
+      const left = near.length ? Math.min(...near.map((b) => b[0])) : 20;
+      const right = near.length ? Math.max(...near.map((b) => b[0] + b[2])) : picture.width - 20;
+      return `<div class="band added">${stretch(Math.max(0, y - 1), '0')}<div class="more" style="margin-left:${left}px;width:${Math.max(200, right - left)}px;${paints([left, Math.max(0, y - 5), right - left, 4])}">${o.added}</div></div>`;
     };
     let sheet = '';
     for (const [i, from] of cuts.entries()) {
@@ -370,7 +416,7 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
       sheet += `<div class="band" style="min-height:${to - from}px">${slice(from, to)}${band ? stretch(to - 2, to - from + 'px') : ''}${covers
         .filter(here)
         .map(
-          (b) => `<div class="cover" style="${place(b, from)}background:${ink(view, b).bg}"></div>`
+          (b) => `<div class="cover" style="${place(b, from)}background:${around(view, b)}"></div>`
         )
         .join('')}${band ? band.tables.map((t) => grid(t, from, to)).join('') : ''}${o.menu
         .filter((m) => here(m.box))
@@ -410,4 +456,4 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
   return { prepare, html, fit, refresh };
 }
 
-export const pictureCss = `.pictured{position:relative}.sheet{position:relative;margin:0 auto;font:12px/1.35 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}.band{position:relative;display:grid;align-items:start}.band>.pic{position:absolute;left:0;right:0;background-repeat:no-repeat;pointer-events:none}.band>table{grid-area:1/1;position:relative;border-collapse:collapse;table-layout:fixed;color:transparent}.sheet th,.sheet td{position:relative;padding:0 3px;font-weight:400;text-align:left;white-space:pre-line;overflow-wrap:anywhere;border:0;line-height:1.3}.sheet td .spot,.sheet th .spot{z-index:1}.sheet td:first-child,.sheet th:first-child{z-index:1}.sheet td.go{cursor:pointer}.sheet td.go:hover{box-shadow:inset 0 0 0 9in #2456a612}.sheet table.now td{color:var(--fg);background:var(--bg);border-bottom:1px solid #0002}.sheet table.head th{color:var(--name);background:var(--head)}.sheet .cover{position:absolute}.spot{position:absolute;margin:0;border:0;box-sizing:border-box}.sheet .spot.asis{color:transparent;background:none}.sheet .spot.now{color:var(--fg);background:var(--bg)}.sheet .words{white-space:pre;line-height:1.2;font-weight:400;pointer-events:none}.sheet .words.now{width:auto!important;display:inline-flex;align-items:center}.sheet button.spot{cursor:pointer;padding:0;overflow:hidden;font:12px/1.2 inherit;white-space:nowrap}.sheet button.spot:hover,.sheet [data-menu]:hover{box-shadow:0 0 0 2px #2456a655}.sheet button.spot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2456a6}.sheet [data-menu]{cursor:pointer}.sheet input.spot,.sheet select.spot,.sheet textarea.spot{appearance:none;font-family:inherit;padding:0 6px;border:2px solid transparent;background-clip:padding-box;border-radius:6px;outline-offset:-2px}.sheet input.spot.asis::placeholder,.sheet textarea.spot.asis::placeholder{color:transparent}.sheet input.spot:focus,.sheet textarea.spot:focus{color:var(--fg);background-color:var(--bg)}.sheet input.spot:focus::placeholder,.sheet .now::placeholder{color:#888}.sheet select.spot.now{background:linear-gradient(var(--bg),var(--bg)) 0 0/calc(100% - 30px) 100% no-repeat padding-box}.sheet select option{color:#222;background:#fff}.sheet .box{z-index:1;cursor:pointer}.sheet .box input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.sheet .box.now{background:none}.sheet .box.now input{opacity:1;width:min(100%,22px)}.band.added{padding:6px 0}.more{position:relative}.mbox:has(.pictured){width:auto;padding:0}`;
+export const pictureCss = `.pictured{position:relative}.sheet{position:relative;margin:0 auto;font:12px/1.35 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}.band{position:relative;display:grid;align-items:start}.band>.pic{position:absolute;left:0;right:0;background-repeat:no-repeat;pointer-events:none}.band>table{grid-area:1/1;position:relative;border-collapse:collapse;table-layout:fixed;color:transparent}.sheet th,.sheet td{position:relative;padding:0 3px;font-weight:400;text-align:left;white-space:pre-line;overflow-wrap:anywhere;border:0;line-height:1.3}.sheet td .spot,.sheet th .spot{z-index:1}.sheet td:first-child,.sheet th:first-child{z-index:1}.sheet td.go{cursor:pointer}.sheet td.go:hover{box-shadow:inset 0 0 0 9in #2456a612}.sheet table.now td{color:var(--fg);background:var(--bg);border-bottom:1px solid #0002}.sheet table.head th{color:var(--name);background:var(--head)}.sheet .cover{position:absolute}.spot{position:absolute;margin:0;border:0;box-sizing:border-box}.sheet .spot.asis{color:transparent;background:none}.sheet .spot.now{color:var(--fg);background:var(--bg)}.sheet .words{white-space:pre;line-height:1.2;font-weight:400;pointer-events:none}.sheet .words.now{width:auto!important;display:inline-flex;align-items:center}.sheet button.spot{cursor:pointer;padding:0;overflow:hidden;font:12px/1.2 inherit;white-space:nowrap}.sheet button.spot:hover,.sheet [data-menu]:hover{box-shadow:0 0 0 2px #2456a655}.sheet button.spot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2456a6}.sheet [data-menu]{cursor:pointer}.sheet input.spot,.sheet select.spot,.sheet textarea.spot{appearance:none;font-family:inherit;padding:0 6px;border:2px solid transparent;background-clip:padding-box;border-radius:6px;outline-offset:-2px}.sheet input.spot.asis::placeholder,.sheet textarea.spot.asis::placeholder{color:transparent}.sheet input.spot:focus,.sheet textarea.spot:focus{color:var(--fg);background-color:var(--bg)}.sheet input.spot:focus::placeholder,.sheet .now::placeholder{color:#888}.sheet select.spot.now{background:linear-gradient(var(--bg),var(--bg)) 0 0/calc(100% - 30px) 100% no-repeat padding-box}.sheet select option{color:#222;background:#fff}.sheet .box{z-index:1;cursor:pointer}.sheet .box input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.sheet .box.now{background:none}.sheet .box.now input{opacity:1;width:min(100%,22px)}.band.added{padding:6px 0}.more{position:relative}.more .painted{background:none;min-height:0;padding:0;color:var(--fg)}.more .painted .row{padding:4px 0}.sheet button.piece{background:none;overflow:visible}.piece .pic{position:absolute;inset:0;background-repeat:no-repeat}.piece b{position:absolute;inset:4px 8px;display:grid;place-items:center;font-weight:400;background:var(--bg);color:var(--fg)}.mbox:has(.pictured){width:auto;padding:0}`;
