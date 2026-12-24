@@ -494,7 +494,7 @@ export function placeMarks(
         const own = repeated.get(table) ?? [];
         const row = heads.map(add);
         const controls = own.map((r) => {
-          const cell = add(r.item);
+          const cell = add({ ...r.item, ...(r.item.kind === '버튼' && { inRow: true }) });
           row.push(cell);
           return { item: cell.item, boxes: r.boxes, ...(r.picks && { on: r.on }) };
         });

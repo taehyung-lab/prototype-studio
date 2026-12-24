@@ -342,6 +342,17 @@ export function soundSpec(
       );
     if (a.do === '화면 열기' && !to)
       return refuse(a, of, a.question || `'${nameList(of)}'을(를) 누르면 어느 화면이 열리나요?`);
+    // 행에 있는 버튼이 지금 보고 있는 화면을 열면 눌러도 바뀌는 것이 없다.
+    if (a.do === '화면 열기') {
+      const still = of.filter((id) => items[to]?.some((x) => x.id === id && x.inRow));
+      if (still.length) {
+        const rest = of.filter((id) => !still.includes(id));
+        return [
+          ...refuse(a, still, `'${nameList(still)}'을(를) 누르면 그 행에서 무엇이 바뀌나요?`),
+          ...(rest.length ? [{ ...a, items: rest, to }] : []),
+        ];
+      }
+    }
     // 정해 둔 값은 그 값이 원문에 있을 때만 쓴다.
     const sets = a.sets.filter((s) => {
       if (!nameOf(s.field)) return false;

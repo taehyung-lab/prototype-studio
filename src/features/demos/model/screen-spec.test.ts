@@ -291,6 +291,18 @@ describe('표와 칸이 다루는 대상', () => {
     expect(formsOf(detail('회원', '연락처'), opens)).toEqual([]);
     expect(formsOf(detail('회원', '대출정보'), { ...opens, items: ['a1i1.3'] })).toEqual([]);
   });
+  it('행의 버튼이 보고 있는 화면을 다시 열면 움직이는 것으로 치지 않고 묻는다', () => {
+    const inRow = { ...items, a1i1: items.a1i1!.map((x) => ({ ...x, inRow: x.id === 'a1i1.3' })) };
+    const open = act({ items: ['a1i1.3'], do: '화면 열기', to: 'a1i1' });
+    const made = (all: Record<string, Item[]>, a: Action) =>
+      soundSpec({ ...answer, actions: [a] }, all, holds, new Set(Object.keys(items)), source);
+    const found = made(inRow, open);
+    expect(doing(found, 'a1i1.3').do).toBe('정해야 함');
+    expect(found.questions.map((q) => q.question).join()).toContain('그 행에서 무엇이 바뀌나요');
+    // 다른 화면을 열거나 행 밖에 있는 버튼이면 그대로 둔다.
+    expect(doing(made(inRow, { ...open, to: 'a1i2' }), 'a1i1.3').do).toBe('화면 열기');
+    expect(doing(made(items, open), 'a1i1.3').do).toBe('화면 열기');
+  });
   it('이미 값이 적힌 칸의 저장은 어느 행의 것인지 짐작하지 않고 묻는다', () => {
     const edited = { lend: written.lend.map((x) => (x.id === 'n2.1' ? { ...x, value: '삽' } : x)) };
     const found = soundHolds({ lists, forms: [] }, edited, [lend]);

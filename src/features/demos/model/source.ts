@@ -41,7 +41,12 @@ export const addition = z.object({
   quote: z.string(),
 });
 /** 행을 읽기 전에 만든 버전에는 rows가 없다. */
-export type Item = Omit<z.infer<typeof readItem>, 'rows'> & { id: string; rows?: string[] };
+export type Item = Omit<z.infer<typeof readItem>, 'rows'> & {
+  id: string;
+  rows?: string[];
+  /** 표의 행마다 있는 버튼. */
+  inRow?: boolean;
+};
 export type Addition = z.infer<typeof addition>;
 
 /** 화면에서 읽은 것. from은 달아 둔 항목 번호다. */
