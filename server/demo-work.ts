@@ -400,7 +400,7 @@ async function decideBase(
     const outline = await ask(
       '공통 자료',
       outlineAnswer,
-      `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 자료를 설계한다. 값은 다음 사람이 채우니 적지 않는다.\n${tableGuide}\nrows: 시안과 글에 보이는 대상마다 한 행이다. id와, 그 행의 값이 보이는 시안 번호를 from에 모두 적는다. 여러 시안에 나온 같은 대상은 한 행이고, 이름이나 번호가 다르면 다른 행이다. 보이지 않는 대상은 만들지 않는다.${guard}항목 목록(칸·열과 보이는 값):\n${itemList(data, screens)}\n${materials}`
+      `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 자료를 설계한다. 값은 다음 사람이 채우니 적지 않는다.\n${tableGuide}\nrows: 시안과 글에 보이는 대상마다 한 행이다. id와, 그 행의 값이 보이는 시안 번호를 from에 모두 적는다. 여러 시안에 나온 같은 대상은 한 행이고, 한 시안 안에 따로 보이는 행은 번호가 같아도 다른 행이다. 보이지 않는 대상은 만들지 않는다. 목록에 섞이면 안 되니, 목록이나 상세 시안 없이 다른 시안에 이름이나 번호만 나온 것은 그 표의 행으로 만들지 않고 그것이 나온 표의 열에 글자로 둔다.${guard}항목 목록(칸·열과 보이는 값):\n${itemList(data, screens)}\n${materials}`
     );
     const shape = JSON.stringify(outline.tables);
     const rowsOf = (share: typeof outline.tables) => {

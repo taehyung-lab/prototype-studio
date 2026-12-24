@@ -154,9 +154,12 @@ function missingValues(seen: Seen, items: Item[]) {
     ].join(' ')
   );
   const there = (value: string) => shown.includes(letters(value));
+  const count = (x: Item) => x.kind === '글' && /^[\d,\s]*$/.test(x.value);
   return items.flatMap((x) => [
     ...(depends(x) && (x.text.match(/\p{L}{2,}/gu) ?? []).some((w) => !there(w)) ? [x.text] : []),
-    ...(x.kind === '표의 열' && x.rows?.length ? x.rows : [x.value]).filter((v) => !there(v)),
+    ...(x.kind === '표의 열' && x.rows?.length ? x.rows : count(x) ? [] : [x.value]).filter(
+      (v) => !there(v)
+    ),
   ]);
 }
 
@@ -212,7 +215,12 @@ export function compareView(seen: Seen, items: Item[], known: string): string[] 
   }
   const text = letters([...seen.texts, ...seen.controls.map((c) => c.name)].join(' '));
   for (const x of items)
-    if (!depends(x) && (x.kind in groups ? !shown.has(x.id) : !text.includes(letters(x.text))))
+    // 이름이 없는 열은 화면에서도 이름이 없어 찾을 수 없다. 그 열의 값은 아래에서 본다.
+    if (
+      !depends(x) &&
+      !(x.kind === '표의 열' && !letters(x.text)) &&
+      (x.kind in groups ? !shown.has(x.id) : !text.includes(letters(x.text)))
+    )
       found.push(`빠진 항목: ${label(x)} (${x.id})`);
   const values = [...new Set(missingValues(seen, items))];
   if (values.length)

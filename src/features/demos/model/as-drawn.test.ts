@@ -47,6 +47,16 @@ describe('시안의 값', () => {
   ])('잡아낸다: %s', (_, gone, instead) =>
     expect(compare(...without(gone, instead))).toContain('시안의 값이 보이지 않음: ' + gone)
   );
+  it('이름 없는 열과 글로 적힌 건수는 빠졌다고 하지 않되, 이름 없는 열의 값은 본다', () => {
+    const list = [
+      item({ kind: '표의 열', text: '', rows: ['연체'] }),
+      item({ id: 'a1i1.2', text: '검색결과', value: '1,100' }),
+    ];
+    const at = (...texts: string[]) =>
+      compareView({ controls: [], texts, hints: [], values: [] }, list, '');
+    expect(at('검색결과', '연체')).toEqual([]);
+    expect(at('검색결과')).toEqual(['시안의 값이 보이지 않음: 연체']);
+  });
   it('입력칸에 들어 있는 값도 보이는 것으로 친다', () => {
     const field = [item({ kind: '입력칸', text: '메모', value: '창가 자리' })];
     const at = (values: string[]) =>

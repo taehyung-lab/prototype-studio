@@ -22,7 +22,7 @@ const csp = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
 export function stageHtml(demo: Demo) {
   const runtime = `(()=>{
 const $=s=>document.querySelector(s),screens={},views=${json(Object.fromEntries(demo.screens.map((s) => [s.id, viewsOf(s)])))},tables=${json(demo.base.tables)},problems=window.problems=[];
-let now='',ctx={},writes=0;
+let now='',ctx={},writes=0,first;
 // 뒤에 붙는 #묶음은 그 일을 한 코드가 있는 묶음이다. 다른 묶음의 화면으로 옮겨 간 뒤에 난 오류도 원인을 찾는다.
 const say=(m,e=new Error())=>{const u=/([a-z]+\\d+):\\d+:\\d+\\)?$/m.exec(e?.stack??'');m=now+': '+m+(u?' #'+u[1]:'');if(!problems.includes(m))problems.push(m)};
 // 화면 코드의 이름은 묶음 번호라, 오류가 난 자리를 '묶음:줄:칸'으로 알 수 있다.
@@ -53,7 +53,7 @@ window.Demo={db,context:{},rules:named(rules,'공통 규칙에 없는 이름'),
 window.made=()=>Object.keys(screens);window.at=()=>({screen:now,view:ctx.view});window.writes=()=>writes;
 addEventListener('error',e=>say(e.message+where(e.error),e.error));
 addEventListener('unhandledrejection',e=>say(String(e.reason?.message??e.reason)+where(e.reason),e.reason));
-addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.go==='string')Demo.go(e.data.go,{view:e.data.view})});
+addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.go==='string'){first??=JSON.stringify(Demo.context);if(e.data.fresh){for(const k in Demo.context)delete Demo.context[k];Object.assign(Demo.context,JSON.parse(first))}Demo.go(e.data.go,{view:e.data.view})}});
 })();`;
   const rules = demo.base.rules.map(
     (r) => `<script>Demo.rule(${json(r.name)},${inScript(r.code)}\n)</script>`
@@ -167,7 +167,8 @@ function show(id,view){
   for(const src of pictures){const i=make('img');i.src=src;i.alt='원래 시안';box.append(i)}
   box.scrollTop=0;parent!==window&&parent.postMessage({screen:id},'*');
 }
-function open(s,view){if(!$('#doc').hidden)$('#all').click();const ready=D.ready.includes(s.unit);frame.hidden=!ready;$('#wait').hidden=ready;if(ready)frame.contentWindow.postMessage({go:s.id,view},'*');else show(s.id,view)}
+// 시안을 고르거나 다른 제품으로 옮기면 앞에서 고른 것을 잊고 처음 상태로 되돌린다. 남기면 시안과 다른 자료가 보인다.
+function open(s,view){if(!$('#doc').hidden)$('#all').click();const was=D.screens.find(x=>x.id===now),fresh=!!view||D.products[was?.unit]!==D.products[s.unit];const ready=D.ready.includes(s.unit);frame.hidden=!ready;$('#wait').hidden=ready;if(ready)frame.contentWindow.postMessage({go:s.id,view,fresh},'*');else show(s.id,view)}
 pick.onchange=()=>open(D.screens.find(s=>s.id===now),pick.value);
 $('#all').onclick=e=>{const on=$('#doc').hidden;if(on)summary();$('#doc').hidden=!on;$('#stagebox').hidden=on;e.currentTarget.setAttribute('aria-pressed',String(on))};
 addEventListener('message',e=>{if(e.source!==frame.contentWindow)return;
