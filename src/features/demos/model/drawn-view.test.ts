@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { placeMarks, textList, type Marks, type ReadPicture } from './drawn-view';
+import { placeMarks, readMarks, textList, type Marks, type ReadPicture } from './drawn-view';
 
 /** 도서 대출 목록. 프로그램이 읽은 글자와 자리다. */
 const text = (words: string, x: number, y: number, w = words.length * 10) => ({
@@ -39,6 +39,7 @@ const control = (over: Partial<Marks['controls'][number]>): Marks['controls'][nu
   label: '',
   hint: false,
   on: false,
+  every: false,
   box: [],
   ...over,
 });
@@ -127,4 +128,61 @@ test('AI가 보는 그림의 배율이 달라도 자리는 시안의 크기로 �
   };
   expect(placeMarks('a1i1', read, small, 0.5)).toEqual({ items, layout });
   expect(textList(read, 0.5).split('\n')[0]).toBe('0 대출 목록 [100,10,25,7]');
+});
+
+test('한 줄씩 짧게 적은 답을 풀고, 형식이 틀린 줄은 버린다', () => {
+  const read = readMarks({
+    popup: true,
+    menu: '1-3, 7',
+    skip: '',
+    sample: '글자',
+    titles: ['0'],
+    pairs: ['4;5,6'],
+    controls: [
+      '입력칸;5;6;40,20,200,30;안내;',
+      '체크박스;;;10,20,16,16;켜짐모든행;[체크]',
+      '그림;1;;1,1,1,1;;',
+    ],
+    tables: [{ columns: ['4;200;480;', ';480;600;관리'], rows: ['176;214'] }],
+    bars: ['0,10,100,30;200'],
+    fixes: ['3;예매;완료', '모름'],
+  });
+  expect(read).toMatchObject({ popup: true, menu: [1, 2, 3, 7], sample: [], titles: [[0]] });
+  expect(read.pairs).toEqual([{ name: [4], value: [5, 6] }]);
+  expect(read.controls).toEqual([
+    {
+      kind: '입력칸',
+      name: [5],
+      value: [6],
+      label: '',
+      hint: true,
+      on: false,
+      every: false,
+      box: [40, 20, 200, 30],
+    },
+    {
+      kind: '체크박스',
+      name: [],
+      value: [],
+      label: '[체크]',
+      hint: false,
+      on: true,
+      every: true,
+      box: [10, 20, 16, 16],
+    },
+  ]);
+  expect(read.tables[0]!.columns[1]).toEqual({ name: [], label: '관리', left: 480, right: 600 });
+  expect(read.bars).toEqual([{ box: [0, 10, 100, 30], until: 200 }]);
+  expect(read.fixes).toEqual([{ n: 3, text: '예매;완료' }]);
+});
+test('모든 행에 되풀이되는 버튼은 첫 행만 적어도 행마다 놓이고, 다른 행의 글자가 칸의 값이 되지 않는다', () => {
+  const once = { ...marks, controls: marks.controls.filter((c) => !c.name.includes(13)) };
+  once.controls = once.controls.map((c) => (c.name.includes(12) ? { ...c, every: true } : c));
+  const placed = placeMarks('a1i1', read, once, 1);
+  const button = placed.items.find((x) => x.text === '반납')!;
+  const table = placed.layout.picture!.tables[0]!;
+  expect(table.controls.find((c) => c.item === button.id)!.boxes.map((b) => b?.[1])).toEqual([
+    8, 8,
+  ]);
+  expect(placed.items.find((x) => x.text === '도서')!.rows![1]).not.toContain('반납');
 });

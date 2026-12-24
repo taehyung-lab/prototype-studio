@@ -51,6 +51,22 @@
   border-left: 3px solid var(--accent-ink);
   background: var(--soft);
 }
+.demo-question {
+  display: grid;
+  gap: 6px;
+  max-width: 900px;
+  padding: 12px 0;
+  border-bottom: var(--rule);
+}
+.demo-question p {
+  margin: 0;
+}
+.demo-question small {
+  color: #70675f;
+}
+.demo-question > button {
+  justify-self: start;
+}
 .demo-empty {
   padding: 40px;
 }

@@ -38,7 +38,7 @@ type Look = {
  * 그림은 가로 띠로 나눠 쌓으므로 행이나 칸이 늘면 아래가 밀려 내려간다.
  * 시연 문서 안에서 돌고 함수의 글자가 그대로 들어가므로 바깥의 것을 쓰지 않는다.
  */
-export function picturePainter(esc: (value: unknown) => string) {
+export function picturePainter(esc: (value: unknown) => string, page: Document) {
   type Ink = { bg: string; fg: string };
   const papers = new Map<string, CanvasRenderingContext2D | 'loading'>();
   const inks = new Map<string, Ink>();
@@ -46,14 +46,14 @@ export function picturePainter(esc: (value: unknown) => string) {
   const prepare = (view: string, picture: ViewPicture, sources: string[], again: () => void) => {
     if (papers.has(view)) return;
     papers.set(view, 'loading');
-    const style = document.createElement('style');
+    const style = page.createElement('style');
     style.textContent = sources
       .map((src, i) => `.pic-${view}-${i}{background-image:url("${src}")}`)
       .join('');
-    document.head.append(style);
+    page.head.append(style);
     if (!sources.some((src) => src.length > 40)) return;
     const height = picture.pieces.reduce((a, b) => a + b, 0);
-    const canvas = Object.assign(document.createElement('canvas'), {
+    const canvas = Object.assign(page.createElement('canvas'), {
       width: Math.round(picture.width),
       height: Math.round(height),
     });
@@ -112,6 +112,12 @@ export function picturePainter(esc: (value: unknown) => string) {
     inks.set(key, found);
     return found;
   };
+  /** 요청이 말한 모양의 색. 나머지는 그림의 색을 따른다. */
+  const lookInks: Record<string, string> = {
+    '진한 버튼': '--bg:#2b2b2b;--fg:#fff;',
+    '테두리 버튼': '--bg:#e9e9e9;--fg:#222;box-shadow:inset 0 0 0 1px #999;',
+    흐림: '--bg:#fff;--fg:#888;',
+  };
   const size = (height: number) => Math.max(9, Math.min(34, Math.round(height * 0.75)));
 
   const html = (o: Look) => {
@@ -148,17 +154,25 @@ export function picturePainter(esc: (value: unknown) => string) {
       return `<div class="pic pic-${view}-${i}" style="top:${from};bottom:0;background-size:${picture.width}px ${picture.pieces[i]! * 400}px;background-position:0 ${(top - Math.floor(y)) * 400 - 100}px"></div>`;
     };
 
+    /** 옮긴 항목의 색은 원래 있던 자리의 그림에서 읽는다. */
+    const origin = (id: string) => picture.from?.[id] ?? picture.at[id]!.box;
     const spot = (x: Item, top: number): string => {
       const at = picture.at[x.id]!;
       const { text, value, on } = o.now(x);
       const moved = changed.has(x.id);
-      const style = place(at.box, top) + paints(at.box);
       const state = (same: boolean) => (same && !moved ? 'asis' : 'now');
+      const words = (box: Box, shown: string, was: string, tag = 'span') =>
+        shown || was
+          ? `<${tag} class="spot words ${state(shown === was)}" style="${place(box, top)}min-width:${box[2]}px;${paints(box)}font-size:${size(box[3] / Math.max(1, was.split('\n').length))}px">${esc(shown)}</${tag}>`
+          : '';
+      const look = moved ? lookInks[picture.looks?.[x.id] ?? ''] : undefined;
+      const style = place(at.box, top) + (look ?? paints(origin(x.id)));
+      const name = moved && at.name ? words(at.name, x.text, x.text) : '';
       if (x.kind === '버튼' || x.kind === '탭')
         return `<button type="button" class="spot ${state(true)}" style="${style}" ${o.mark(x)}${o.pressed === x.id ? ' aria-pressed="true"' : ''}>${o.face(x.text)}</button>`;
       if (x.kind === '체크박스' || x.kind === '라디오') {
         const was = /체크됨/.test(x.value);
-        return `<label class="spot box ${state(on === was)}" style="${style}"><input type="${x.kind === '라디오' ? 'radio' : 'checkbox'}" name="${esc(view + (x.kind === '라디오' ? '' : x.id))}" data-was="${was ? 1 : ''}" ${o.mark(x)}${on ? ' checked' : ''}></label>`;
+        return `${name}<label class="spot box ${state(on === was)}" style="${style}"><input type="${x.kind === '라디오' ? 'radio' : 'checkbox'}" name="${esc(view + (x.kind === '라디오' ? '' : x.id))}" data-was="${was ? 1 : ''}" ${o.mark(x)}${on ? ' checked' : ''}></label>`;
       }
       if (x.kind === '입력칸' || x.kind === '선택상자') {
         const hint = o.hinted.has(x.id);
@@ -166,19 +180,15 @@ export function picturePainter(esc: (value: unknown) => string) {
         const font = `font-size:${size(at.value?.[3] ?? 18)}px;padding-left:${Math.max(4, (at.value?.[0] ?? at.box[0] + 8) - at.box[0] - 2)}px;`;
         const common = `class="spot ${state(value === was)}" style="${style}${font}" data-was="${esc(was)}" ${o.mark(x)}`;
         if (x.kind === '선택상자')
-          return `<select ${common}>${o
+          return `${name}<select ${common}>${o
             .options(x, value)
             .map((v) => `<option${v === value ? ' selected' : ''}>${esc(v)}</option>`)
             .join('')}</select>`;
         const about = `${common} placeholder="${esc(hint ? x.value : '')}"`;
         return o.tall.has(x.id)
-          ? `<textarea ${about}>${esc(value)}</textarea>`
-          : `<input ${about} value="${esc(value)}">`;
+          ? `${name}<textarea ${about}>${esc(value)}</textarea>`
+          : `${name}<input ${about} value="${esc(value)}">`;
       }
-      const words = (box: Box, shown: string, was: string, tag = 'span') =>
-        shown || was
-          ? `<${tag} class="spot words ${state(shown === was)}" style="${place(box, top)}${paints(box)}font-size:${size(box[3] / Math.max(1, was.split('\n').length))}px">${esc(shown)}</${tag}>`
-          : '';
       if (at.value) return words(at.box, text, x.text) + words(at.value, value, x.value);
       return words(
         at.box,
@@ -243,7 +253,7 @@ export function picturePainter(esc: (value: unknown) => string) {
             const was = /체크됨/.test(x.value) && i === 0;
             return x.kind === '체크박스' || x.kind === '라디오'
               ? `<label class="spot box ${same && !!r.picked === was ? 'asis' : 'now'}" style="${style}"><input type="checkbox" data-was="${same && was ? 1 : ''}" ${o.mark(x)} data-pick="${esc(r.id)}"${r.picked ? ' checked' : ''}></label>`
-              : `<button type="button" class="spot ${same ? 'asis' : 'now'}" style="${style}" ${o.mark(x)}>${o.face(x.text)}</button>`;
+              : `<button type="button" class="spot ${same && !changed.has(c.item) ? 'asis' : 'now'}" style="${style}" ${o.mark(x)}>${o.face(x.text)}</button>`;
           })
           .join('');
       const cover = same
@@ -300,7 +310,7 @@ export function picturePainter(esc: (value: unknown) => string) {
     const loose = drawn.filter((x) => !inTable.has(x.id));
     let gap = -1;
     if (o.added) {
-      const bottoms = o.fields.flatMap((id) => {
+      const bottoms = (picture.below?.length ? picture.below : o.fields).flatMap((id) => {
         const box = picture.at[id]?.box;
         return box ? [box[1] + box[3] + 6] : [];
       });
@@ -331,9 +341,11 @@ export function picturePainter(esc: (value: unknown) => string) {
     const covers = [
       ...picture.covers,
       ...Object.keys(picture.at).flatMap((id) => {
-        const { box, value } = picture.at[id]!;
+        const { box, value, name } = picture.at[id]!;
         const table = picture.tables.some((t) => t.columns.some((c) => c.item === id));
-        return o.items.has(id) || table ? [] : value ? [box, value] : [box];
+        return o.items.has(id) || table
+          ? []
+          : [box, ...(value ? [value] : []), ...(name ? [name] : [])];
       }),
     ];
     const extra = (y: number) => {
@@ -341,9 +353,9 @@ export function picturePainter(esc: (value: unknown) => string) {
       const left = Math.min(...xs.map((b) => b[0]), picture.width / 4);
       return `<div class="band added">${stretch(Math.max(0, y - 1), '0')}<div class="more" style="margin-left:${left}px;width:${Math.max(280, Math.max(...xs.map((b) => b[0] + b[2])) - left)}px">${o.added}</div></div>`;
     };
-    let page = '';
+    let sheet = '';
     for (const [i, from] of cuts.entries()) {
-      if (gap === from) page += extra(from);
+      if (gap === from) sheet += extra(from);
       const to = cuts[i + 1];
       if (to === undefined || folds.some((f) => from >= f.from && to <= f.to)) continue;
       const here = ([, y, , h]: Box) => {
@@ -351,7 +363,7 @@ export function picturePainter(esc: (value: unknown) => string) {
         return middle >= from && middle < to;
       };
       const band = bands.find((b) => b.from === from);
-      page += `<div class="band" style="min-height:${to - from}px">${slice(from, to)}${band ? stretch(to - 2, to - from + 'px') : ''}${covers
+      sheet += `<div class="band" style="min-height:${to - from}px">${slice(from, to)}${band ? stretch(to - 2, to - from + 'px') : ''}${covers
         .filter(here)
         .map(
           (b) => `<div class="cover" style="${place(b, from)}background:${ink(view, b).bg}"></div>`
@@ -367,19 +379,19 @@ export function picturePainter(esc: (value: unknown) => string) {
         .map((x) => spot(x, from))
         .join('')}</div>`;
     }
-    return `<div class="sheet" data-width="${picture.width}" style="width:${picture.width}px">${page}</div>`;
+    return `<div class="sheet" data-width="${picture.width}" style="width:${picture.width}px">${sheet}</div>`;
   };
   /** 화면이 시안보다 좁으면 전체를 줄여 보인다. 너무 작아지면 옆으로 밀어 본다. */
   const fit = (root: HTMLElement) => {
     const sheet = root.querySelector<HTMLElement>('.sheet');
     if (!sheet) return;
-    const room = document.documentElement.clientWidth - 32;
+    const room = page.documentElement.clientWidth - 32;
     // 양쪽 여백의 반 픽셀 때문에 그림이 번지지 않게 짝수 폭에 맞춘다.
     sheet.style.marginLeft =
       Math.max(0, Math.floor((room - Number(sheet.dataset.width)) / 2)) + 'px';
     sheet.style.zoom = String(Math.max(0.6, Math.min(1, room / Number(sheet.dataset.width))));
   };
-  addEventListener('resize', () => fit(document.body));
+  addEventListener('resize', () => fit(page.body));
   /** 적거나 고른 값이 시안과 같으면 그림을 보이고, 다르면 그 자리를 덮는다. */
   const refresh = (e: HTMLElement) => {
     const was = e.dataset.was;
@@ -394,4 +406,4 @@ export function picturePainter(esc: (value: unknown) => string) {
   return { prepare, html, fit, refresh };
 }
 
-export const pictureCss = `.pictured{position:relative}.sheet{position:relative;margin:0 auto;font:12px/1.35 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}.band{position:relative;display:grid;align-items:start}.band>.pic{position:absolute;left:0;right:0;background-repeat:no-repeat;pointer-events:none}.band>table{grid-area:1/1;position:relative;border-collapse:collapse;table-layout:fixed;color:transparent}.sheet th,.sheet td{position:relative;padding:0 3px;font-weight:400;text-align:left;white-space:pre-line;overflow-wrap:anywhere;border:0;line-height:1.3}.sheet td .spot,.sheet th .spot{z-index:1}.sheet td:first-child,.sheet th:first-child{z-index:1}.sheet td.go{cursor:pointer}.sheet td.go:hover{box-shadow:inset 0 0 0 9in #2456a612}.sheet table.now td{color:var(--fg);background:var(--bg);border-bottom:1px solid #0002}.sheet table.head th{color:var(--name);background:var(--head)}.sheet .cover{position:absolute}.spot{position:absolute;margin:0;border:0;box-sizing:border-box}.sheet .spot.asis{color:transparent;background:none}.sheet .spot.now{color:var(--fg);background:var(--bg)}.sheet .words{white-space:pre;line-height:1.2;font-weight:400;pointer-events:none}.sheet .words.now{width:auto!important;min-width:0;display:inline-flex;align-items:center}.sheet button.spot{cursor:pointer;padding:0;overflow:hidden;font:12px/1.2 inherit;white-space:nowrap}.sheet button.spot:hover,.sheet [data-menu]:hover{box-shadow:0 0 0 2px #2456a655}.sheet button.spot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2456a6}.sheet [data-menu]{cursor:pointer}.sheet input.spot,.sheet select.spot,.sheet textarea.spot{appearance:none;font-family:inherit;padding:0 6px;border:2px solid transparent;background-clip:padding-box;border-radius:6px;outline-offset:-2px}.sheet input.spot.asis::placeholder,.sheet textarea.spot.asis::placeholder{color:transparent}.sheet input.spot:focus,.sheet textarea.spot:focus{color:var(--fg);background-color:var(--bg)}.sheet input.spot:focus::placeholder,.sheet .now::placeholder{color:#888}.sheet select.spot.now{background:linear-gradient(var(--bg),var(--bg)) 0 0/calc(100% - 30px) 100% no-repeat padding-box}.sheet select option{color:#222;background:#fff}.sheet .box{z-index:1;cursor:pointer}.sheet .box input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.sheet .box.now{background:none}.sheet .box.now input{opacity:1;width:min(100%,22px)}.band.added{padding:6px 0}.more{position:relative}.mbox:has(.pictured){width:auto;padding:0}`;
+export const pictureCss = `.pictured{position:relative}.sheet{position:relative;margin:0 auto;font:12px/1.35 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}.band{position:relative;display:grid;align-items:start}.band>.pic{position:absolute;left:0;right:0;background-repeat:no-repeat;pointer-events:none}.band>table{grid-area:1/1;position:relative;border-collapse:collapse;table-layout:fixed;color:transparent}.sheet th,.sheet td{position:relative;padding:0 3px;font-weight:400;text-align:left;white-space:pre-line;overflow-wrap:anywhere;border:0;line-height:1.3}.sheet td .spot,.sheet th .spot{z-index:1}.sheet td:first-child,.sheet th:first-child{z-index:1}.sheet td.go{cursor:pointer}.sheet td.go:hover{box-shadow:inset 0 0 0 9in #2456a612}.sheet table.now td{color:var(--fg);background:var(--bg);border-bottom:1px solid #0002}.sheet table.head th{color:var(--name);background:var(--head)}.sheet .cover{position:absolute}.spot{position:absolute;margin:0;border:0;box-sizing:border-box}.sheet .spot.asis{color:transparent;background:none}.sheet .spot.now{color:var(--fg);background:var(--bg)}.sheet .words{white-space:pre;line-height:1.2;font-weight:400;pointer-events:none}.sheet .words.now{width:auto!important;display:inline-flex;align-items:center}.sheet button.spot{cursor:pointer;padding:0;overflow:hidden;font:12px/1.2 inherit;white-space:nowrap}.sheet button.spot:hover,.sheet [data-menu]:hover{box-shadow:0 0 0 2px #2456a655}.sheet button.spot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2456a6}.sheet [data-menu]{cursor:pointer}.sheet input.spot,.sheet select.spot,.sheet textarea.spot{appearance:none;font-family:inherit;padding:0 6px;border:2px solid transparent;background-clip:padding-box;border-radius:6px;outline-offset:-2px}.sheet input.spot.asis::placeholder,.sheet textarea.spot.asis::placeholder{color:transparent}.sheet input.spot:focus,.sheet textarea.spot:focus{color:var(--fg);background-color:var(--bg)}.sheet input.spot:focus::placeholder,.sheet .now::placeholder{color:#888}.sheet select.spot.now{background:linear-gradient(var(--bg),var(--bg)) 0 0/calc(100% - 30px) 100% no-repeat padding-box}.sheet select option{color:#222;background:#fff}.sheet .box{z-index:1;cursor:pointer}.sheet .box input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.sheet .box.now{background:none}.sheet .box.now input{opacity:1;width:min(100%,22px)}.band.added{padding:6px 0}.more{position:relative}.mbox:has(.pictured){width:auto;padding:0}`;

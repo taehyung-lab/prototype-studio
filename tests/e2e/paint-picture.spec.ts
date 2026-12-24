@@ -8,7 +8,7 @@ import {
   type ReadPicture,
 } from '../../src/features/demos/model/drawn-view';
 import { paintDemo } from '../../src/features/demos/model/paint-screen';
-import { soundSpec, type Action } from '../../src/features/demos/model/screen-spec';
+import { editDrawn, soundSpec, type Action } from '../../src/features/demos/model/screen-spec';
 import type { Addition, Item } from '../../src/features/demos/model/source';
 import { pressEverything } from '../../server/demo-check';
 
@@ -63,6 +63,7 @@ async function design(page: Page, view: string, html: string) {
         label: '',
         hint: false,
         on: false,
+        every: false,
         box: outer(e),
       })),
       tables: all('table').map((t) => ({
@@ -232,6 +233,24 @@ async function difference(page: Page, a: string, b: string, [ax, ay, w, h]: Box,
   await blank.close();
   return rate;
 }
+/** 그 자리에 있는 색의 수. */
+async function colors(page: Page, image: string, [x, y, w, h]: Box) {
+  const blank = await page.context().newPage();
+  const count = await blank.evaluate(
+    async ({ image, x, y, w, h }) => {
+      const drawn = new Image();
+      drawn.src = 'data:image/png;base64,' + image;
+      await drawn.decode();
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const paper = canvas.getContext('2d')!;
+      paper.drawImage(drawn, -x, -y);
+      return new Set(new Uint32Array(paper.getImageData(0, 0, w, h).data.buffer)).size;
+    },
+    { image, x, y, w, h }
+  );
+  await blank.close();
+  return count;
+}
 const shot = async (sheet: Awaited<ReturnType<typeof open>>['sheet']) =>
   (await sheet.screenshot()).toString('base64');
 
@@ -335,4 +354,53 @@ test('글로 더한 칸은 적는 칸 아래에, 더한 열은 있는 표에 들
   await stage.getByRole('textbox', { name: '비고' }).fill('급함');
   await press('저장');
   await expect(rows.nth(2)).toContainText('급함');
+});
+
+test('요청으로 고친 글자와 옮긴 버튼이 그림 위에 보이고, 원래 자리는 비고, 나머지는 시안 그대로다', async ({
+  page,
+}) => {
+  const made = await make(page);
+  const items = made.demo.items.a1i1!;
+  const id = (text: string) => items.find((x) => x.text === text)!.id;
+  const at = made.demo.layout!.a1i1!.picture!.at;
+  const rule = at[id('연체되면 새로 빌릴 수 없습니다')]!.box.map(Math.round) as Box;
+  const from = at[id('새 대출')]!.box.map(Math.round) as Box;
+  const edited = editDrawn(
+    { items: made.demo.items, layout: made.demo.layout! },
+    {
+      texts: [
+        {
+          item: id('연체되면 새로 빌릴 수 없습니다'),
+          from: '연체되면 새로 빌릴 수 없습니다',
+          to: '연체 불가',
+        },
+        { item: id('회원'), from: '회원', to: '고객' },
+      ],
+      places: [{ item: id('새 대출'), after: id('총 2건'), look: '진한 버튼' }],
+    },
+    '연체 불가로 줄이고 회원은 고객으로, 새 대출은 건수 옆으로'
+  );
+  const plan = { ...made.demo, ...edited };
+  const { tables, scripts } = paintDemo({
+    ...plan,
+    layout: plan.layout,
+    holds: plan.holds!,
+    specs: plan.specs!,
+  });
+  const demo = { ...plan, base: { ...plan.base, tables }, scripts };
+  const { sheet, stage, press } = await open(page, { ...made, demo });
+  await expect(stage.getByText('연체 불가')).toBeVisible();
+  await expect(stage.getByRole('textbox', { name: '고객' })).toBeVisible();
+  const after = await shot(sheet);
+  // 짧아진 글의 뒤쪽에 옛 글자가 남지 않고, 버튼이 있던 자리도 바탕색뿐이다.
+  const flat = (box: Box) => colors(page, after, box);
+  expect(await flat([rule[0] + 90, rule[1], rule[2] - 95, rule[3]])).toBe(1);
+  expect(await flat([from[0] + 6, from[1] + 6, from[2] - 12, from[3] - 12])).toBe(1);
+  const total = (await stage.getByText('총 2건').boundingBox())!;
+  const moved = (await stage.getByRole('button', { name: '새 대출' }).boundingBox())!;
+  expect(moved.x).toBeGreaterThan(total.x + total.width);
+  expect(Math.abs(moved.y + moved.height / 2 - total.y - total.height / 2)).toBeLessThan(3);
+  expect(await difference(page, made.images.a1i1, after, [0, 170, 1000, 60])).toBe(0);
+  await press('새 대출');
+  await expect(stage.getByRole('button', { name: '저장' })).toBeVisible();
 });

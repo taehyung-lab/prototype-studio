@@ -23,7 +23,8 @@ export type ViewPicture = {
   width: number;
   /** 위에서부터 이어지는 그림 조각의 높이. */
   pieces: number[];
-  at: Record<string, { box: Box; value?: Box }>;
+  /** name은 칸 밖에 적힌 이름표의 자리다. */
+  at: Record<string, { box: Box; value?: Box; name?: Box }>;
   tables: PictureTable[];
   /** 접는 버튼이 있는 구역 제목 띠와, 접으면 함께 접히는 내용의 아래 끝. */
   bars: { box: Box; until: number }[];
@@ -33,51 +34,127 @@ export type ViewPicture = {
   covers: Box[];
   /** 읽은 글자를 고쳤거나 자리를 옮겨, 그림과 다르게 그려야 하는 항목. */
   changed: string[];
+  /** 옮긴 항목이 원래 있던 자리. 색을 여기에서 읽는다. */
+  from?: Record<string, Box>;
+  /** 요청으로 바꾼 모양. */
+  looks?: Record<string, string>;
+  /** 그림에 자리가 없는 항목을 바로 아래에 둘 항목. */
+  below?: string[];
 };
 
-const numbers = z.array(z.number());
+/** AI의 답. 글자와 이름표를 되풀이해 적느라 오래 걸리지 않게 한 줄에 하나씩 짧게 적는다. */
 export const marksAnswer = z.object({
   popup: z.boolean(),
-  /** 왼쪽 전체 메뉴에 적힌 글자. */
-  menu: numbers,
-  /** 휴대전화의 시각처럼 시안의 내용이 아닌 글자. */
-  skip: numbers,
-  titles: z.array(numbers),
-  pairs: z.array(z.object({ name: numbers, value: numbers })),
-  sample: numbers,
-  controls: z.array(
-    z.object({
-      kind: z.enum(['버튼', '탭', '입력칸', '선택상자', '체크박스', '라디오']),
-      name: numbers,
-      value: numbers,
-      /** 글자가 없는 아이콘의 모양이나, 번호가 없는 글자. */
-      label: z.string(),
-      hint: z.boolean(),
-      on: z.boolean(),
-      box: numbers,
-    })
-  ),
-  tables: z.array(
-    z.object({
-      columns: z.array(
-        z.object({ name: numbers, label: z.string(), left: z.number(), right: z.number() })
-      ),
-      rows: z.array(z.object({ top: z.number(), bottom: z.number() })),
-    })
-  ),
-  bars: z.array(z.object({ box: numbers, until: z.number() })),
-  /** 잘못 읽은 글자. */
-  fixes: z.array(z.object({ n: z.number(), text: z.string() })),
+  menu: z.string(),
+  skip: z.string(),
+  sample: z.string(),
+  titles: z.array(z.string()),
+  pairs: z.array(z.string()),
+  controls: z.array(z.string()),
+  tables: z.array(z.object({ columns: z.array(z.string()), rows: z.array(z.string()) })),
+  bars: z.array(z.string()),
+  fixes: z.array(z.string()),
 });
-export type Marks = z.infer<typeof marksAnswer>;
+const controlKinds = ['버튼', '탭', '입력칸', '선택상자', '체크박스', '라디오'] as const;
+/** 답을 풀어 놓은 것. 번호는 읽은 글자의 번호다. */
+export type Marks = {
+  popup: boolean;
+  /** 왼쪽 전체 메뉴에 적힌 글자. */
+  menu: number[];
+  /** 휴대전화의 시각처럼 시안의 내용이 아닌 글자. */
+  skip: number[];
+  sample: number[];
+  titles: number[][];
+  pairs: { name: number[]; value: number[] }[];
+  controls: {
+    kind: (typeof controlKinds)[number];
+    name: number[];
+    value: number[];
+    /** 글자가 없는 아이콘의 모양이나, 번호가 없는 글자. */
+    label: string;
+    hint: boolean;
+    on: boolean;
+    /** 표의 모든 행에 같은 자리로 되풀이되는지. */
+    every: boolean;
+    box: number[];
+  }[];
+  tables: {
+    columns: { name: number[]; label: string; left: number; right: number }[];
+    rows: { top: number; bottom: number }[];
+  }[];
+  bars: { box: number[]; until: number }[];
+  /** 잘못 읽은 글자. */
+  fixes: { n: number; text: string }[];
+};
 
-export const marksGuide = `첨부한 시안 한 화면에서 글자마다 무엇인지 고른다. 글자와 자리는 프로그램이 이미 읽어 아래에 '번호 글자 [왼쪽, 위, 폭, 높이]'로 적었다. 글자를 다시 적지 않고 번호로만 가리킨다. 보이는 대로만 고르고 짐작해 더하지 않는다. 고르지 않은 번호는 그냥 읽는 글이 된다. 자리는 모두 아래와 같은 픽셀이다.
-popup: 다른 화면 위에 뜨는 창이면 true. menu: 왼쪽에 세로로 놓인 전체 메뉴의 번호. skip: 휴대전화의 시각·배터리처럼 화면의 내용이 아닌 번호. titles: 화면이나 구역의 제목마다 그 번호.
-pairs: 이름과 값이 짝으로 보이는 글(예: 회원명 아래 한서점). 입력칸의 이름은 적지 않는다. sample: 화면의 구성이 아니라 그때의 자료 때문에 보이는 것의 번호: 건수, 쪽 번호, 골라 두거나 등록해 둔 자료의 이름.
-controls: 누르거나 적거나 고를 수 있는 것 전부다. 맨 위와 맨 아래의 띠, 표 안에서 행마다 되풀이되는 것도 보이는 대로 모두 적는다. name은 항목의 이름(버튼에 적힌 글, 입력칸 옆이나 위의 이름), value는 칸 안에 보이는 값이나 흐린 안내 글이다. hint는 value가 흐린 안내 글이면 true. on은 골라 둔 탭, 체크된 체크박스와 라디오면 true. label은 글자가 없는 아이콘이면 [달력]처럼 모양을, 번호가 없거나 한 번호에 다른 항목의 글자까지 섞여 있으면 보이는 글자를 적고, 나머지는 비운다. box는 누르거나 적는 상자의 [왼쪽, 위, 폭, 높이]다.
-tables: 열 이름이 있는 표다. columns는 왼쪽부터 열마다 이름의 번호와 열의 왼쪽·오른쪽 끝이다. 이름이 없거나 체크박스만 있는 열은 적지 않는다. rows는 자료가 있는 행마다의 위쪽과 아래쪽 끝이다. 열 이름의 줄은 rows에 적지 않는다.
-bars: 접고 펴는 버튼이 있는 구역 제목 띠의 상자와, 접으면 함께 접히는 내용의 아래 끝(until)이다. 없으면 비운다.
-fixes: 글자가 그림과 다르게 읽혔을 때만 번호와 그림에 보이는 글자를 적는다.`;
+export const marksGuide = `첨부한 시안 한 화면에서 글자마다 무엇인지 고른다. 글자와 자리는 프로그램이 이미 읽어 아래에 '번호 글자 [왼쪽, 위, 폭, 높이]'로 적었다. 글자를 다시 적지 않고 번호로만 가리킨다. 보이는 대로만 고르고 짐작해 더하지 않는다. 고르지 않은 번호는 그냥 읽는 글이 된다. 자리는 모두 아래와 같은 픽셀이다. 번호가 여럿이면 3,5-9처럼 적고, 없으면 비운다.
+popup: 다른 화면 위에 뜨는 창이면 true. menu: 왼쪽에 세로로 놓인 전체 메뉴의 번호. skip: 휴대전화의 시각·배터리처럼 화면의 내용이 아닌 번호. sample: 화면의 구성이 아니라 그때의 자료 때문에 보이는 것의 번호: 건수, 쪽 번호, 골라 두거나 등록해 둔 자료의 이름. 표 안의 값은 적지 않는다.
+titles: 화면이나 구역의 제목마다 그 번호. pairs: 이름과 값이 짝으로 보이는 글(예: 회원명 아래 한서점)마다 '이름 번호;값 번호'. 입력칸의 이름은 적지 않는다.
+controls: 누르거나 적거나 고를 수 있는 것 전부다. 맨 위와 맨 아래의 띠에 있는 것도 적는다. 하나마다 '종류;이름 번호;값 번호;왼쪽,위,폭,높이;표시;글자'로 적는다. 종류는 버튼, 탭, 입력칸, 선택상자, 체크박스, 라디오다. 이름은 버튼에 적힌 글이나 입력칸 옆이나 위의 이름, 값은 칸 안에 보이는 값이나 흐린 안내 글이다. 자리는 누르거나 적는 상자다. 표시는 값이 흐린 안내 글이면 안내, 골라 둔 탭과 체크된 것이면 켜짐, 표의 모든 행에 같은 자리로 되풀이되면 모든행이고 여럿이면 붙여 적는다. 모든행은 첫 행의 것만 적는다. 글자는 글자가 없는 아이콘이면 [달력]처럼 모양을, 번호가 없거나 한 번호에 다른 항목의 글자까지 섞여 있으면 보이는 글자를 적고, 나머지는 비운다. 예: '버튼;12;;40,80,60,24;;', '입력칸;5;6;40,20,200,30;안내;', '체크박스;;;10,200,16,16;모든행;'
+tables: 열 이름이 있는 표다. columns는 왼쪽부터 열마다 '이름 번호;열의 왼쪽 끝;오른쪽 끝;번호가 없을 때의 이름'이다. 이름이 없거나 체크박스만 있는 열은 적지 않는다. rows는 자료가 있는 행마다 '위쪽 끝;아래쪽 끝'이다. 열 이름의 줄은 rows에 적지 않는다.
+bars: 접고 펴는 버튼이 있는 구역 제목 띠마다 '왼쪽,위,폭,높이;접으면 함께 접히는 내용의 아래쪽 끝'.
+fixes: 글자가 그림과 다른 글자로 잘못 읽혔을 때만 '번호;그림에 보이는 글자'. 띄어쓰기만 다르면 적지 않는다.`;
+
+const list = (text = '') =>
+  text.split(',').flatMap((part) => {
+    const [, from, to] = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(part) ?? [];
+    if (!from) return [];
+    const count = Math.min(500, Math.max(0, Number(to ?? from) - Number(from)));
+    return Array.from({ length: count + 1 }, (_, i) => Number(from) + i);
+  });
+const place = (text = '') => {
+  const box = text.split(',').map(Number);
+  return box.length === 4 && box.every(Number.isFinite) ? box : [];
+};
+/** 한 줄씩 적은 답을 푼다. 형식이 틀린 줄은 버린다. */
+export function readMarks(answer: z.infer<typeof marksAnswer>): Marks {
+  return {
+    popup: answer.popup,
+    menu: list(answer.menu),
+    skip: list(answer.skip),
+    sample: list(answer.sample),
+    titles: answer.titles.map(list),
+    pairs: answer.pairs.map((line) => {
+      const [name, value] = line.split(';');
+      return { name: list(name), value: list(value) };
+    }),
+    controls: answer.controls.flatMap((line) => {
+      const [kind = '', name, value, box, flags = '', ...label] = line.split(';');
+      const known = controlKinds.find((k) => k === kind.trim());
+      if (!known) return [];
+      return [
+        {
+          kind: known,
+          name: list(name),
+          value: list(value),
+          label: label.join(';').trim(),
+          hint: flags.includes('안내'),
+          on: flags.includes('켜짐'),
+          every: flags.includes('모든행'),
+          box: place(box),
+        },
+      ];
+    }),
+    tables: answer.tables.map((t) => ({
+      columns: t.columns.map((line) => {
+        const [name, left, right, label = ''] = line.split(';');
+        return { name: list(name), label: label.trim(), left: Number(left), right: Number(right) };
+      }),
+      rows: t.rows.map((line) => {
+        const [top, bottom] = line.split(';');
+        return { top: Number(top), bottom: Number(bottom) };
+      }),
+    })),
+    bars: answer.bars.map((line) => {
+      const [box, until] = line.split(';');
+      return { box: place(box), until: Number(until) || 0 };
+    }),
+    fixes: answer.fixes.flatMap((line) => {
+      const [, n, text] = /^\s*(\d+)\s*;(.*)$/.exec(line) ?? [];
+      return n && text?.trim() ? [{ n: Number(n), text: text.trim() }] : [];
+    }),
+  };
+}
 
 const middle = ([x, y, w, h]: Box) => ({ x: x + w / 2, y: y + h / 2 });
 const inside = (p: { x: number; y: number }, [x, y, w, h]: Box, room = 0) =>
@@ -132,8 +209,8 @@ export function placeMarks(
   const texts = read.texts.map((t, i) => ({ ...t, text: fixed.get(i) || t.text }));
   const used = new Set<number>();
   /** 아직 쓰지 않은 번호만 가져간다. share면 다른 항목과 함께 쓰는 번호다. */
-  const take = (list: number[], share = false) =>
-    [...new Set(list)].flatMap((n) => {
+  const take = (chosen: number[], share = false) =>
+    [...new Set(chosen)].flatMap((n) => {
       if (!texts[n] || (used.has(n) && !share)) return [];
       used.add(n);
       return [texts[n]];
@@ -150,6 +227,7 @@ export function placeMarks(
   type Placed = Omit<Item, 'id'> & {
     box: Box;
     valueBox?: Box;
+    nameBox?: Box;
     hint?: boolean;
     on?: boolean;
     head?: boolean;
@@ -229,6 +307,8 @@ export function placeMarks(
       on: c.on,
       ...(values.length && { valueBox: around(values.map((t) => t.box)) }),
     };
+    const nameBox = names.length ? around(names.map((t) => t.box)) : undefined;
+    if (nameBox && !label && own !== names && !inside(middle(nameBox), box)) item.nameBox = nameBox;
     const at = rowAt(middle(box));
     if (!at) {
       const over = tables.find(
@@ -241,10 +321,10 @@ export function placeMarks(
       placed.push({ ...item, head: check && !!over });
       continue;
     }
-    const list = repeated.get(at.table) ?? [];
-    repeated.set(at.table, list);
+    const inRows = repeated.get(at.table) ?? [];
+    repeated.set(at.table, inRows);
     const relative: Box = [box[0], box[1] - at.table.rows[at.row]!.top, box[2], box[3]];
-    const same = list.find(
+    const same = inRows.find(
       (r) =>
         !r.boxes[at.row] &&
         r.item.kind === item.kind &&
@@ -253,9 +333,18 @@ export function placeMarks(
     );
     if (same) same.boxes[at.row] = relative;
     else {
-      const boxes = at.table.rows.map((): Box | null => null);
+      const boxes = at.table.rows.map((): Box | null => (c.every ? relative : null));
       boxes[at.row] = relative;
-      list.push({ item, boxes });
+      inRows.push({ item, boxes });
+      // 다른 행에 같은 자리로 적힌 글자는 이 항목의 이름이지 칸의 값이 아니다.
+      if (c.every)
+        texts.forEach((t, i) => {
+          const other = used.has(i) ? undefined : rowAt(middle(t.box));
+          if (other?.table !== at.table) return;
+          const top = at.table.rows[other.row]!.top;
+          if (inside(middle(t.box), [relative[0], top + relative[1], relative[2], relative[3]], 4))
+            used.add(i);
+        });
     }
   }
 
@@ -282,8 +371,8 @@ export function placeMarks(
     return found;
   });
 
-  for (const list of marks.titles) {
-    const own = take(list);
+  for (const title of marks.titles) {
+    const own = take(title);
     if (own.length)
       placed.push({
         ...plain,
@@ -327,10 +416,14 @@ export function placeMarks(
   };
   const lines: ViewLayout['lines'] = [];
   const share = (n: number) => Math.round((n / read.width) * 100);
-  const add = ({ box, valueBox, hint = false, on = false, head: _, ...item }: Placed) => {
+  const add = ({ box, valueBox, nameBox, hint = false, on = false, head: _, ...item }: Placed) => {
     const id = `${view}.${items.length + 1}`;
     items.push({ ...item, id });
-    picture.at[id] = { box, ...(valueBox && { value: valueBox }) };
+    picture.at[id] = {
+      box,
+      ...(valueBox && { value: valueBox }),
+      ...(nameBox && { name: nameBox }),
+    };
     const look: ViewLayout['lines'][number]['cells'][number]['look'] =
       item.kind === '탭' ? (on ? '켜짐' : '꺼짐') : item.kind === '버튼' ? '테두리 버튼' : '보통';
     const tall = item.kind === '입력칸' && box[3] > 64;

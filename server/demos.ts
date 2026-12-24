@@ -22,6 +22,7 @@ import {
   type NoteText,
   type Proposal,
 } from '../src/features/demos/model/demo';
+import { openQuestions } from '../src/features/demos/model/plan';
 import { demoSandbox } from '../src/features/demos/model/demo-address';
 import { demoHtml } from '../src/features/demos/model/demo-html';
 import type { ReadPicture } from '../src/features/demos/model/drawn-view';
@@ -455,6 +456,7 @@ export function createDemos({
         problems: demo?.problems ?? [],
         unsure: demo?.unsure ?? [],
         unknown: demo ? unknownActions(demo) : [],
+        questions: demo ? openQuestions(demo) : [],
         still: demo ? stillRules(demo) : [],
       };
     },

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ViewPicture } from './drawn-view';
+import { editPicture } from './edit-picture';
 import { readItem, type Item } from './source';
 
 /**
@@ -491,7 +492,9 @@ export function editsInRound(edits: SpecEdits, before: ScreenSpec, fresh: Set<st
 export function editDrawn(
   drawn: { items: Record<string, Item[]>; layout: Record<string, ViewLayout> },
   { texts, places }: Pick<SpecEdits, 'texts' | 'places'>,
-  source: string
+  source: string,
+  /** 글이 더한 항목. 시안에는 없다. */
+  added: Item[] = []
 ) {
   const said = letters(source);
   const change = (x: Item) => {
@@ -503,6 +506,16 @@ export function editDrawn(
       ? { ...x, text: edit(x.text), value: edit(x.value), rows: x.rows?.map(edit) }
       : x;
   };
+  const items = Object.fromEntries(
+    Object.entries(drawn.items).map(([v, list]) => [v, list.map(change)])
+  );
+  const every = Object.values(drawn.items).flat();
+  const edited = Object.values(items)
+    .flat()
+    .flatMap((x, i) => (x === every[i] ? [] : [x.id]));
+  const columns = new Set(
+    [...every, ...added].flatMap((x) => (x.kind === '표의 열' ? [x.id] : []))
+  );
   const move = (layout: ViewLayout): ViewLayout => {
     let lines = layout.lines;
     for (const { item, after, look } of places) {
@@ -528,12 +541,20 @@ export function editDrawn(
         }))
         .filter((l) => l.cells.length);
     }
-    return { ...layout, lines };
+    const { picture, ...rest } = layout;
+    const here = new Set(layout.lines.flatMap((l) => l.cells.map((c) => c.item)));
+    const now =
+      picture &&
+      editPicture(
+        picture,
+        edited,
+        places.filter((p) => here.has(p.item) || here.has(p.after)),
+        (id) => columns.has(id)
+      );
+    return { ...rest, lines, ...(now && { picture: now }) };
   };
   return {
-    items: Object.fromEntries(
-      Object.entries(drawn.items).map(([v, list]) => [v, list.map(change)])
-    ),
+    items,
     layout: Object.fromEntries(Object.entries(drawn.layout).map(([v, l]) => [v, move(l)])),
   };
 }

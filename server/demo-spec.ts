@@ -21,6 +21,7 @@ import {
   marksAnswer,
   marksGuide,
   placeMarks,
+  readMarks,
   textList,
   type ReadPicture,
 } from '../src/features/demos/model/drawn-view';
@@ -116,7 +117,7 @@ export async function readViews(
         pictures,
         () => true
       );
-      return (view: string) => placeMarks(view, read, marks, scale);
+      return (view: string) => placeMarks(view, read, readMarks(marks), scale);
     }
     const near = (await Promise.all(pictures.map(closeups))).flat();
     const order = near.length
