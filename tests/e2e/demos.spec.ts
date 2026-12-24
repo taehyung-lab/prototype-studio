@@ -294,6 +294,9 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await original.getByRole('button', { name: '원문 닫기' }).click();
   await expect(original).toBeHidden();
   await expect(whole.getByText('정해야 할 것 1건')).toBeVisible();
+  // 무엇을 누르면 무엇이 되는지와 근거를 화면마다 표로 보인다.
+  await expect(whole.getByRole('heading', { name: '시연 계획 · 화면 1개' })).toBeVisible();
+  await expect(whole.getByRole('row', { name: /다운로드.*정해야 함/ })).toBeVisible();
   await shell.getByRole('button', { name: '예약 목록' }).click();
   await expect(whole).toBeHidden();
   // 시연은 브라우저의 너비를 모두 쓴다.
@@ -341,6 +344,22 @@ test('되물음에 바로 답하면 이어서 반영한다', async ({ page }) =>
   await page.getByLabel('물음에 답하기').fill('금액을 300원으로');
   await page.getByRole('button', { name: '답하고 이어서 하기' }).click();
   await expect(stage(page).getByText('300원')).toBeVisible();
+});
+test('정해야 할 것을 세어 알리고, 적은 답이 물음과 함께 수정 요청으로 반영된다', async ({
+  page,
+  ai,
+}) => {
+  await start(page);
+  await page.getByRole('button', { name: '확인할 것 1' }).click();
+  await page.getByText('정해야 할 것 1가지').click();
+  const send = page.getByRole('button', { name: '적은 답을 시연에 반영' });
+  await expect(send).toBeDisabled();
+  await page.getByLabel('답', { exact: false }).fill('금액을 300원으로 적은 표');
+  await send.click();
+  await expect(page.getByRole('button', { name: '1차 시연 v2' })).toBeVisible(made);
+  await expect(stage(page).getByText('300원')).toBeVisible();
+  const asked = ai.prompts.findLast((x) => x.startsWith('개발자의 수정'));
+  expect(asked).toContain('[예약 목록] 무엇을 내려받나요? 답: 금액을 300원으로 적은 표');
 });
 test('필수 칸이 비어 저장하지 못하면 앱이 비어 있는 칸의 이름을 알린다', async ({ page }) => {
   await start(page);

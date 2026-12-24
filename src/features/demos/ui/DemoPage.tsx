@@ -54,7 +54,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const busy = work?.state === 'running';
   const old = version !== latest;
   const failure = change.error ?? run.error ?? file.error ?? originals.error;
-  const checks = d.proposals.length + d.problems.length;
+  const checks = d.proposals.length + d.problems.length + (d.questions.length || d.unknown.length);
   const toggle = (name: typeof panel) => setPanel((now) => (now === name ? undefined : name));
   const send = (request: string, more = false, adopt?: string) =>
     change.mutate(
