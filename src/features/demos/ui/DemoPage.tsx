@@ -316,8 +316,18 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
           )}
           {d.unknown.length > 0 && (
             <details>
-              <summary>자료에 동작이 없는 버튼 {d.unknown.length}개</summary>
-              <p>{d.unknown.join(' · ')}</p>
+              <summary>정해야 할 것 {d.unknown.length}개</summary>
+              {d.unknown.map((x) => (
+                <p key={x}>{x}</p>
+              ))}
+            </details>
+          )}
+          {d.still.length > 0 && (
+            <details>
+              <summary>시연에서 아직 움직이지 않는 규칙 {d.still.length}개</summary>
+              {d.still.map((x) => (
+                <p key={x}>{x}</p>
+              ))}
             </details>
           )}
           <details>

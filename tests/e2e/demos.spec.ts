@@ -27,55 +27,90 @@ const note = (refs: string[], text: string, status = '합의') => ({
   shown: '시연에 있음',
   reason: '',
 });
-const script = `Demo.screen('list',(el)=>{el.innerHTML='<h1>예약 목록</h1><p class="n"></p><form><button data-from="a1i1.2">예약 등록</button></form><button class="down" data-from="a1i1.3">다운로드</button>';
-el.querySelector('.n').textContent='예약 '+Demo.db.bookings.length+'건 · '+Demo.rules.price()+'원';
-el.querySelector('form').onsubmit=e=>{e.preventDefault();Demo.db.bookings.push({id:Demo.nextId('bookings')});Demo.redraw()};
-el.querySelector('.down').onclick=()=>Demo.unknown('다운로드')});`;
-const rule = (price: number) => ({
-  name: 'price',
-  meaning: '예약 금액',
-  refs: ['a1i1q1'],
-  quote: price === 1000 ? '이름으로 찾습니다' : `금액을 ${price}원으로`,
-  code: `()=>${price}`,
-  examples: [{ args: '[]', expected: String(price) }],
+const cell = (kind: string, text: string, value = '', rows: string[] = []) => ({
+  kind,
+  text,
+  value,
+  rows,
+  sample: false,
+  x: 2,
+  w: 30,
+  look: '보통',
+  hint: false,
+  tall: false,
 });
-const none = {
-  summary: '금액을 바꿨습니다.',
+/** 시안 한 장: 금액, 예약자 칸, 등록·다운로드 버튼, 예약 목록. */
+const drawn = [
+  cell('제목', '예약 목록'),
+  cell('글', '금액', '1000원'),
+  cell('입력칸', '예약자 *'),
+  cell('버튼', '예약 등록'),
+  cell('버튼', '다운로드'),
+  cell('표의 열', '예약자', '한서점', ['한서점']),
+];
+const act = (item: string, over: object) => ({
+  items: [item],
+  do: '저장',
+  to: '',
+  sets: [],
+  basis: '이름',
+  ref: '',
+  quote: '',
   question: '',
-  rules: [],
-  columns: [],
-  rows: [],
+  ...over,
+});
+const nothing = {
+  actions: [],
+  conditions: [],
+  unique: [],
+  waiting: [],
+  choices: [],
+  enter: false,
   notes: [],
-  screens: [],
-  tasks: [],
 };
+const none = { summary: '금액을 바꿨습니다.', question: '', notes: [], screens: [], tasks: [] };
 function reply(prompt: string): unknown {
   if (prompt.startsWith('첨부한 시안'))
     return {
-      items: [
-        { kind: '제목', text: '예약 목록', value: '', sample: false, rows: [] },
-        { kind: '버튼', text: '예약 등록', value: '', sample: false, rows: [] },
-        { kind: '버튼', text: '다운로드', value: '', sample: false, rows: [] },
-      ],
+      popup: false,
+      lines: drawn.map((c) => ({ box: '본문', table: c.kind === '표의 열', cells: [c] })),
     };
   if (prompt.startsWith('자료를 시연의'))
     return {
       screens: [{ id: 'list', unit: 'a1', menu: '예약', title: '예약 목록', from: ['a1i1'] }],
     };
-  const table = { name: 'bookings', note: '', columns: [{ name: 'id', values: '' }] };
-  if (prompt.startsWith('여러 사람이'))
-    return { tables: [{ ...table, rows: [{ id: 'b1', from: [] }] }] };
-  if (prompt.startsWith('표의 행을')) return { tables: [{ name: 'bookings', rows: [['b1']] }] };
-  if (prompt.startsWith('화면들이 함께')) return { rules: [rule(1000)] };
-  if (prompt.startsWith('업무 시연의 공통')) return { css: '' };
+  if (prompt.startsWith('시안의 표와 칸이'))
+    return {
+      lists: [{ view: 'a1i1', of: '예약', items: ['a1i1.6'] }],
+      forms: [{ view: 'a1i1', of: '예약', mode: '등록' }],
+    };
+  if (prompt.startsWith('정리글과 원문이'))
+    return {
+      ...nothing,
+      notes: [{ note: 'n1', items: ['a1i1.3'], state: '설계서에 있음', question: '' }],
+    };
+  if (prompt.startsWith('시안 a1i1의 항목이'))
+    return {
+      actions: [
+        act('a1i1.4', {}),
+        act('a1i1.5', { do: '정해야 함', basis: '없음', question: '무엇을 내려받나요?' }),
+      ],
+      conditions: [],
+    };
+  const price = prompt.match(/(\d+)원으로/)?.[1];
+  if (prompt.startsWith('화면 설계서에서'))
+    return {
+      ...nothing,
+      redo: [],
+      places: [],
+      texts: [{ item: 'a1i1.2', from: '1000원', to: price + '원' }],
+    };
   if (prompt.startsWith('아래 번호의'))
     return { notes: [note(prompt.match(/번호: (.+)/)![1]!.split(', '), '이름으로 예약을 찾는다')] };
-  if (prompt.startsWith('업무 시연 중'))
-    return { script, shown: [{ note: 'n1', screens: ['list'], reason: '' }] };
-  if (prompt.startsWith('개발자의 수정')) {
-    const price = Number(prompt.match(/(\d+)원으로/)?.[1]);
-    return price ? { ...none, rules: [rule(price)] } : { ...none, question: '얼마로 바꿀까요?' };
-  }
+  if (prompt.startsWith('개발자의 수정'))
+    return price
+      ? { ...none, tasks: [{ unit: 'a1', what: '금액 바꾸기', notes: [], refs: [] }] }
+      : { ...none, question: '얼마로 바꿀까요?' };
   if (prompt.includes('차 자료를 지금 시연에'))
     return {
       ...none,
@@ -233,9 +268,10 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   expect(Math.max(...ai.pictures)).toBe(2);
   expect(ai.prompts.join()).not.toContain('secret-token');
   const shell = page.frameLocator('iframe[title$="시연"]');
-  await expect(stage(page).getByText('예약 1건 · 1000원')).toBeVisible();
+  await expect(stage(page).getByText('1000원')).toBeVisible();
+  await stage(page).getByRole('textbox', { name: '예약자' }).fill('윤책방');
   await stage(page).getByRole('button', { name: '예약 등록' }).click();
-  await expect(stage(page).getByText('예약 2건')).toBeVisible();
+  await expect(stage(page).getByRole('cell')).toHaveText(['한서점', '윤책방']);
   await expect(shell.getByText('이름으로 예약을 찾는다')).toBeVisible();
   await expect(shell.getByAltText('원래 시안')).toBeVisible();
   await stage(page).getByRole('button', { name: '다운로드' }).click();
@@ -254,7 +290,7 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await expect(original).toContainText('이름으로 찾습니다');
   await original.getByRole('button', { name: '원문 닫기' }).click();
   await expect(original).toBeHidden();
-  await expect(whole.getByText('자료에 동작이 없는 것 1건')).toBeVisible();
+  await expect(whole.getByText('정해야 할 것 1건')).toBeVisible();
   await shell.getByRole('button', { name: '예약 목록' }).click();
   await expect(whole).toBeHidden();
   // 시연은 브라우저의 너비를 모두 쓴다.
@@ -265,7 +301,7 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await page.getByLabel('고칠 내용').fill('금액을 2500원으로 바꿔 주세요');
   await page.getByRole('button', { name: '시연에 반영' }).click();
   await expect(page.getByRole('button', { name: '1차 시연 v2' })).toBeVisible();
-  expect(ai.prompts.at(-1)).toContain('list 예약 목록');
+  expect(ai.prompts.find((x) => x.startsWith('개발자의 수정'))).toContain('list 예약 목록');
   await expect(stage(page).getByText('2500원')).toBeVisible();
   const saving = page.waitForEvent('download');
   await page.getByRole('button', { name: '내려받기' }).click();
@@ -307,7 +343,7 @@ test('필수 칸이 비어 저장하지 못하면 앱이 비어 있는 칸의 �
   await start(page);
   // 만드는 동안 열린 정리본이 완성된 시연으로 바뀐 뒤에 본다.
   await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
-  await expect(stage(page).getByText('예약 1건')).toBeVisible();
+  await expect(stage(page).getByText('1000원')).toBeVisible();
   await stage(page)
     .locator('body')
     .evaluate(() => {
@@ -360,7 +396,7 @@ test('양식이 다른 JSON과 읽지 못한 링크는 이유를 알리고, 빠�
 test('정리가 끝나면 시연을 기다리지 않고 정리본부터 열린다', async ({ page, ai }) => {
   let release = () => {};
   ai.hold = new Promise<void>((done) => (release = done));
-  ai.holdAt = '업무 시연 중';
+  ai.holdAt = '정리글과 원문이';
   await start(page);
   const shell = page.frameLocator('iframe[title$="시연"]');
   const whole = shell.getByRole('article', { name: '전체 정리' });
@@ -370,10 +406,10 @@ test('정리가 끝나면 시연을 기다리지 않고 정리본부터 열린�
   await expect(page.getByRole('button', { name: '내려받기' })).toHaveCount(0);
   release();
   await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
-  await expect(stage(page).getByText('예약 1건')).toBeVisible();
+  await expect(stage(page).getByText('1000원')).toBeVisible();
 });
 test('만들다 멈추면 이유를 보이고, 새로고침한 뒤에도 이어서 끝낸다', async ({ page, ai }) => {
-  ai.fail = '업무 시연 중';
+  ai.fail = '정리글과 원문이';
   await start(page);
   await expect(page.getByRole('alert')).toContainText('사용 한도');
   await page.reload();
@@ -381,6 +417,6 @@ test('만들다 멈추면 이유를 보이고, 새로고침한 뒤에도 이어�
   ai.fail = undefined;
   ai.prompts.length = 0;
   await page.getByRole('button', { name: '이어서 하기' }).click();
-  await expect(stage(page).getByText('예약 1건')).toBeVisible();
+  await expect(stage(page).getByText('1000원')).toBeVisible();
   expect(ai.prompts).toHaveLength(1);
 });

@@ -1,5 +1,6 @@
 import { demoPermissions } from './demo-address';
-import { unknownActions, type Demo } from './demo';
+import { stillRules, unknownActions, type Demo } from './demo';
+import { paintCss, paintRuntime } from './paint-screen';
 import { viewsOf } from './source';
 
 /** 문서 안에 넣는 값. '<'를 바꿔 스크립트가 중간에 끝나지 않게 한다. */
@@ -69,7 +70,7 @@ addEventListener('message',e=>{if(e.source!==parent)return;if(e.data?.move)retur
   const parts = Object.entries(demo.scripts).map(
     ([unit, s]) => `<script>{${inScript(s)}\n}\n//# sourceURL=${unit}</script>`
   );
-  return `<!doctype html><html lang="ko"><meta charset="utf-8">${csp}<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;padding:16px;background:#eceff3;font:14px/1.6 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}#modal{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:9}.mbox{background:#fff;padding:20px;border-radius:8px;max-width:94vw;max-height:88vh;overflow:auto}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#18212c;color:#fff;padding:10px 16px;border-radius:6px;z-index:10}</style><style>${demo.base.css.replace(/<\/(style)/gi, '<\\/$1')}</style><main id="stage"></main><div id="modal" hidden></div><div id="toast" role="status" hidden></div><script>${inScript(runtime)}</script>${rules.join('')}${parts.join('')}<script>parent.postMessage({ready:true},'*')</script></html>`;
+  return `<!doctype html><html lang="ko"><meta charset="utf-8">${csp}<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;padding:16px;background:#eceff3;font:14px/1.6 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}#modal{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:9}.mbox{background:#fff;padding:20px;border-radius:8px;max-width:94vw;max-height:88vh;overflow:auto}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#18212c;color:#fff;padding:10px 16px;border-radius:6px;z-index:10}</style><style>${demo.base.css.replace(/<\/(style)/gi, '<\\/$1')}</style><main id="stage"></main><div id="modal" hidden></div><div id="toast" role="status" hidden></div><script>${inScript(runtime)}</script>${demo.specs ? `<style>${paintCss}</style><script>${inScript(paintRuntime)}</script>` : ''}${rules.join('')}${parts.join('')}<script>parent.postMessage({ready:true},'*')</script></html>`;
 }
 
 /** 함께 적힌 팀은 나누고, '운영'과 '운영팀'처럼 끝말만 다르면 자료에 있는 '팀'이 붙은 이름으로 묶는다. */
@@ -116,7 +117,8 @@ export function demoHtml({
     products,
     pictures,
     names,
-    unknown: unknownActions(demo.scripts),
+    unknown: unknownActions(demo),
+    still: stillRules(demo),
     problems: demo.problems,
     unsure: demo.unsure,
     ready: Object.keys(demo.scripts),
@@ -158,7 +160,7 @@ function summary(){
   const lines=(title,items)=>{if(!items.length)return;const ul=make('ul');ul.append(...items.map(x=>make('li',x)));doc.append(make('h2',title+' '+items.length+'건'),ul)};
   list('정해야 할 것',D.notes.filter(n=>n.status==='미확정'||n.status==='방향만 합의'||n.proposals.length));
   if(!D.making&&D.screens.length)list('합의했지만 시연에 없는 것',D.notes.filter(n=>n.status==='합의'&&n.shown==='없음'&&!n.proposals.length));
-  lines('자료에 동작이 없는 것',D.unknown);lines('시안과 다른 채로 남은 것',D.problems);lines('앱이 확인하지 못한 것',D.unsure);
+  lines('정해야 할 것',D.unknown);lines('자료가 정했지만 시연에서 아직 움직이지 않는 규칙',D.still);lines('시안과 다른 채로 남은 것',D.problems);lines('앱이 확인하지 못한 것',D.unsure);
   for(const team of teams)list('팀별 안건 · '+team,D.notes.filter(n=>n.teams.includes(team)));
   list(teams.length?'팀이 적히지 않은 내용':'안건별 내용',D.notes.filter(n=>!n.teams.length));
 }

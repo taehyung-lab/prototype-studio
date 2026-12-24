@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { demoHtml } from './demo-html';
-import type { Demo, Table } from './demo';
+import type { Demo } from './demo';
 import { toUnits } from './materials';
-import { compareView, soundTables, type Item, type Seen } from './source';
+import { compareView, type Item, type Seen } from './source';
 
 /** 시안에 적힌 값은 이름처럼 그대로 보여야 한다. 도서 대출로 검사한다. */
 const item = (over: Partial<Item>): Item => ({
@@ -73,40 +73,6 @@ describe('시안의 값', () => {
     expect(at(['창가 자리'])).toEqual([]);
     expect(at([''])).toHaveLength(1);
   });
-});
-
-describe('공통 자료의 값', () => {
-  const tables: Table[] = [
-    {
-      name: 'members',
-      note: '',
-      columns: ['id', 'name', 'joined', 'active'].map((name) => ({ name, values: '' })),
-      rows: [
-        ['m1', '한서점', '2026.01.02', 'true'],
-        ['m2', '지어낸이', '2026-09-09', 'false'],
-      ],
-    },
-    {
-      name: 'loans',
-      note: '',
-      columns: ['id', 'memberId'].map((name) => ({ name, values: '' })),
-      rows: [['l1', 'm2']],
-    },
-  ];
-  it('시안과 글에 없는 값은 비우고 무엇을 비웠는지 알린다. 표끼리 잇는 id와 참거짓은 둔다', () => {
-    const { tables: kept, blanked } = soundTables(tables, '', { a1i1: items });
-    expect(kept[0]!.rows).toEqual([
-      ['m1', '한서점', '2026.01.02', 'true'],
-      ['m2', '', '', 'false'],
-    ]);
-    expect(kept[1]!.rows).toEqual([['l1', 'm2']]);
-    expect(blanked).toEqual(['지어낸이', '2026-09-09']);
-  });
-  it('글에만 있는 값도 자료에 있는 값이다', () =>
-    expect(soundTables(tables, '지어낸이 님이 2026-09-09에 가입', {}).blanked).toEqual([
-      '한서점',
-      '2026.01.02',
-    ]));
 });
 
 it('화면 글자만 있는 문서는 번호를 지키되 정리와 시연에 쓰지 않는다', () => {

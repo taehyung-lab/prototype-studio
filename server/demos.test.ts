@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,9 @@ const question = (title: string) => ({
   pictures: [],
   answers: [{ content: '한다', accepted: true, pictures: [] }],
 });
+/** 묶음마다 다른 시안 한 장. 검사를 시작할 때 저장해 둔다. */
+const groups = ['예약', '정산', '환불', '대출'];
+const pictureOf = (group: string) => createHash('sha256').update(group).digest('hex');
 const plan = (group: string): DemoMaterial => ({
   type: 'plan',
   name: group + ' 기획안',
@@ -28,7 +32,7 @@ const plan = (group: string): DemoMaterial => ({
       screens: [
         {
           name: '목록',
-          pictures: [],
+          pictures: [pictureOf(group)],
           descriptions: [],
           questions: [question(group + ' 하나'), question(group + ' 둘')],
         },
@@ -55,60 +59,69 @@ const note = (
   teams: [] as string[],
   talk: '',
 });
-const priceRule = (code: string) => ({
-  name: 'price',
-  meaning: '금액',
-  refs: ['a1i1q1'],
-  quote: '예약 하나',
-  code,
-  examples: [{ args: '[10]', expected: '10' }],
+type Cell = { kind: string; text: string; value?: string; rows?: string[] };
+/** 시안 한 장을 읽은 답. */
+const read = (...cells: Cell[]) => ({
+  popup: false,
+  lines: cells.map((c) => ({
+    box: '본문',
+    table: c.kind === '표의 열',
+    cells: [
+      {
+        value: '',
+        sample: false,
+        rows: [],
+        ...c,
+        x: 0,
+        w: 10,
+        look: '보통',
+        hint: false,
+        tall: false,
+      },
+    ],
+  })),
 });
-const items = [{ kind: '버튼', text: '저장', value: '', sample: false, rows: [] }];
-const page = (id: string, body = '') =>
-  `Demo.screen('${id}',(el)=>{el.innerHTML='<button>저장</button>';${body}})`;
-const noPlan = {
-  summary: '바꿈',
+const save = { kind: '버튼', text: '저장' };
+const act = (item: string, over: object = {}) => ({
+  items: [item],
+  do: '저장',
+  to: '',
+  sets: [],
+  basis: '이름',
+  ref: '',
+  quote: '',
   question: '',
-  rules: [],
-  columns: [],
-  rows: [],
+  ...over,
+});
+const nothing = {
+  actions: [],
+  conditions: [],
+  unique: [],
+  waiting: [],
+  choices: [],
+  enter: false,
   notes: [],
-  screens: [],
-  tasks: [],
+  redo: [],
+  texts: [],
+  places: [],
 };
+const noPlan = { summary: '바꿈', question: '', notes: [], screens: [], tasks: [] };
 
 /** 무엇을 물었는지 지시문의 첫머리로 가려 답한다. */
-type Kind =
-  | 'items'
-  | 'menu'
-  | 'base'
-  | 'rest'
-  | 'part'
-  | 'notes'
-  | 'fix'
-  | 'plan'
-  | 'edit'
-  | 'rules';
-const kindOf = (prompt: string): Kind =>
-  /^첨부한 시안/.test(prompt)
-    ? 'items'
-    : /^자료를 시연의/.test(prompt)
-      ? 'menu'
-      : /^여러 사람이/.test(prompt)
-        ? 'base'
-        : /^(업무 시연의 공통|표의 행을|화면들이 함께)/.test(prompt)
-          ? 'rest'
-          : /^업무 시연 중/.test(prompt)
-            ? 'part'
-            : /^아래 번호의/.test(prompt)
-              ? 'notes'
-              : /문제가 나온다/.test(prompt.slice(0, 40))
-                ? 'fix'
-                : /할 일에 필요한/.test(prompt.slice(0, 60))
-                  ? 'edit'
-                  : /^공통 규칙이/.test(prompt)
-                    ? 'rules'
-                    : 'plan';
+const kinds = {
+  items: /^첨부한 시안/,
+  menu: /^자료를 시연의/,
+  holds: /^시안의 표와 칸이/,
+  agreed: /^정리글과 원문이/,
+  common: /^여러 시안에 나오는/,
+  actions: /^시안 \S+의 항목이/,
+  notes: /^아래 번호의/,
+  edit: /^화면 설계서에서/,
+  plan: /계획을 세운다/,
+};
+type Kind = keyof typeof kinds;
+const kindOf = (prompt: string) =>
+  (Object.keys(kinds) as Kind[]).find((k) => kinds[k].test(prompt.slice(0, 80)))!;
 let folder: string;
 let demos: Demos;
 let asked: { kind: Kind; prompt: string }[];
@@ -118,18 +131,13 @@ let unsure: string[];
 const unitOf = (prompt: string) => prompt.match(/### 묶음 (\w)1 /)![1]!;
 /** 정리해 달라고 물은 번호. */
 const numbers = (prompt: string) => prompt.match(/번호: (.+)/)![1]!.split(', ');
-/** 공통 자료는 여러 물음으로 나눠 묻는다. 검사는 base 하나로 정하고, 물음마다 그 부분을 답한다. */
-const baseParts = (prompt: string) => {
-  const { css, rules, tables } = (answers.base ?? normal.base)(prompt) as Demo['base'];
-  if (prompt.startsWith('업무 시연의 공통')) return { css };
-  if (prompt.startsWith('화면들이 함께')) return { rules };
-  if (prompt.startsWith('표의 행을')) return { tables };
-  return {
-    tables: tables.map((t) => ({ ...t, rows: t.rows.map(([id]) => ({ id, from: [] })) })),
-  };
-};
+/** 할 일을 정하라고 준 항목. */
+const given = (prompt: string) =>
+  [...prompt.match(/맡은 항목:\n([\s\S]*?)\n이 시안의/)![1]!.matchAll(/^(\S+) /gm)].map(
+    (m) => m[1]!
+  );
 const normal: Record<Kind, (prompt: string) => unknown> = {
-  items: () => ({ items }),
+  items: () => read(save),
   menu: (p) => ({
     screens: [...p.matchAll(/### 묶음 (\w)1 /g)].map(([, u]) => ({
       id: 's_' + u,
@@ -139,24 +147,20 @@ const normal: Record<Kind, (prompt: string) => unknown> = {
       from: [u + '1i1'],
     })),
   }),
-  base: () => ({
-    css: '',
-    rules: [priceRule('(db,x)=>x')],
-    tables: [{ name: 'rows', note: '', columns: [{ name: 'id', values: '' }], rows: [['r1']] }],
-  }),
   notes: (p) => ({ notes: numbers(p).map((ref) => note([ref])) }),
-  part: (p) => {
-    const u = unitOf(p);
-    const due = [...p.matchAll(/"id":"(n\d+)"/g)].map((m) => m[1]!);
-    return {
-      script: page('s_' + u),
-      shown: due.map((id) => ({ note: id, screens: ['s_' + u], reason: '' })),
-    };
-  },
-  fix: () => ({ edits: [] }),
-  edit: () => ({ edits: [{ old: '저장', new: '확정' }] }),
-  rules: () => ({ rules: [] }),
-  rest: baseParts,
+  holds: () => ({ lists: [], forms: [] }),
+  agreed: (p) => ({
+    ...nothing,
+    notes: [...p.matchAll(/"id":"(n\d+)"/g)].map((m) => ({
+      note: m[1]!,
+      items: [unitOf(p) + '1i1.1'],
+      state: '설계서에 있음',
+      question: '',
+    })),
+  }),
+  common: () => nothing,
+  actions: (p) => ({ actions: given(p).map((id) => act(id)), conditions: [] }),
+  edit: (p) => ({ ...nothing, texts: [{ item: unitOf(p) + '1i1.1', from: '저장', to: '확정' }] }),
   plan: () => noPlan,
 };
 const ask: AskAI = async (schema, prompt, _pictures, signal) => {
@@ -164,7 +168,7 @@ const ask: AskAI = async (schema, prompt, _pictures, signal) => {
   asked.push({ kind, prompt });
   await new Promise((done) => setTimeout(done, 1));
   signal.throwIfAborted();
-  const answer = kind === 'base' ? baseParts : (answers[kind] ?? normal[kind]);
+  const answer = answers[kind] ?? normal[kind];
   const parsed = schema.safeParse(answer(prompt));
   if (!parsed.success) throw Error('invalid');
   return parsed.data as z.infer<typeof schema>;
@@ -185,9 +189,14 @@ const settled = async (id: string) => {
 const make = async (from = materials) => settled((await demos.create('시연', from)).id);
 const count = (kind: Kind) => asked.filter((x) => x.kind === kind).length;
 const html = (id: string, n: number) => demos.html(id, n, false);
+const prompts = (kind: Kind) => asked.filter((x) => x.kind === kind).map((x) => x.prompt);
+const version = async (id: string, n: number) =>
+  JSON.parse(await readFile(join(folder, 'demos', id, `v${n}.json`), 'utf8')) as Demo;
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'demos-'));
+  await mkdir(join(folder, 'pictures'));
+  for (const g of groups) await writeFile(join(folder, 'pictures', pictureOf(g) + '.jpg'), 'x');
   asked = [];
   answers = {};
   check = () => ({});
@@ -224,60 +233,43 @@ describe('만들기', () => {
         ref === 'a1i1q1' ? note([ref], '모든 페이지에 맨 위 버튼', ['s_a', 's_b']) : note([ref])
       ),
     });
-    let made: Demo | undefined;
-    check = (demo) => ((made = demo), {});
-    await make();
-    const parts = asked.filter((x) => x.kind === 'part').map((x) => x.prompt);
-    expect(parts).toHaveLength(2);
-    expect(parts.every((x) => x.includes('모든 페이지에 맨 위 버튼'))).toBe(true);
-    expect(made!.notes[0]).toMatchObject({ shown: '시연에 있음', reason: '' });
+    const { id } = await make();
+    expect(prompts('agreed')).toHaveLength(2);
+    expect(prompts('agreed').every((x) => x.includes('모든 페이지에 맨 위 버튼'))).toBe(true);
+    expect((await version(id, 1)).notes[0]).toMatchObject({ shown: '시연에 있음', reason: '' });
 
-    answers.part = (p) => ({
-      ...(normal.part(p) as object),
-      ...(unitOf(p) === 'b' && { shown: [] }),
+    answers.agreed = (p) => (unitOf(p) === 'b' ? nothing : normal.agreed(p));
+    const other = await make();
+    expect((await version(other.id, 1)).notes[0]).toMatchObject({
+      shown: '일부만',
+      reason: '들어가지 않은 화면: 목록',
     });
-    await make();
-    expect(made!.notes[0]).toMatchObject({ shown: '일부만', reason: '들어가지 않은 화면: 목록' });
   });
-  it('문법이 틀린 코드는 실행하지 않고 고친 뒤 눌러 본다', async () => {
-    answers.part = (p) => ({
-      shown: [],
-      script: page('s_' + unitOf(p)) + (unitOf(p) === 'a' ? '(((' : ''),
-    });
-    answers.fix = () => ({ edits: [{ old: '(((', new: '' }] });
-    const pressed: string[][] = [];
-    check = (demo) => {
-      pressed.push(Object.keys(demo.scripts));
-      return {};
-    };
-    const view = await make();
-    expect(pressed).toEqual([['b1'], ['a1', 'b1']]);
-    expect(view.problems).toEqual([]);
+  it('같은 설계서면 화면 코드도 글자 하나 다르지 않다', async () => {
+    const [one, two] = [await make(), await make()];
+    expect((await version(one.id, 1)).scripts).toEqual((await version(two.id, 1)).scripts);
   });
-  it('두 번 고쳐도 남은 문제는 숨기지 않고 버전에 남긴다', async () => {
+  it('검사에서 나온 문제는 숨기지 않고 버전에 남긴다', async () => {
     check = () => ({ a1: ['s_a: 오류'] });
     const view = await make();
-    expect(count('fix')).toBe(2);
     expect(view.problems).toEqual(['a1 s_a: 오류']);
     expect(view.versions[0]!.counts.problems).toBe(1);
   });
   it('확인하지 못한 것은 고치지 않고 버전에 따로 남긴다', async () => {
     unsure = ['업무 > 목록: 시안과 맞춰 보지 못함'];
     const view = await make();
-    expect(count('fix')).toBe(0);
     expect(view.problems).toEqual([]);
     expect(view.unsure).toEqual(unsure);
     expect(view.versions[0]!.counts).toMatchObject({ problems: 0, unsure: 1 });
     expect(await html(view.id, 1)).toContain(unsure[0]);
   });
-  it('공통 규칙이 계산 예와 다르면 규칙을 고친다', async () => {
-    check = (demo): Problems =>
-      demo.base.rules[0]!.code.includes('+1') ? {} : { rules: ['price[10] 결과 9'] };
-    answers.rules = () => ({ rules: [priceRule('(db,x)=>x+1')] });
+  it('자료로 알 수 없는 일은 짐작하지 않고, 앱과 내려받는 문서에 물음으로 보인다', async () => {
+    answers.actions = () => ({ actions: [], conditions: [] });
     const view = await make();
-    expect(view.problems).toEqual([]);
-    expect(count('fix')).toBe(0);
-    expect(await html(view.id, 1)).toContain('x+1');
+    expect(view.unknown).toEqual(["'저장'을(를) 누르면 무엇을 하나요?"]);
+    expect(await html(view.id, 1)).toContain(view.unknown[0]);
+    // 어느 항목에서 이루어지는지 적었어도 그 항목의 일이 정해지지 않았으면 들어간 것이 아니다.
+    expect((await version(view.id, 1)).notes[0]!.shown).toBe('일부만');
   });
 });
 
@@ -289,128 +281,82 @@ describe('자료에 있는 것만', () => {
     p.specs[0]!.screens[0]!.pictures = [name];
     return p;
   };
-  const prompts = (kind: Kind) => asked.filter((x) => x.kind === kind).map((x) => x.prompt);
-  it('시안의 항목을 읽은 뒤에 공통 자료를 정하고, 그 항목을 번호와 함께 화면 만들기에 준다', async () => {
-    answers.items = () => ({
-      items: [{ kind: '입력칸', text: '반납 메모', value: '', sample: false, rows: [] }],
-    });
-    let made: Demo | undefined;
-    check = (demo) => ((made = demo), {});
-    await make([await drawn('대출', 1)]);
+  it('시안의 항목을 읽은 뒤에 설계하고, 그 항목을 번호와 함께 준다', async () => {
+    answers.items = () => read({ kind: '입력칸', text: '반납 메모' });
+    const { id } = await make([await drawn('대출', 1)]);
     const order = asked.map((x) => x.kind);
-    expect(order.indexOf('items')).toBeLessThan(order.indexOf('base'));
-    expect(prompts('base')[0]).toContain('a1i1.1 입력칸 반납 메모');
-    expect(prompts('part')[0]).toContain('a1i1.1 입력칸 반납 메모');
-    expect(made!.items.a1i1).toEqual([
+    expect(order.lastIndexOf('items')).toBeLessThan(order.indexOf('holds'));
+    expect(prompts('actions')[0]).toContain('a1i1.1 입력칸 반납 메모');
+    expect((await version(id, 1)).items.a1i1).toEqual([
       { id: 'a1i1.1', kind: '입력칸', text: '반납 메모', value: '', sample: false, rows: [] },
     ]);
   });
-  /** 회원 표. 시안에는 한서점만 있다. */
-  const members =
-    (...names: string[]) =>
-    () => ({
-      css: '',
-      rules: [],
-      tables: [
-        {
-          name: 'members',
-          note: '',
-          columns: ['id', 'name'].map((name) => ({ name, values: '' })),
-          rows: names.map((name, i) => ['m' + i, name]),
-        },
-      ],
+  /** 회원 목록. 시안에는 한서점만 있다. */
+  const members = (...rows: string[]) => {
+    answers.items = () => read({ kind: '표의 열', text: '회원', value: rows[0]!, rows }, save);
+    answers.holds = (p) => ({
+      lists: [...p.matchAll(/^# (\S+) /gm)].map((m) => ({
+        view: m[1]!,
+        of: '회원',
+        items: [m[1]! + '.1'],
+      })),
+      forms: [],
     });
-  const shop = { kind: '표의 열', text: '회원', value: '한서점', sample: false, rows: ['한서점'] };
-  it('AI가 지어낸 값은 화면을 만들기 전에 비우고, 비운 것을 알린다', async () => {
-    answers.items = () => ({ items: [shop] });
-    answers.base = members('한서점', '새빛책방');
-    let made: Demo | undefined;
-    check = (demo) => ((made = demo), {});
-    const view = await make([await drawn('대출', 1)]);
-    expect(prompts('base')[0]).toContain('(행: 한서점)');
-    expect(made!.base.tables[0]!.rows).toEqual([
-      ['m0', '한서점'],
-      ['m1', ''],
-    ]);
-    expect(prompts('part')[0]).not.toContain('새빛책방');
-    expect(view.unsure.join()).toContain('새빛책방');
+  };
+  const rowsOf = (demo: Demo) => {
+    const table = demo.base.tables.find((x) => x.name === '회원')!;
+    const at = table.columns.findIndex((c) => c.name === '회원');
+    return table.rows.map((r) => r[at]);
+  };
+  it('자료의 행은 시안에서 읽은 것뿐이고, 근거 없이 적은 값은 넣지 않고 묻는다', async () => {
+    members('한서점');
+    answers.actions = (p) => ({
+      actions: given(p).map((id) =>
+        act(id, { sets: [{ field: '상태', value: '우수', ref: 'a1i1q1', quote: '우수로 한다' }] })
+      ),
+      conditions: [],
+    });
+    const { id } = await make([plan('대출')]);
+    const demo = await version(id, 1);
+    expect(rowsOf(demo)).toEqual(['한서점']);
+    expect(demo.scripts.a1).not.toContain('우수');
+    expect((await demos.view(id)).unknown.join()).toContain("'우수'");
   });
-  it('공통 자료의 값을 채우지 못한 행도 번호는 남긴다', async () => {
-    answers.items = () => ({ items: [shop] });
-    answers.base = members('한서점', '한서점');
-    answers.rest = (p) =>
-      p.startsWith('표의 행을')
-        ? {
-            tables: [
-              {
-                name: 'members',
-                rows: [
-                  ['m0', '한서점'],
-                  ['m9', '한서점'],
-                ],
-              },
-            ],
-          }
-        : normal.rest(p);
-    let made: Demo | undefined;
-    check = (demo) => ((made = demo), {});
-    await make([await drawn('대출', 1)]);
-    expect(made!.base.tables[0]!.rows).toEqual([
-      ['m0', '한서점'],
-      ['m1', ''],
-    ]);
-  });
-  it('시안의 값이 안 보이면 처음 만들 때는 고치고, 요청으로 고친 화면에서는 막지 않고 알린다', async () => {
+  it('시안의 값이 안 보이면 처음 만들 때는 문제로 남기고, 요청으로 고친 화면에서는 막지 않고 알린다', async () => {
     const gone = 's_a a1i1: 시안의 값이 보이지 않음: 한서점';
     check = () => ({ a1: [gone] });
-    const view = await make([await drawn('대출', 1)]);
-    expect(count('fix')).toBe(2);
-    expect(view.problems).toEqual(['a1 ' + gone]);
+    expect((await make([plan('대출')])).problems).toEqual(['a1 ' + gone]);
 
     check = () => ({});
-    const { id } = await make([await drawn('반납', 2)]);
+    const { id } = await make([plan('대출')]);
     check = () => ({ a1: [gone] });
     answers.plan = () => ({
       ...noPlan,
-      tasks: [{ unit: 'a1', what: '숨긴다', notes: [], refs: [] }],
+      tasks: [{ unit: 'a1', what: '이름', notes: [], refs: [] }],
     });
-    await demos.change(id, { text: '예정만 보이게', base: 1 });
+    await demos.change(id, { text: '확정으로', base: 1 });
     const after = await settled(id);
     expect(after.work?.state).toBe('done');
     expect(after.problems).toEqual([]);
     expect(after.unsure).toContain(gone);
   });
-  it('다음 회차 시안의 행은 더하되, 자료에 없는 값은 비우고 있던 행은 바꾸지 않는다', async () => {
-    answers.items = () => ({ items: [shop] });
-    answers.base = members('한서점');
-    const { id } = await make([await drawn('대출', 1)]);
-    const row = (...cells: [string, string][]) => ({
-      table: 'members',
-      cells: cells.map(([column, value]) => ({ column, value })),
-    });
-    answers.items = () => ({ items: [{ ...shop, value: '윤책방', rows: ['윤책방'] }] });
+  it('다음 회차 시안의 행은 더하고 있던 행은 바꾸지 않는다', async () => {
+    members('한서점');
+    const { id } = await make([plan('대출')]);
+    members('윤책방');
     answers.plan = () => ({
       ...noPlan,
-      rows: [
-        row(['id', 'm1'], ['name', '윤책방']),
-        row(['id', 'm2'], ['name', '새빛책방']),
-        row(['id', 'm0'], ['name', '윤책방']),
-      ],
+      screens: [{ id: 's_b', unit: 'b1', menu: '업무', title: '회원', from: ['b1i1'] }],
     });
-    let made: Demo | undefined;
-    check = (demo) => ((made = demo), {});
-    await demos.change(id, { text: '', base: 1, materials: [await drawn('회원', 2)] });
+    await demos.change(id, { text: '', base: 1, materials: [plan('환불')] });
     expect((await settled(id)).work?.state).toBe('done');
-    expect(made!.base.tables[0]!.rows).toEqual([
-      ['m0', '한서점'],
-      ['m1', '윤책방'],
-      ['m2', ''],
-    ]);
+    expect(rowsOf(await version(id, 2))).toEqual(['한서점', '윤책방']);
+    // 새 시안만 묻고, 앞에서 정한 대상의 이름을 준다.
+    expect(prompts('holds')[1]).toContain('이미 정한 대상: 회원');
+    expect(prompts('holds')[1]).not.toContain('# a1i1');
   });
   it('시안의 이름에 뜻이 없어도 읽은 제목으로 메뉴를 정하게 한다', async () => {
-    answers.items = () => ({
-      items: [{ kind: '제목', text: '반납 처리', value: '', sample: false, rows: [] }],
-    });
+    answers.items = () => read({ kind: '제목', text: '반납 처리' });
     await make([await drawn('대출', 1)]);
     expect(prompts('menu')[0]).toContain('반납 처리');
   });
@@ -428,23 +374,21 @@ describe('자료에 있는 것만', () => {
     expect(count('menu')).toBe(2);
   });
   it('아무것도 읽지 못한 답은 다른 시연과 나눠 쓰지 않는다', async () => {
-    answers.items = () => ({ items: [] });
+    answers.items = () => read();
     await make([await drawn('대출', 1)]);
     answers = {};
     await make([await drawn('반납', 1)]);
     expect(count('items')).toBe(2);
   });
-  it('자료에 없는 글을 근거로 댄 규칙은 화면에 주지 않는다', async () => {
-    answers.base = () => ({
-      ...(normal.base('') as object),
-      rules: [
-        { ...priceRule('(db,x)=>x'), name: 'stated' },
-        { ...priceRule('(db,x)=>x'), name: 'guessed', quote: '연체하면 두 배로 받는다' },
-      ],
+  it('자료에 없는 글을 근거로 댄 규칙은 쓰지 않고, 움직이지 않는 규칙은 따로 알린다', async () => {
+    const rule = (rule: string, quote: string) => ({ rule, ref: 'a1i1q1', quote });
+    answers.agreed = () => ({
+      ...nothing,
+      waiting: [rule('할인을 계산한다', '예약 하나'), rule('두 배로 받는다', '연체하면 두 배')],
     });
-    await make();
-    expect(prompts('part')[0]).toContain('Demo.rules.stated');
-    expect(prompts('part').join()).not.toContain('Demo.rules.guessed');
+    const view = await make([plan('예약')]);
+    expect(view.still).toEqual(['할인을 계산한다']);
+    expect(await html(view.id, 1)).toContain('할인을 계산한다');
   });
   const adding = (over: object) => (p: string) => ({
     notes: numbers(p).map((ref) => ({
@@ -467,11 +411,11 @@ describe('자료에 있는 것만', () => {
     check = (demo) => ((made = demo), {});
     answers.notes = adding({});
     await make([await drawn('예약', 1)]);
-    expect(prompts('part')[0]).toContain('n1.1 버튼 연장');
+    expect(prompts('agreed')[0]).toContain('n1.1 버튼 연장');
     asked = [];
     answers.notes = adding({ quote: '연장 버튼을 둔다' });
     const { id } = await make([await drawn('예약', 1)]);
-    expect(prompts('part')[0]).not.toContain('버튼 연장');
+    expect(prompts('agreed')[0]).not.toContain('버튼 연장');
     expect(made!.notes[0]!.adds).toEqual([]);
     expect(made!.notes[0]!.lost).toEqual(['연장']);
     expect(await html(id, 1)).toContain('자료에서 찾지 못해 넣지 않음');
@@ -486,7 +430,7 @@ describe('자료에 있는 것만', () => {
       ...materials,
       { type: 'text', name: '정책', body: '개인정보는 1년 뒤 지운다' },
     ]);
-    expect(count('part')).toBe(2);
+    expect(count('agreed')).toBe(2);
     expect(view.versions[0]!.counts).toMatchObject({ refs: 5, linked: 5 });
     expect(await html(view.id, 1)).toContain('cp1 정리');
   });
@@ -501,9 +445,9 @@ describe('자료에 있는 것만', () => {
 
 describe('실패와 이어하기', () => {
   it('묶음 하나가 실패해도 끝난 답은 두고, 이어 하면 실패한 것만 다시 묻는다', async () => {
-    answers.part = (p) => {
+    answers.agreed = (p) => {
       if (unitOf(p) === 'b') throw Error('quota');
-      return normal.part(p);
+      return normal.agreed(p);
     };
     const stopped = await make();
     expect(stopped.work).toMatchObject({
@@ -515,13 +459,13 @@ describe('실패와 이어하기', () => {
     answers = {};
     await demos.retry(stopped.id);
     expect((await settled(stopped.id)).versions).toHaveLength(1);
-    expect(asked.map((x) => x.kind)).toEqual(['part']);
+    expect(asked.map((x) => x.kind)).toEqual(['agreed']);
   });
   it('서버가 꺼지면 멈춘 작업으로 보이고, 다시 켜서 이어 할 수 있다', async () => {
     const slow = new Promise(() => {});
-    answers.part = () => slow;
+    answers.agreed = () => slow;
     const { id } = await demos.create('시연', materials);
-    while (count('part') < 2) await new Promise((done) => setTimeout(done, 2));
+    while (count('agreed') < 2) await new Promise((done) => setTimeout(done, 2));
     // 끝내지 못하고 꺼진 서버. 새 서버는 저장된 것만 본다.
     const old = demos;
     demos = open();
@@ -529,7 +473,7 @@ describe('실패와 이어하기', () => {
     answers = {};
     await demos.retry(id);
     expect((await settled(id)).versions).toHaveLength(1);
-    expect(count('base')).toBe(1);
+    expect(count('menu')).toBe(1);
     void old;
   });
   it('형식이 틀린 답은 한 번만 더 묻는다', async () => {
@@ -542,53 +486,55 @@ describe('실패와 이어하기', () => {
 
 describe('수정 요청', () => {
   const change = (id: string, over: object = {}) =>
-    demos.change(id, { text: '금액을 바꿔 주세요', base: 1, ...over });
-  it('공통 규칙만 바꾸면 화면 코드는 다시 쓰지 않고 새 버전이 된다', async () => {
+    demos.change(id, { text: '저장을 확정으로 바꿔 주세요', base: 1, ...over });
+  it('바뀐 화면과 정리글을 알리고, 이전 버전은 그대로 둔다', async () => {
     const { id } = await make();
     asked = [];
     answers.plan = () => ({
       ...noPlan,
-      rules: [priceRule('(db,x)=>x*2')],
-      notes: [{ ...note(['a1i1q1'], '두 배로 한다'), replaces: 'n1' }],
+      notes: [{ ...note(['a1i1q1'], '확정으로 부른다'), replaces: 'n1' }],
+      tasks: [{ unit: 'a1', what: '단추 이름', notes: ['n1'], refs: [] }],
     });
     await change(id);
     const view = await settled(id);
-    expect(asked.map((x) => x.kind)).toEqual(['plan']);
+    expect(asked.map((x) => x.kind)).toEqual(['plan', 'edit']);
     expect(view.versions[1]).toMatchObject({
       number: 2,
       round: 1,
-      changed: ['공통 규칙 · 금액', '정리글 · 두 배로 한다'],
+      changed: ['화면 · 업무 > 목록', '정리글 · 확정으로 부른다'],
     });
-    expect(await html(id, 2)).toContain('x*2');
-    expect(await html(id, 1)).not.toContain('x*2');
+    expect((await version(id, 2)).items.a1i1![0]!.text).toBe('확정');
+    expect((await version(id, 1)).items.a1i1![0]!.text).toBe('저장');
   });
-  it('관련된 묶음의 코드만 바꾸고 나머지는 글자 하나 바뀌지 않는다', async () => {
+  it('관련된 묶음의 화면만 바꾸고 나머지는 글자 하나 바뀌지 않는다', async () => {
     const { id } = await make();
     answers.plan = () => ({
       ...noPlan,
       tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
     });
-    let after: Demo | undefined;
-    check = (demo) => ((after = demo), {});
     await change(id);
     await settled(id);
-    expect(after!.scripts).toEqual({ a1: page('s_a'), b1: page('s_b').replace('저장', '확정') });
+    const [before, after] = [await version(id, 1), await version(id, 2)];
+    expect(after.scripts.a1).toBe(before.scripts.a1);
+    expect(after.scripts.b1).toBe(
+      before.scripts.b1!.replaceAll('저장"', '확정"').replace('"do":"확정"', '"do":"저장"')
+    );
   });
-  it('고칠 곳을 못 찾거나 새 문제가 생기면 이전 버전을 그대로 둔다', async () => {
+  it('요청에 없는 글로 바꾸려 하거나 새 문제가 생기면 이전 버전을 그대로 둔다', async () => {
     const { id } = await make();
     answers.plan = () => ({
       ...noPlan,
       tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
     });
-    answers.edit = () => ({ edits: [{ old: '없는 글', new: 'x' }] });
+    answers.edit = () => ({ ...nothing, texts: [{ item: 'b1i1.1', from: '저장', to: '완료' }] });
     await change(id);
     expect(await settled(id)).toMatchObject({
       versions: [{ number: 1 }],
-      work: { state: 'stopped', problem: expect.stringContaining('바꾸지 않았습니다') },
+      work: { state: 'stopped', problem: expect.stringContaining('바뀐 것이 없') },
     });
-    answers.edit = normal.edit;
+    delete answers.edit;
     check = (demo): Problems => (demo.scripts.b1!.includes('확정') ? { b1: ['s_b: 오류'] } : {});
-    await change(id, { text: '다른 요청' });
+    await change(id, { text: '확정으로 해 주세요' });
     expect(await settled(id)).toMatchObject({
       versions: [{ number: 1 }],
       work: { problem: expect.stringContaining('새 문제') },
@@ -600,10 +546,10 @@ describe('수정 요청', () => {
       ...noPlan,
       tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
     });
-    answers.edit = () => ({ edits: [{ old: '없는 글', new: 'x' }] });
+    answers.edit = () => nothing;
     await change(id);
     await settled(id);
-    answers.edit = normal.edit;
+    delete answers.edit;
     await demos.retry(id);
     expect((await settled(id)).versions).toHaveLength(2);
   });
@@ -627,20 +573,26 @@ describe('수정 요청', () => {
     expect((await settled(id)).versions).toHaveLength(2);
     expect(after!.notes[0]).toMatchObject({ text: '고친 글', shown: '일부만' });
   });
-  it('항목을 읽기 전에 만든 버전은 고칠 수 있고, 목록이 없다는 이유로 있던 항목을 빼게 하지 않는다', async () => {
+  it('설계서 없이 만든 예전 시연은 같은 자료로 설계서를 만들어 옮긴 뒤 고치고, 그렇게 했다고 알린다', async () => {
     const { id } = await make();
     const path = join(folder, 'demos', id, 'v1.json');
     const old = JSON.parse(await readFile(path, 'utf8')) as Partial<Demo>;
-    delete old.items;
-    delete old.unsure;
+    for (const key of ['items', 'unsure', 'layout', 'holds', 'specs'] as const) delete old[key];
+    old.scripts = { a1: "Demo.unknown('옛 단추')", b1: '' };
     await writeFile(path, JSON.stringify(old));
+    expect((await demos.view(id)).unknown).toEqual(['옛 단추']);
     answers.plan = () => ({
       ...noPlan,
       tasks: [{ unit: 'b1', what: '단추 이름', notes: [], refs: [] }],
     });
     await change(id);
-    expect((await settled(id)).versions).toHaveLength(2);
-    expect(asked.find((x) => x.kind === 'edit')!.prompt).toContain('항목 목록이 없다');
+    const view = await settled(id);
+    expect(view.versions).toHaveLength(2);
+    expect(view.unsure.join()).toContain('예전 방식');
+    const now = await version(id, 2);
+    expect(Object.keys(now.specs!)).toEqual(['a1', 'b1']);
+    expect(now.items.b1i1![0]!.text).toBe('확정');
+    expect(now.notes.map((n) => n.text)).toEqual(old.notes!.map((n) => n.text));
   });
   it('무엇을 바꿀지 모르면 추측하지 않고 묻는다', async () => {
     const { id } = await make();
@@ -662,7 +614,6 @@ describe('다음 회차', () => {
     const { id } = await make();
     answers.plan = () => ({
       ...noPlan,
-      rules: [priceRule('(db,x)=>0')],
       notes: [{ ...note(['c1i1q1', 'c1i1q2'], '무료로 한다'), replaces: 'n1' }],
       screens: [{ id: 's_c', unit: 'c1', menu: '업무', title: '환불', from: ['c1i1'] }],
     });
@@ -678,8 +629,6 @@ describe('다음 회차', () => {
     ]);
     const made = await html(id, 2);
     expect(made).toContain('2차 시연 v2');
-    expect(made).not.toContain('(db,x)=&gt;0');
-    expect(made).not.toContain('(db,x)=>0');
     await demos.keep(id, view.proposals[0]!.id);
     expect((await demos.view(id)).proposals).toEqual([]);
   });
@@ -763,22 +712,28 @@ describe('정리본', () => {
     expect(got).toMatchObject([{ ref: 'a1i1q1', from: '예약 기획안' }]);
     expect((got as { text: string }[])[0]!.text).toContain(secret);
   });
-  it('AI가 오간 이야기나 코드 설명에 옮겨 적은 원문도 파일에 넣지 않는다', async () => {
+  it('AI가 오간 이야기나 설계서의 근거에 옮겨 적은 원문도 파일에 넣지 않는다', async () => {
     answers.notes = (p) => ({
       notes: numbers(p).map((r) => ({
         ...note([r]),
         talk: `의견이 갈렸다. ${secret}. 한 번 더 봤다.`,
       })),
     });
-    answers.part = (p) => ({
-      ...(normal.part(p) as object),
-      script: `// 근거: ${secret}\n${page('s_' + unitOf(p), `/* ${secret} */const url='https://example.com'`)}`,
+    const proof = { ref: 'a1i1q1', quote: secret };
+    answers.actions = (p) => ({
+      actions: given(p).map((x) =>
+        act(x, { basis: '글', ...proof, sets: [{ field: '상태', value: '원문', ...proof }] })
+      ),
+      conditions: [],
     });
+    answers.agreed = () => ({ ...nothing, waiting: [{ rule: '자동으로 바뀐다', ...proof }] });
     const { id } = await make([spoken()]);
     const file = await html(id, 1);
     expect(file).not.toContain(secret);
     expect(file).toContain('의견이 갈렸다. 한 번 더 봤다.');
-    expect(file).toContain('https://example.com');
+    // 근거는 저장해 두고, 화면에는 정해진 값만 간다.
+    expect(JSON.stringify((await version(id, 1)).specs)).toContain(secret);
+    expect(file).toContain('자동으로 바뀐다');
   });
   it('시연을 다 만들기 전에 정리본부터 볼 수 있고, 아직 만들지 않은 것을 빠졌다고 하지 않는다', async () => {
     let release = () => {};
@@ -786,7 +741,7 @@ describe('정리본', () => {
     demos = createDemos({
       folder,
       ask: async (schema, prompt, pictures, signal) => {
-        if (kindOf(prompt) === 'base') await held;
+        if (kindOf(prompt) === 'holds') await held;
         return ask(schema, prompt, pictures, signal);
       },
       check: async () => ({ problems: {}, unsure: [] }),
@@ -869,19 +824,21 @@ describe('회차가 바꾸지 못하는 합의', () => {
     const { id } = await make();
     answers.plan = () => ({
       ...noPlan,
-      rules: [
-        { ...priceRule('(db,x)=>x*3'), name: 'extra', refs: ['cp2'], quote: '메모를 둔다' },
-        { ...priceRule('(db,x)=>0'), name: 'free', refs: ['cp1'], quote: '무료로 한다' },
-      ],
       notes: [changes('무료로 한다', { refs: ['cp1'] }), note(['cp2'], '메모를 둔다', ['s_a'])],
       tasks: [{ unit: 'a1', what: '메모 두기', notes: [], refs: ['cp2'] }],
+    });
+    // 고르기 전인 내용(cp1)에서 나온 규칙은 AI가 함께 적어도 넣지 않는다.
+    answers.edit = () => ({
+      ...nothing,
+      waiting: [
+        { rule: '메모를 남긴다', ref: 'cp2', quote: '메모를 둔다' },
+        { rule: '돈을 받지 않는다', ref: 'cp1', quote: '무료로 한다' },
+      ],
     });
     const view = await next(id, 1, '무료로 한다\n\n메모를 둔다');
     expect(view.proposals).toHaveLength(1);
     expect(count('edit')).toBe(1);
-    const made = await html(id, 2);
-    expect(made).toContain('x*3');
-    expect(made).not.toMatch(/Demo\.rule\(\\?"free/);
+    expect(view.still).toEqual(['메모를 남긴다']);
   });
   it('어느 합의인지 적지 않으면 같은 화면의 합의가 하나일 때만 붙이고, 여럿이면 고르지 않는다', async () => {
     const only = (left: string) => (p: string) => ({
@@ -891,7 +848,6 @@ describe('회차가 바꾸지 못하는 합의', () => {
     });
     answers.plan = () => ({
       ...noPlan,
-      rules: [priceRule('(db,x)=>0')],
       notes: [changes('무료로 한다', { refs: ['cp1'], replaces: '' })],
       tasks: [{ unit: 'a1', what: '금액 지우기', notes: [], refs: ['cp1'] }],
     });
@@ -904,7 +860,6 @@ describe('회차가 바꾸지 못하는 합의', () => {
       const view = await next(id, 1, '무료로 한다');
       expect(view.proposals).toHaveLength(proposals);
       expect(count('edit')).toBe(0);
-      expect(await html(id, 2)).not.toContain('(db,x)=>0');
     }
   });
   it('바꿀 합의를 찾지 못한 내용은 미확정으로 두고 화면과 규칙에 넣지 않는다', async () => {
@@ -913,7 +868,6 @@ describe('회차가 바꾸지 못하는 합의', () => {
     check = (demo) => ((after = demo), {});
     answers.plan = () => ({
       ...noPlan,
-      rules: [{ ...priceRule('(db,x)=>0'), name: 'free', refs: ['cp1'], quote: '무료로 한다' }],
       notes: [changes('무료로 한다', { refs: ['cp1'], replaces: '', screens: [] })],
       tasks: [{ unit: 'a1', what: '금액 지우기', notes: [], refs: ['cp1'] }],
     });
@@ -921,7 +875,6 @@ describe('회차가 바꾸지 못하는 합의', () => {
     expect(view.versions).toHaveLength(2);
     expect(after!.notes.at(-1)).toMatchObject({ text: '무료로 한다', status: '미확정' });
     expect(view.unsure.join()).toContain('찾지 못했습니다');
-    expect(after!.base.rules.map((r) => r.name)).toEqual(['price']);
     expect(count('edit')).toBe(0);
   });
   it('계획이 빠뜨려 다시 물은 내용도 기존 합의와 비교한 뒤에 화면을 고친다', async () => {
@@ -937,49 +890,31 @@ describe('회차가 바꾸지 못하는 합의', () => {
     expect(asked.find((x) => x.kind === 'notes')!.prompt).toContain('a1i1q1 정리');
     expect(count('edit')).toBe(0);
   });
-  it('규칙을 자동으로 고칠 때도 틀린 규칙만 고치고, 합의한 계산은 그대로 둔다', async () => {
-    const { id } = await make();
-    const extra = (code: string) => ({
-      ...priceRule(code),
-      name: 'extra',
-      refs: ['cp1'],
-      quote: '메모를 둔다',
+  it('글로 합의한 동작은 새 내용이라고 해도 회차가 바꾸지 않고 알린다', async () => {
+    answers.actions = (p) => ({
+      actions: given(p).map((x) =>
+        act(x, {
+          basis: '글',
+          ref: unitOf(p) + '1i1q1',
+          quote: `${unitOf(p) === 'a' ? '예약' : '정산'} 하나`,
+        })
+      ),
+      conditions: [],
     });
+    const { id } = await make();
     answers.plan = () => ({
       ...noPlan,
-      rules: [extra('(db,x)=>9')],
-      notes: [note(['cp1'], '메모를 둔다')],
+      notes: [note(['cp1'], '저장 대신 지운다')],
+      tasks: [{ unit: 'a1', what: '지우기', notes: [], refs: ['cp1'] }],
     });
-    check = (demo): Problems =>
-      demo.base.rules.some((x) => x.code === '(db,x)=>9') ? { rules: ['extra[10] 결과 9'] } : {};
-    answers.rules = () => ({ rules: [priceRule('(db,x)=>0'), extra('(db,x)=>x+7')] });
-    await next(id, 1, '메모를 둔다');
-    const made = await html(id, 2);
-    expect(made).toContain('x+7');
-    expect(made).not.toContain('(db,x)=>0');
-  });
-  it('합의한 규칙이 틀렸다고 나와도 회차가 자동으로 계산을 바꾸지 않고 문제로 남긴다', async () => {
-    const { id } = await make();
-    answers.plan = () => ({ ...noPlan, notes: [note(['cp1'], '메모를 둔다')] });
-    check = () => ({ rules: ['price[10] 결과 9'] });
-    answers.rules = () => ({ rules: [priceRule('(db,x)=>0')] });
-    const view = await next(id, 1, '메모를 둔다');
-    expect(view.problems.join()).toContain('price[10]');
-    expect(await html(id, 2)).not.toContain('(db,x)=>0');
-  });
-  it('새로 만든 규칙도 맞게 나온 것은 자동 고치기가 바꾸지 않는다', async () => {
-    const other = (code: string) => ({ ...priceRule(code), name: 'extra' });
-    answers.base = (p) => ({
-      ...(normal.base(p) as object),
-      rules: [priceRule('(db,x)=>x'), other('(db,x)=>9')],
+    answers.edit = () => ({
+      ...nothing,
+      actions: [act('a1i1.1', { do: '삭제', basis: '글', ref: 'cp1', quote: '저장 대신 지운다' })],
     });
-    check = (demo): Problems =>
-      demo.base.rules.some((r) => r.code === '(db,x)=>9') ? { rules: ['extra[10] 결과 9'] } : {};
-    answers.rules = () => ({ rules: [priceRule('(db,x)=>0'), other('(db,x)=>x+7')] });
-    const { id } = await make();
-    const made = await html(id, 1);
-    expect(made).toContain('x+7');
-    expect(made).not.toContain('(db,x)=>0');
+    const view = await next(id, 1, '저장 대신 지운다');
+    expect(count('edit')).toBe(1);
+    expect(view.unsure.join()).toContain('합의한 동작을 바꾸는 새 자료');
+    expect((await version(id, 2)).specs!.a1!.actions).toMatchObject([{ do: '저장' }]);
   });
 });
 
@@ -993,37 +928,19 @@ describe('AI가 틀리게 답한 회차', () => {
     });
     return settled(id);
   };
-  const made = async (id: string, n = 2) =>
-    JSON.parse(await readFile(join(folder, 'demos', id, `v${n}.json`), 'utf8')) as Demo;
+  const made = (id: string, n = 2) => version(id, n);
   const said = (text: string, over: object = {}) => ({
     ...note(['cp1'], text, ['s_a']),
     replaces: 'n1',
     relation: '바꿈',
     ...over,
   });
-  it.each([
-    ['새 내용', ''],
-    ['보완', 'n1'],
-  ])('관계를 %s(이)라고 해도 합의한 계산과 다르면 제안으로 남긴다', async (relation, replaces) => {
-    const { id } = await make();
-    answers.plan = () => ({
-      ...noPlan,
-      rules: [{ ...priceRule('(db,x)=>0'), refs: ['cp1'], quote: '무료로 한다' }],
-      notes: [said('무료로 한다', { relation, replaces })],
-      tasks: [{ unit: 'a1', what: '금액 지우기', notes: [], refs: ['cp1'] }],
-    });
-    const view = await next(id, '무료로 한다');
-    expect(view.proposals).toMatchObject([{ note: 'n1', proposal: '무료로 한다' }]);
-    expect((await made(id)).base.rules.map((r) => r.code)).toEqual(['(db,x)=>x']);
-    expect(count('edit')).toBe(0);
-  });
-  it('이번에 고칠 일이 없던 화면은 새 문제가 나와도 자동으로 고치지 않고 남긴다', async () => {
+  it('이번에 고칠 일이 없던 화면은 새 문제가 나와도 바꾸지 않고 남긴다', async () => {
     const { id } = await make();
     answers.plan = () => ({ ...noPlan, notes: [note(['cp1'], '메모', [])] });
     check = () => ({ a1: ['s_a: 새로 찾은 것'] });
-    answers.fix = () => ({ edits: [{ old: '저장', new: '확정' }] });
     const view = await next(id, '메모를 둔다');
-    expect((await made(id)).scripts.a1).toBe(page('s_a'));
+    expect((await made(id)).scripts).toEqual((await made(id, 1)).scripts);
     expect(view.problems).toEqual(['a1 s_a: 새로 찾은 것']);
   });
   it('화면이 적히지 않은 합의의 제안도 근거 없는 할 일을 막고, 막은 일의 글을 시연에 있다고 하지 않는다', async () => {
@@ -1078,12 +995,12 @@ describe('AI가 틀리게 답한 회차', () => {
     answers.plan = () => ({ ...noPlan, notes: [said('덧붙인 말', { relation: '보완' })] });
     expect((await next(id, '덧붙인 말')).unsure.join()).toContain('보완');
     answers.plan = () => ({ ...noPlan, tasks: [{ unit: 'b1', what: 'x', notes: [], refs: [] }] });
-    await demos.change(id, { text: '단추', base: 2 });
+    await demos.change(id, { text: '단추를 확정으로', base: 2 });
     const view = await settled(id);
     expect(view.versions).toHaveLength(3);
     expect(view.unsure.join()).toContain('보완');
   });
-  it('정리본만 있던 시연에 시안을 넣으면 공통 자료부터 정한다', async () => {
+  it('정리본만 있던 시연에 시안을 넣으면 그 화면의 설계서를 만든다', async () => {
     answers.menu = () => ({ screens: [] });
     const { id } = await make([{ type: 'text', name: '회의', body: '환불은 7일 안에 한다' }]);
     answers.plan = () => ({
@@ -1092,8 +1009,9 @@ describe('AI가 틀리게 답한 회차', () => {
     });
     await demos.change(id, { text: '', base: 1, materials: [plan('환불')] });
     expect((await settled(id)).work?.state).toBe('done');
-    expect((await made(id)).base.tables).toHaveLength(1);
-    expect(asked.find((x) => x.kind === 'part')!.prompt).toContain('"rows"');
+    const demo = await made(id);
+    expect(demo.specs!.b1!.actions).toMatchObject([{ items: ['b1i1.1'], do: '저장' }]);
+    expect(demo.scripts.b1).toContain('Demo.paint');
   });
 });
 
@@ -1114,7 +1032,6 @@ describe('막힌 회차 이어 하기', () => {
     const [p] = (await demos.view(id)).proposals;
     expect(p).toMatchObject({ note: 'n1', proposal: '무료로 한다', round: 2 });
     expect(await html(id, 1)).toContain('무료로 한다');
-    answers.plan = () => ({ ...noPlan, rules: [priceRule('(db,x)=>0')] });
     await demos.change(id, { text: '바꿔 주세요', base: 1, adopt: p!.id });
     expect(await settled(id)).toMatchObject({ work: { state: 'done' }, proposals: [] });
   });
@@ -1143,7 +1060,10 @@ describe('막힌 회차 이어 하기', () => {
   it('목록을 저장하지 못했으면 완료라고 하지 않고, 다시 켜도 같은 버전이 보인다', async () => {
     const { id } = await make();
     const path = join(folder, 'demos', id, 'demo.json');
-    answers.plan = () => ({ ...noPlan, rules: [priceRule('(db,x)=>x*2')] });
+    answers.plan = () => ({
+      ...noPlan,
+      notes: [{ ...note(['a1i1q1'], '두 배로 한다'), replaces: 'n1' }],
+    });
     const before = await readFile(path, 'utf8');
     check = () => (rmSync(path), mkdirSync(path), {});
     await demos.change(id, { text: '금액', base: 1 });

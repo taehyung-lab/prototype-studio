@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { Plugin } from 'vite';
 import {
   countLinks,
+  stillRules,
   unknownActions,
   keepAgreed,
   versionName,
@@ -398,7 +399,8 @@ export function createDemos({
         ),
         problems: demo?.problems ?? [],
         unsure: demo?.unsure ?? [],
-        unknown: unknownActions(demo?.scripts ?? {}),
+        unknown: demo ? unknownActions(demo) : [],
+        still: demo ? stillRules(demo) : [],
       };
     },
     /** 그림 하나를 내용의 지문으로 저장한다. */

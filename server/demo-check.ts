@@ -317,7 +317,7 @@ async function press({ id, view, dead }: { id: string; view: string; dead: strin
         from: e.dataset.from ?? '',
         // 버튼과 열은 보이는 글이 이름이다. 숨은 이름은 글자가 없는 아이콘에만 쓴다.
         name: field
-          ? label || [...(field.labels ?? [])].map(written).join(' ') || field.placeholder
+          ? label || [...(field.labels ?? [])].map(written).join(' ') || (field.placeholder ?? '')
           : /[\p{L}\p{N}]/u.test(written(e))
             ? written(e)
             : label || written(e),
@@ -346,7 +346,11 @@ async function press({ id, view, dead }: { id: string; view: string; dead: strin
       .map((e) =>
         e instanceof HTMLSelectElement
           ? [...(e as HTMLSelectElement).selectedOptions].map(written).join(' ')
-          : e.value
+          : e.type === 'checkbox' || e.type === 'radio'
+            ? e.checked
+              ? '체크됨'
+              : ''
+            : e.value
       ),
     failed: problems.some((p) => p.includes('그리지 못함')),
   };

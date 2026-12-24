@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Demo, Note, NoteText, Screen, Table } from './demo';
+import type { Demo, Note, NoteText, Screen } from './demo';
 
 /**
  * 시연에 둘 수 있는 항목의 목록과 대조. 항목은 시안에서 읽은 것(a1i1.3)과
@@ -174,31 +174,6 @@ export const unknownTexts = (texts: string[], known: string) => {
 
 /** 항목 하나에서 읽은 글과 값. */
 export const textsOf = (x: Item) => [x.text, x.value, ...(x.rows ?? [])];
-/**
- * 공통 자료에서 시안과 글에 없는 값을 비운다. 값을 지어내지 말라고 부탁하는 대신 앱이 대조한다.
- * 화면에 보이지 않는 id와 표끼리 잇는 값, 참거짓은 자료에 없어도 된다.
- */
-export function soundTables(tables: Table[], source: string, items: Demo['items']) {
-  const said = [source, ...Object.values(items).flat().flatMap(textsOf)].map(letters).join('\n');
-  const ids = new Set(tables.flatMap((t) => t.rows.map((r) => r[0])));
-  const links = (cell: string) => cell.split(/[\s,|;]+/).every((x) => ids.has(x));
-  const blanked = new Set<string>();
-  const sound = (cell: string) => {
-    const text = letters(cell);
-    if (text.length < 2 || /^(true|false)$/i.test(text) || links(cell) || said.includes(text))
-      return cell;
-    blanked.add(cell);
-    return '';
-  };
-  return {
-    tables: tables.map((t) => ({
-      ...t,
-      rows: t.rows.map(([id, ...cells]) => [id!, ...cells.map(sound)]),
-    })),
-    blanked: [...blanked],
-  };
-}
-
 /** 화면 한 상태를 항목 목록과 양쪽으로 맞춰 본다. known은 자료의 모든 글이다. */
 export function compareView(seen: Seen, items: Item[], known: string): string[] {
   const found: string[] = [];
