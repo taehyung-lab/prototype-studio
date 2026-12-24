@@ -71,6 +71,7 @@ function htmlText(raw: string) {
   const viewer = !stored && code > 1000 && code > text.length * 10;
   return {
     text,
+    shell: viewer,
     gaps: [
       ...(viewer
         ? [
@@ -235,7 +236,8 @@ function workbookText(bytes: Uint8Array) {
 
 export const documentTypes = ['txt', 'md', 'pdf', 'docx', 'xlsx', 'html', 'htm', 'json'];
 export const documentNames = 'TXT, MD, PDF, DOCX, XLSX, HTML, JSON';
-export async function readDocument(file: File): Promise<Source> {
+/** shell은 본문이 프로그램의 화면 글자뿐인 문서다. */
+export async function readDocument(file: File): Promise<Source & { shell?: true }> {
   // 맥은 파일 이름의 자모를 나눠 준다. 합쳐 두어야 '기획' 같은 낱말로 자료 종류를 알아본다.
   const name = file.name.normalize('NFC');
   const ext = name.split('.').pop()?.toLowerCase();
@@ -244,7 +246,7 @@ export async function readDocument(file: File): Promise<Source> {
   // JSON은 그림을 글자로 품고 있어 크다. 그림을 뺀 본문은 아래에서 다시 잰다.
   const limit = ext === 'json' ? 50 : 10;
   if (file.size > limit * 1000000) throw Error(name + ' · 파일 크기는 최대 ' + limit + 'MB입니다.');
-  let read: { text: string; gaps: string[]; sheets?: Sheet[] };
+  let read: { text: string; gaps: string[]; sheets?: Sheet[]; shell?: boolean };
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (ext === 'pdf') read = await pdfText(bytes);
@@ -275,7 +277,13 @@ export async function readDocument(file: File): Promise<Source> {
       { cause: e }
     );
   }
-  const { text: body, gaps, sheets } = read;
+  const { text: body, gaps, sheets, shell } = read;
   if (body.length > 500000) throw Error(name + ' · 본문을 50만 자 이내로 나누어 주세요.');
-  return { name, body, ...(sheets && { sheets }), ...(gaps.length && { gaps }) };
+  return {
+    name,
+    body,
+    ...(sheets && { sheets }),
+    ...(gaps.length && { gaps }),
+    ...(shell && { shell }),
+  };
 }

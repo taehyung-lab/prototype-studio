@@ -26,7 +26,15 @@ export type DemoMaterial =
       specs: { group: string; title: string; policy: string; screens: PlanScreen[] }[];
       gaps?: string[];
     }
-  | { type: 'text'; name: string; link?: string; body: string; gaps?: string[] }
+  | {
+      type: 'text';
+      name: string;
+      link?: string;
+      body: string;
+      gaps?: string[];
+      /** 저장, 닫기 같은 프로그램의 화면 글자뿐이라 정리와 시연에 쓰지 않는다. */
+      unused?: true;
+    }
   | { type: 'picture'; name: string; link?: string; pictures: string[]; gaps?: string[] };
 
 /** 그림을 저장하면서 기획안 JSON을 자료로 바꾼다. save는 그림 하나를 저장하고 조각 이름을 준다. */
@@ -169,6 +177,7 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
       unit.pictures.push(...part.pictures);
     };
     if (m.type === 'text') {
+      if (m.unused) return;
       paragraphs(m.body).forEach((block, n) => {
         const ref = mark + 'p' + (n + 1);
         add({

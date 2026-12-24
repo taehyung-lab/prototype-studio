@@ -63,7 +63,7 @@ const priceRule = (code: string) => ({
   code,
   examples: [{ args: '[10]', expected: '10' }],
 });
-const items = [{ kind: '버튼', text: '저장', value: '', sample: false }];
+const items = [{ kind: '버튼', text: '저장', value: '', sample: false, rows: [] }];
 const page = (id: string, body = '') =>
   `Demo.screen('${id}',(el)=>{el.innerHTML='<button>저장</button>';${body}})`;
 const noPlan = {
@@ -71,13 +71,24 @@ const noPlan = {
   question: '',
   rules: [],
   columns: [],
+  rows: [],
   notes: [],
   screens: [],
   tasks: [],
 };
 
 /** 무엇을 물었는지 지시문의 첫머리로 가려 답한다. */
-type Kind = 'items' | 'menu' | 'base' | 'part' | 'notes' | 'fix' | 'plan' | 'edit' | 'rules';
+type Kind =
+  | 'items'
+  | 'menu'
+  | 'base'
+  | 'rest'
+  | 'part'
+  | 'notes'
+  | 'fix'
+  | 'plan'
+  | 'edit'
+  | 'rules';
 const kindOf = (prompt: string): Kind =>
   /^첨부한 시안/.test(prompt)
     ? 'items'
@@ -85,17 +96,19 @@ const kindOf = (prompt: string): Kind =>
       ? 'menu'
       : /^여러 사람이/.test(prompt)
         ? 'base'
-        : /^업무 시연 중/.test(prompt)
-          ? 'part'
-          : /^아래 번호의/.test(prompt)
-            ? 'notes'
-            : /문제가 나온다/.test(prompt.slice(0, 40))
-              ? 'fix'
-              : /할 일에 필요한/.test(prompt.slice(0, 60))
-                ? 'edit'
-                : /^공통 규칙이/.test(prompt)
-                  ? 'rules'
-                  : 'plan';
+        : /^(업무 시연의 공통|표의 행을|화면들이 함께)/.test(prompt)
+          ? 'rest'
+          : /^업무 시연 중/.test(prompt)
+            ? 'part'
+            : /^아래 번호의/.test(prompt)
+              ? 'notes'
+              : /문제가 나온다/.test(prompt.slice(0, 40))
+                ? 'fix'
+                : /할 일에 필요한/.test(prompt.slice(0, 60))
+                  ? 'edit'
+                  : /^공통 규칙이/.test(prompt)
+                    ? 'rules'
+                    : 'plan';
 let folder: string;
 let demos: Demos;
 let asked: { kind: Kind; prompt: string }[];
@@ -105,6 +118,16 @@ let unsure: string[];
 const unitOf = (prompt: string) => prompt.match(/### 묶음 (\w)1 /)![1]!;
 /** 정리해 달라고 물은 번호. */
 const numbers = (prompt: string) => prompt.match(/번호: (.+)/)![1]!.split(', ');
+/** 공통 자료는 여러 물음으로 나눠 묻는다. 검사는 base 하나로 정하고, 물음마다 그 부분을 답한다. */
+const baseParts = (prompt: string) => {
+  const { css, rules, tables } = (answers.base ?? normal.base)(prompt) as Demo['base'];
+  if (prompt.startsWith('업무 시연의 공통')) return { css };
+  if (prompt.startsWith('화면들이 함께')) return { rules };
+  if (prompt.startsWith('표의 행을')) return { tables };
+  return {
+    tables: tables.map((t) => ({ ...t, rows: t.rows.map(([id]) => ({ id, from: [] })) })),
+  };
+};
 const normal: Record<Kind, (prompt: string) => unknown> = {
   items: () => ({ items }),
   menu: (p) => ({
@@ -133,6 +156,7 @@ const normal: Record<Kind, (prompt: string) => unknown> = {
   fix: () => ({ edits: [] }),
   edit: () => ({ edits: [{ old: '저장', new: '확정' }] }),
   rules: () => ({ rules: [] }),
+  rest: baseParts,
   plan: () => noPlan,
 };
 const ask: AskAI = async (schema, prompt, _pictures, signal) => {
@@ -140,7 +164,8 @@ const ask: AskAI = async (schema, prompt, _pictures, signal) => {
   asked.push({ kind, prompt });
   await new Promise((done) => setTimeout(done, 1));
   signal.throwIfAborted();
-  const parsed = schema.safeParse((answers[kind] ?? normal[kind])(prompt));
+  const answer = kind === 'base' ? baseParts : (answers[kind] ?? normal[kind]);
+  const parsed = schema.safeParse(answer(prompt));
   if (!parsed.success) throw Error('invalid');
   return parsed.data as z.infer<typeof schema>;
 };
@@ -267,7 +292,7 @@ describe('자료에 있는 것만', () => {
   const prompts = (kind: Kind) => asked.filter((x) => x.kind === kind).map((x) => x.prompt);
   it('시안의 항목을 읽은 뒤에 공통 자료를 정하고, 그 항목을 번호와 함께 화면 만들기에 준다', async () => {
     answers.items = () => ({
-      items: [{ kind: '입력칸', text: '반납 메모', value: '', sample: false }],
+      items: [{ kind: '입력칸', text: '반납 메모', value: '', sample: false, rows: [] }],
     });
     let made: Demo | undefined;
     check = (demo) => ((made = demo), {});
@@ -277,12 +302,114 @@ describe('자료에 있는 것만', () => {
     expect(prompts('base')[0]).toContain('a1i1.1 입력칸 반납 메모');
     expect(prompts('part')[0]).toContain('a1i1.1 입력칸 반납 메모');
     expect(made!.items.a1i1).toEqual([
-      { id: 'a1i1.1', kind: '입력칸', text: '반납 메모', value: '', sample: false },
+      { id: 'a1i1.1', kind: '입력칸', text: '반납 메모', value: '', sample: false, rows: [] },
+    ]);
+  });
+  /** 회원 표. 시안에는 한서점만 있다. */
+  const members =
+    (...names: string[]) =>
+    () => ({
+      css: '',
+      rules: [],
+      tables: [
+        {
+          name: 'members',
+          note: '',
+          columns: ['id', 'name'].map((name) => ({ name, values: '' })),
+          rows: names.map((name, i) => ['m' + i, name]),
+        },
+      ],
+    });
+  const shop = { kind: '표의 열', text: '회원', value: '한서점', sample: false, rows: ['한서점'] };
+  it('AI가 지어낸 값은 화면을 만들기 전에 비우고, 비운 것을 알린다', async () => {
+    answers.items = () => ({ items: [shop] });
+    answers.base = members('한서점', '새빛책방');
+    let made: Demo | undefined;
+    check = (demo) => ((made = demo), {});
+    const view = await make([await drawn('대출', 1)]);
+    expect(prompts('base')[0]).toContain('(행: 한서점)');
+    expect(made!.base.tables[0]!.rows).toEqual([
+      ['m0', '한서점'],
+      ['m1', ''],
+    ]);
+    expect(prompts('part')[0]).not.toContain('새빛책방');
+    expect(view.unsure.join()).toContain('새빛책방');
+  });
+  it('공통 자료의 값을 채우지 못한 행도 번호는 남긴다', async () => {
+    answers.items = () => ({ items: [shop] });
+    answers.base = members('한서점', '한서점');
+    answers.rest = (p) =>
+      p.startsWith('표의 행을')
+        ? {
+            tables: [
+              {
+                name: 'members',
+                rows: [
+                  ['m0', '한서점'],
+                  ['m9', '한서점'],
+                ],
+              },
+            ],
+          }
+        : normal.rest(p);
+    let made: Demo | undefined;
+    check = (demo) => ((made = demo), {});
+    await make([await drawn('대출', 1)]);
+    expect(made!.base.tables[0]!.rows).toEqual([
+      ['m0', '한서점'],
+      ['m1', ''],
+    ]);
+  });
+  it('시안의 값이 안 보이면 처음 만들 때는 고치고, 요청으로 고친 화면에서는 막지 않고 알린다', async () => {
+    const gone = 's_a a1i1: 시안의 값이 보이지 않음: 한서점';
+    check = () => ({ a1: [gone] });
+    const view = await make([await drawn('대출', 1)]);
+    expect(count('fix')).toBe(2);
+    expect(view.problems).toEqual(['a1 ' + gone]);
+
+    check = () => ({});
+    const { id } = await make([await drawn('반납', 2)]);
+    check = () => ({ a1: [gone] });
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'a1', what: '숨긴다', notes: [], refs: [] }],
+    });
+    await demos.change(id, { text: '예정만 보이게', base: 1 });
+    const after = await settled(id);
+    expect(after.work?.state).toBe('done');
+    expect(after.problems).toEqual([]);
+    expect(after.unsure).toContain(gone);
+  });
+  it('다음 회차 시안의 행은 더하되, 자료에 없는 값은 비우고 있던 행은 바꾸지 않는다', async () => {
+    answers.items = () => ({ items: [shop] });
+    answers.base = members('한서점');
+    const { id } = await make([await drawn('대출', 1)]);
+    const row = (...cells: [string, string][]) => ({
+      table: 'members',
+      cells: cells.map(([column, value]) => ({ column, value })),
+    });
+    answers.items = () => ({ items: [{ ...shop, value: '윤책방', rows: ['윤책방'] }] });
+    answers.plan = () => ({
+      ...noPlan,
+      rows: [
+        row(['id', 'm1'], ['name', '윤책방']),
+        row(['id', 'm2'], ['name', '새빛책방']),
+        row(['id', 'm0'], ['name', '윤책방']),
+      ],
+    });
+    let made: Demo | undefined;
+    check = (demo) => ((made = demo), {});
+    await demos.change(id, { text: '', base: 1, materials: [await drawn('회원', 2)] });
+    expect((await settled(id)).work?.state).toBe('done');
+    expect(made!.base.tables[0]!.rows).toEqual([
+      ['m0', '한서점'],
+      ['m1', '윤책방'],
+      ['m2', ''],
     ]);
   });
   it('시안의 이름에 뜻이 없어도 읽은 제목으로 메뉴를 정하게 한다', async () => {
     answers.items = () => ({
-      items: [{ kind: '제목', text: '반납 처리', value: '', sample: false }],
+      items: [{ kind: '제목', text: '반납 처리', value: '', sample: false, rows: [] }],
     });
     await make([await drawn('대출', 1)]);
     expect(prompts('menu')[0]).toContain('반납 처리');

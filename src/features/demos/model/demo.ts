@@ -57,11 +57,16 @@ export const report = z.object({
 });
 /** 화면을 말하지 않은 자료는 비어 있고, 정리본만 만든다. */
 export const menuAnswer = z.object({ screens: z.array(screen) });
-export const baseAnswer = z.object({
-  tables: z.array(table),
-  rules: z.array(rule),
-  css: z.string(),
+/** 공통 자료의 뼈대. 행은 번호와 그 값이 보이는 시안만 정하고, 값은 여러 묶음이 나눠 채운다. */
+export const outlineAnswer = z.object({
+  tables: z.array(
+    table.extend({ rows: z.array(z.object({ id: z.string(), from: z.array(z.string()) })) })
+  ),
 });
+export const rowsAnswer = z.object({
+  tables: z.array(z.object({ name: z.string(), rows: z.array(z.array(z.string())) })),
+});
+export const cssAnswer = z.object({ css: z.string() });
 export const partAnswer = z.object({ script: z.string(), shown: z.array(report) });
 export const rulesAnswer = z.object({ rules: z.array(rule) });
 export const notesAnswer = z.object({ notes: z.array(decision) });
@@ -82,6 +87,13 @@ export const planAnswer = z.object({
   question: z.string(),
   rules: z.array(rule),
   columns: z.array(z.object({ table: z.string(), name: id, values: z.string(), fill: z.string() })),
+  /** 새 시안에 보이는 행. 지금 있는 표에 더한다. */
+  rows: z.array(
+    z.object({
+      table: z.string(),
+      cells: z.array(z.object({ column: z.string(), value: z.string() })),
+    })
+  ),
   notes: z.array(note.extend(relation)),
   screens: z.array(screen),
   /** notes는 이 일의 근거가 되는 기존 정리글, refs는 새 자료의 번호다. */
@@ -106,7 +118,8 @@ export type Proposal = NoteText & { id: string; round: number };
 export type Note = NoteText & { id: string; proposals?: Proposal[] };
 export type Demo = {
   screens: Screen[];
-  base: z.infer<typeof baseAnswer>;
+  /** 화면들이 함께 쓰는 자료, 규칙, 모양. */
+  base: { tables: Table[]; rules: Rule[]; css: string };
   notes: Note[];
   /** 시안 번호 → 시안에서 읽은 항목. */
   items: Record<string, Item[]>;

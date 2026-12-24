@@ -64,6 +64,12 @@ addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.go==='string
   return `<!doctype html><html lang="ko"><meta charset="utf-8">${csp}<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;padding:16px;background:#eceff3;font:14px/1.6 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}#modal{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:9}.mbox{background:#fff;padding:20px;border-radius:8px;max-width:94vw;max-height:88vh;overflow:auto}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#18212c;color:#fff;padding:10px 16px;border-radius:6px;z-index:10}</style><style>${demo.base.css.replace(/<\/(style)/gi, '<\\/$1')}</style><main id="stage"></main><div id="modal" hidden></div><div id="toast" role="status" hidden></div><script>${inScript(runtime)}</script>${rules.join('')}${parts.join('')}<script>parent.postMessage({ready:true},'*')</script></html>`;
 }
 
+/** 함께 적힌 팀은 나누고, '운영'과 '운영팀'처럼 끝말만 다르면 자료에 있는 '팀'이 붙은 이름으로 묶는다. */
+function oneTeamName(teams: string[], all: string[]) {
+  const names = teams.flatMap((t) => t.split(/\s*[&,·/]\s*/)).filter(Boolean);
+  return [...new Set(names.map((t) => (all.includes(t + '팀') ? t + '팀' : t)))];
+}
+
 /**
  * 내려받아 그대로 열 수 있는 시연 한 파일. 왼쪽 메뉴, 가운데 시연, 오른쪽 정리본이다.
  * 정리본과 시안은 바깥 문서가 글자로만 그리고, AI 코드는 권한 없는 틀 안에서만 돈다.
@@ -89,12 +95,14 @@ export function demoHtml({
   /** 시안 번호 → 시안 이름. */
   names?: Record<string, string>;
 }) {
+  const teams = demo.notes.flatMap((n) => n.teams).flatMap((t) => t.split(/\s*[&,·/]\s*/));
   const data = {
     making,
     screens: demo.screens,
     // 근거로 옮긴 원문은 파일에 넣지 않는다. 번호만 남기고 원문은 앱에서 본다.
     notes: demo.notes.map(({ adds: _, proposals = [], ...n }) => ({
       ...n,
+      teams: oneTeamName(n.teams, teams),
       proposals: proposals.map(({ round, text }) => ({ round, text })),
     })),
     products,

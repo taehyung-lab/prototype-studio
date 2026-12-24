@@ -44,6 +44,7 @@ const none = {
   question: '',
   rules: [],
   columns: [],
+  rows: [],
   notes: [],
   screens: [],
   tasks: [],
@@ -52,23 +53,21 @@ function reply(prompt: string): unknown {
   if (prompt.startsWith('첨부한 시안'))
     return {
       items: [
-        { kind: '제목', text: '예약 목록', value: '', sample: false },
-        { kind: '버튼', text: '예약 등록', value: '', sample: false },
-        { kind: '버튼', text: '다운로드', value: '', sample: false },
+        { kind: '제목', text: '예약 목록', value: '', sample: false, rows: [] },
+        { kind: '버튼', text: '예약 등록', value: '', sample: false, rows: [] },
+        { kind: '버튼', text: '다운로드', value: '', sample: false, rows: [] },
       ],
     };
   if (prompt.startsWith('자료를 시연의'))
     return {
       screens: [{ id: 'list', unit: 'a1', menu: '예약', title: '예약 목록', from: ['a1i1'] }],
     };
+  const table = { name: 'bookings', note: '', columns: [{ name: 'id', values: '' }] };
   if (prompt.startsWith('여러 사람이'))
-    return {
-      css: '',
-      rules: [rule(1000)],
-      tables: [
-        { name: 'bookings', note: '', columns: [{ name: 'id', values: '' }], rows: [['b1']] },
-      ],
-    };
+    return { tables: [{ ...table, rows: [{ id: 'b1', from: [] }] }] };
+  if (prompt.startsWith('표의 행을')) return { tables: [{ name: 'bookings', rows: [['b1']] }] };
+  if (prompt.startsWith('화면들이 함께')) return { rules: [rule(1000)] };
+  if (prompt.startsWith('업무 시연의 공통')) return { css: '' };
   if (prompt.startsWith('아래 번호의'))
     return { notes: [note(prompt.match(/번호: (.+)/)![1]!.split(', '), '이름으로 예약을 찾는다')] };
   if (prompt.startsWith('업무 시연 중'))

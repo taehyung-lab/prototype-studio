@@ -105,7 +105,7 @@ export function createDemos({
   ask,
   check = pressEverything,
   /** 함께 부르는 AI 수. 여러 시연이 나눠 쓴다. */
-  parallel = 8,
+  parallel = 16,
   onLog = () => {},
 }: {
   folder: string;
@@ -562,6 +562,7 @@ const material: z.ZodType<DemoMaterial> = z.discriminatedUnion('type', [
     link: z.string().optional(),
     body: z.string(),
     gaps,
+    unused: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal('picture'),

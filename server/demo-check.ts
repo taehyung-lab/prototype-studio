@@ -2,6 +2,7 @@ import type { Demo, Screen } from '../src/features/demos/model/demo';
 import { stageHtml } from '../src/features/demos/model/demo-html';
 import {
   compareView,
+  textsOf,
   unknownTexts,
   viewItems,
   viewsOf,
@@ -61,7 +62,7 @@ export async function pressEverything(
   const html = stageHtml(demo);
   const known = [
     source,
-    ...Object.values(demo.items).flatMap((list) => list.map((x) => x.text + ' ' + x.value)),
+    ...Object.values(demo.items).flat().flatMap(textsOf),
     ...demo.notes.map((n) => n.text),
     ...demo.base.tables.flatMap((t) => t.rows.flat()),
   ].join(' ');
@@ -340,6 +341,13 @@ async function press({ id, view, dead }: { id: string; view: string; dead: strin
       ...[...root.querySelectorAll('option,.tag')].map(written),
       ...[...root.querySelectorAll<HTMLInputElement>('[placeholder]')].map((e) => e.placeholder),
     ].filter(Boolean),
+    values: [...root.querySelectorAll<HTMLInputElement>('input,textarea,select')]
+      .filter((e) => visible(e) && e.type !== 'password')
+      .map((e) =>
+        e instanceof HTMLSelectElement
+          ? [...(e as HTMLSelectElement).selectedOptions].map(written).join(' ')
+          : e.value
+      ),
     failed: problems.some((p) => p.includes('그리지 못함')),
   };
   const after = new Map<string, After>();

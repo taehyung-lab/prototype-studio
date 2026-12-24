@@ -25,7 +25,17 @@ async function readFile(file: File): Promise<DemoMaterial> {
       ...(history ? ['변경 이력 ' + history + '건은 시연에 쓰지 않음'] : []),
     ]);
   }
-  const { body, gaps } = await readDocument(file);
+  const { body, gaps, shell } = await readDocument(file);
+  if (shell)
+    return {
+      type: 'text',
+      name,
+      body,
+      unused: true,
+      gaps: [
+        '저장, 닫기 같은 프로그램의 화면 글자뿐이라 정리와 시연에 쓰지 않습니다. 내용이 있으면 원본(JSON·PDF 등)을 올리거나 글을 회의 요약에 붙여 주세요',
+      ],
+    };
   return { type: 'text', name, body, ...(gaps && { gaps }) };
 }
 /** 링크에서 읽은 자료. 읽지 못했으면 undefined다. */

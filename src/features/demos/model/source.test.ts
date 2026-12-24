@@ -31,8 +31,8 @@ const good: Seen = {
     { from: 'a1i1.5', name: '반납', group: '누르기' },
     { from: 'a1i1.6', name: '검색', group: '누르기' },
   ],
-  texts: ['대출 목록', '2026-03-04', '가상회원'],
-  hints: [],
+  texts: ['대출 목록', '2026-01-02', '가상회원'],
+  hints: ['이름을 입력하세요'],
 };
 const note = (over: Partial<Note> = {}): Note => ({
   id: 'n1',
@@ -94,12 +94,12 @@ describe('화면과 시안의 대조', () => {
       },
       '체크박스',
     ],
-    ['빠진 제목', { ...good, texts: ['가상회원'] }, '대출 목록'],
+    ['빠진 제목', { ...good, texts: ['2026-01-02', '가상회원'] }, '대출 목록'],
     ['지어낸 안내 글', { ...good, texts: [...good.texts, '연체료가 부과됩니다'] }, '연체료가'],
   ];
   for (const [name, seen, found] of cases)
     it('잡아낸다: ' + name, () => expect(compare(seen).join('\n')).toContain(found));
-  it('날짜, 숫자, 기호는 가상 값이므로 지어낸 글로 보지 않는다', () => {
+  it('건수처럼 숫자와 기호만 있는 글은 지어낸 글로 보지 않는다', () => {
     expect(compare({ ...good, texts: [...good.texts, '3건', '12,000원 / 1', '→'] })).toEqual([]);
   });
 });
