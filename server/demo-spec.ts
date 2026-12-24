@@ -346,7 +346,7 @@ redo: conditions, unique, waiting, choices, enter 가운데 있던 것을 고치
 texts: 시안에서 읽은 글자를 고칠 때 item, 지금 글자(from), 바꿀 글자(to)를 적는다. to는 요청이나 새 자료에 적힌 글자여야 한다. 항목을 더하거나 없애는 것은 정리글이 이미 정했으니 적지 않는다.
 places: 항목의 자리나 모양을 바꾸거나 새 항목의 자리를 요청이 말했을 때만, after에 바로 앞에 둘 항목의 번호(자리를 그대로 두면 빈 글자)와 look을 적는다.
 수정 요청에서 나온 근거의 ref는 '요청'이고 quote는 요청의 글 그대로다.${guard}할 일:
-${what.join('\n')}
+${what.join('\n') || '아래 원래 요청 가운데 이 화면들에서 바뀌는 것을 반영한다.'}
 원래 요청: ${request || '없음'}
 갈 수 있는 화면:
 ${places(demo, mine)}

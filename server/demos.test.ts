@@ -878,6 +878,43 @@ describe('회차가 바꾸지 못하는 합의', () => {
     expect(after.unsure.join()).not.toContain('메모 버튼 두기');
     expect((await version(id, 3)).notes.find((n) => n.id === memo.id)!.shown).toBe('시연에 있음');
   });
+  it('화면에서 없어진 항목이 있으면 고친 결과에 알린다', async () => {
+    const { id } = await make();
+    answers.plan = () => ({
+      ...noPlan,
+      notes: [
+        {
+          ...note(['a1i1q1'], '저장 버튼을 없앤다', ['s_a']),
+          adds: [
+            {
+              kind: '버튼',
+              text: '',
+              places: ['s_a'],
+              rows: [],
+              uses: [],
+              quote: '저장 버튼을 없애',
+              replaces: '저장',
+            },
+          ],
+        },
+      ],
+      tasks: [{ unit: 'a1', what: '없애기', notes: [], refs: [] }],
+    });
+    answers.edit = () => nothing;
+    await demos.change(id, { text: '저장 버튼을 없애 주세요', base: 1 });
+    expect((await settled(id)).unsure.join()).toContain('화면에서 없어진 항목 — 버튼 저장');
+  });
+  it('수정 요청은 앞 단계가 풀어 쓴 말이 아니라 개발자가 쓴 글로 고친다', async () => {
+    const { id } = await make();
+    answers.plan = () => ({
+      ...noPlan,
+      tasks: [{ unit: 'a1', what: '풀어 쓴 할 일', notes: [], refs: [] }],
+    });
+    await demos.change(id, { text: '저장을 확정으로', base: 1 });
+    expect((await settled(id)).work?.state).toBe('done');
+    expect(prompts('edit')[0]).toContain('저장을 확정으로');
+    expect(prompts('edit')[0]).not.toContain('풀어 쓴 할 일');
+  });
   it('보류한 내용과 무관한 새 내용과 규칙은 그대로 반영한다', async () => {
     const { id } = await make();
     answers.plan = () => ({

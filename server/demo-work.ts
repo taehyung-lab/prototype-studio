@@ -27,7 +27,13 @@ import {
   editsInRound,
   type SpecEdits,
 } from '../src/features/demos/model/screen-spec';
-import { soundAdds, valueGone, type Drawn } from '../src/features/demos/model/source';
+import {
+  soundAdds,
+  valueGone,
+  viewItems,
+  viewsOf,
+  type Drawn,
+} from '../src/features/demos/model/source';
 import type { Unit } from '../src/features/demos/model/materials';
 import type { Problems } from './demo-check';
 import {
@@ -60,7 +66,7 @@ const noteGuide =
   `screens에는 이 내용이 보이거나 적용되는 화면 id를 전체 화면에서 모두 적는다. 다른 묶음의 화면도 빠뜨리지 않는다.
 adds는 시안에 없는 항목을 화면에 두기로 글이나 채택된 답변의 그림이 직접 말한 것이다. quote에는 그렇게 말한 글을 자료에서 이어진 한 부분만 글자 그대로 옮긴다. 업무, 이관, 정책, 동작만 말하고 화면의 항목을 말하지 않았으면 비운다. 이미 시안에 있으면 적지 않는다. 시안이 있는 화면에는 합의한 것만 적는다. 시안이 없는 화면은 글이 말한 제목, 칸, 열, 버튼이 모두 adds가 된다. adds의 places에는 글과 답변 그림이 가리킨 바로 그 시안의 번호를 적는다. 모든 페이지처럼 화면 전체를 말했거나 시안이 없는 화면이면 화면 id를 적는다. 답변 그림이 보여 주는 화면이나 팝업이 시안에 없으면 비슷한 다른 시안에 두지 말고 비운다. uses에는 글이 바꾸려는 지금의 조작에서 고르거나 누르는 항목의 이름을 글에 나온 대로 모두 적는다(예: 고른 뒤 확인을 누르는 과정을 줄이자고 했으면 고르는 항목과 확인). 새로 두기만 하면 비운다. replaces는 이 항목 때문에 없어지는 시안 항목의 이름이고 없으면 비운다.`;
 const relationGuide =
-  ' relation: 기존 정리글과 무관하면 새 내용, 기존 정리글을 그대로 두고 덧붙이면 보완, 기존 정리글의 결정이 더는 맞지 않게 되면 바꿈이다. 보완과 바꿈이면 replaces에 그 정리글의 id를 적고, 새 내용이면 비운다.';
+  ' relation: 기존 정리글과 무관하면 새 내용, 기존 정리글을 그대로 두고 덧붙이면 보완, 기존 정리글의 결정이 더는 맞지 않게 되면 바꿈이다. 보완과 바꿈이면 replaces에 그 정리글의 id를 적고, 새 내용이면 비운다. 바꿈이면 text에 그 정리글에서 그대로인 내용까지 함께 적는다. 받아들이면 이 글이 그 정리글을 대신한다.';
 
 const pictureOrder = (u: Unit) =>
   '첨부 그림 순서: ' + (u.pictures.map((p, i) => i + 1 + '=' + p.of).join(', ') || '없음');
@@ -247,7 +253,7 @@ export async function changeDemo(
       planAnswer,
       `${asked ? '개발자의 수정 요청을 시연에 반영할 계획을 세운다. 요청에 필요한 곳만 바꾼다.' : round + '차 자료를 지금 시연에 반영할 계획을 세운다. 이미 합의한 정리글과 다른 새 내용은 tasks에 넣지 말고 notes에만 replaces와 함께 적는다. 새 자료의 [ ] 번호를 notes에서 빠짐없이 다룬다. ' + noteGuide + relationGuide}
 summary: 무엇이 바뀌는지 한두 문장. question: 바꿀 값이나 대상을 알 수 없어 진행할 수 없을 때만 물어볼 말을 쓰고 나머지는 비운다.
-notes: 바뀌거나 새로 생긴 정리글. replaces는 바꿀 정리글의 id이고 새 글이면 비운다. ${asked ? 'relation은 새 글이면 새 내용, 아니면 바꿈이다. 요청으로 바뀐 글의 refs는 원래 번호를 그대로 쓴다. 화면에 새 항목을 두거나 없애거나 다른 항목으로 바꾸는 요청이면 adds에 적고 quote에는 요청의 글을 그대로 옮긴다. 없애기만 하면 text를 비운다. 요청에 없는 항목은 더하지 않는다. ' : ''}
+notes: 바뀌거나 새로 생긴 정리글. replaces는 바꿀 정리글의 id이고 새 글이면 비운다. ${asked ? 'relation은 새 글이면 새 내용, 아니면 바꿈이고 text에 그대로인 내용까지 함께 적는다. 요청으로 바뀐 글의 refs는 원래 번호를 그대로 쓴다. 화면에 새 항목을 두거나 없애거나 다른 항목으로 바꾸는 요청이면 adds에 적고 quote에는 요청의 글을 그대로 옮긴다. 없애기만 하면 text를 비운다. 요청에 없는 항목은 더하지 않는다. ' : ''}
 screens: 새로 만들 화면만. unit은 ${unit?.id ?? '관련된 기존 묶음 번호'}이고 새 시안 번호를 from에 적는다.
 tasks: 화면이나 동작이 바뀌는 기존 묶음과 할 일. notes에는 근거가 되는 기존 정리글의 id를, refs에는 근거가 되는 새 자료의 [ ] 번호를 빠짐없이 적는다. 한 요청이 여러 화면에 걸치면(입력하는 화면, 팝업, 결과가 보이는 화면) 모두 적는다.
 ${guard}${asked ? '수정 요청(보고 있던 화면: ' + (place ? place.id + ' ' + place.title + ', 묶음 ' + place.unit : '없음') + '): ' : '개발자의 안내: '}${change.text || '없음'}
@@ -294,7 +300,8 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
       if (!before.specs[t.unit]) continue;
       const from = t.refs.filter((r) => unit?.refs.includes(r));
       if (asked || !isHeld({ ...t, refs: from }, notes, open))
-        tasks.set(t.unit, [...(tasks.get(t.unit) ?? []), t.what]);
+        // 요청을 풀어 쓴 말을 함께 주면 그 말을 요청의 글로 옮겨 근거가 틀어진다. 요청은 원문만 준다.
+        tasks.set(t.unit, [...(tasks.get(t.unit) ?? []), ...(asked ? [] : [t.what])]);
       else {
         held.add(t.unit);
         said.push(putOff + ': ' + t.what);
@@ -407,13 +414,28 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
   // 요청대로 바꾸면 시안의 값이 안 보일 수 있다. 막지 않고 사람에게 알린다.
   const gone = asked ? named(checked.problems).filter((p) => p.includes(valueGone)) : [];
   const problems = named(checked.problems).filter((p) => !gone.includes(p));
+  // 무엇이 없어졌는지는 항상 알린다. 없애 달라고 한 것이 아니면 사람이 알아챌 수 있어야 한다.
+  const lost = before.screens.flatMap((s) => {
+    const now = new Set(
+      viewsOf(s)
+        .flatMap((v) => viewItems(demo, v))
+        .map((x) => x.id)
+    );
+    const names = viewsOf(s)
+      .flatMap((v) => viewItems(before, v))
+      .filter((x) => !now.has(x.id))
+      .map((x) => `${x.kind} ${x.text}`);
+    return names.length
+      ? [`${s.menu} > ${s.title}: 화면에서 없어진 항목 — ${[...new Set(names)].join(', ')}`]
+      : [];
+  });
   const earlier = (before.said ?? []).filter((x) => !settledNow || !x.startsWith(putOff));
   const kept = [...new Set([...earlier, ...said])];
   const next = {
     ...demo,
     problems,
     said: kept,
-    unsure: [...kept, ...gone.map((p) => p.replace(/^\S+ /, '')), ...checked.unsure],
+    unsure: [...kept, ...lost, ...gone.map((p) => p.replace(/^\S+ /, '')), ...checked.unsure],
   };
   if (asked && !moved && problems.some((p) => !latest.problems.includes(p)))
     throw Object.assign(Error('worse'), { code: 'worse' });

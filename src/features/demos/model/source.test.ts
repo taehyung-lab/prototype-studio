@@ -172,4 +172,16 @@ describe('글로 더하는 항목', () => {
     );
     expect(list.map((x) => x.text)).toEqual(['연장']);
   });
+  it('나중 글이 없앤다고 한 것은 앞의 글이 더한 항목이어도 보이지 않는다', () => {
+    const lend = [{ ...screens[1]!, from: [] }];
+    const one = { ...note({ adds: [add({ places: ['members'] })] }), id: 'n1' };
+    const off = {
+      ...note({ adds: [add({ text: '', replaces: '연장', places: ['members'] })] }),
+      id: 'n2',
+    };
+    const seen = (notes: (typeof one)[]) =>
+      viewItems({ screens: lend, items: {}, notes }, 'members').map((x) => x.text);
+    expect(seen([one])).toEqual(['연장']);
+    expect(seen([one, off])).toEqual([]);
+  });
 });

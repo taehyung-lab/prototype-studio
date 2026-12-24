@@ -87,10 +87,13 @@ export function viewItems(
     )
   );
   const gone = new Set(added.map((a) => letters(a.replaces)).filter(Boolean));
+  // 나중 글이 없애거나 바꾼 것은 앞의 글이 더한 항목이어도 없다.
+  const later = (text: string, i: number) =>
+    added.slice(i + 1).some((a) => letters(a.replaces) === letters(text));
   return [
     ...(items[view] ?? []).filter((x) => !gone.has(letters(x.text))),
-    ...added.flatMap(({ id, kind, text, value, sample }) =>
-      text ? [{ id, kind, text, value, sample }] : []
+    ...added.flatMap(({ id, kind, text, value, sample }, i) =>
+      text && !(letters(text) && later(text, i)) ? [{ id, kind, text, value, sample }] : []
     ),
   ];
 }

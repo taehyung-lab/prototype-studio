@@ -3,6 +3,7 @@ import {
   changedScreens,
   countLinks,
   keepAgreed,
+  adoptProposal,
   mergeNotes,
   missingRefs,
   placeScreens,
@@ -146,6 +147,32 @@ describe('이전 합의 보호', () => {
       reason: '2차 자료의 다른 내용은 채택하지 않음: 번호로 찾는다',
       proposals: [],
     });
+  });
+  it('글을 바꿔도 없앤다고 하지 않은 항목은 남고, 번호가 밀리지 않는다', () => {
+    const add = (kind: '입력칸' | '버튼', text: string, replaces = '') => ({
+      kind,
+      text,
+      replaces,
+      places: ['lend'],
+      rows: [],
+      uses: [],
+      quote: '',
+    });
+    const old = [
+      { ...text({ adds: [add('입력칸', '물품'), add('버튼', '빌리기')] }), id: 'n1' },
+    ] as Note[];
+    const names = (notes: Note[]) => notes[0]!.adds.map((a) => a.text);
+    const given = (adds: ReturnType<typeof add>[]) => [
+      { ...text({ text: '두 번 빌릴 수 있다', adds }), replaces: 'n1' },
+    ];
+    // 받아들인 제안이 항목을 되풀이해 적지 않았다고 화면이 비면 안 된다.
+    const adopted = adoptProposal(mergeNotes(old, given([]), 2, false), 'n1-2-1');
+    expect(adopted[0]!.text).toBe('두 번 빌릴 수 있다');
+    expect(names(adopted)).toEqual(['물품', '빌리기']);
+    expect(names(mergeNotes(old, given([]), 1, true))).toEqual(['물품', '빌리기']);
+    // 바꾸거나 없앤다고 적은 것만 그 자리에서 바뀌고, 새 것은 뒤에 붙는다.
+    const edits = [add('입력칸', '', '물품'), add('버튼', '대여', '빌리기'), add('입력칸', '비고')];
+    expect(names(mergeNotes(old, given(edits), 1, true))).toEqual(['', '대여', '비고']);
   });
   it('개발자가 요청하면 바꾸고 이전 근거도 남긴다', () => {
     const notes = mergeNotes(before, changed, 1, true);

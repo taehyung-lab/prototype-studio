@@ -371,6 +371,31 @@ const sameDecision = (old: NoteText, text: NoteText) => {
   );
 };
 /**
+ * 바뀐 글의 항목을 앞의 항목과 합친다. 없애거나 바꾼다고 적지 않은 항목은 남긴다.
+ * 항목의 번호는 글 안의 차례라서, 바뀐 항목은 제자리에 두고 새 항목은 뒤에 붙인다.
+ */
+function mergeAdds(old: NoteText['adds'], now: NoteText['adds']): NoteText['adds'] {
+  const left = [...now];
+  const named = (name: string, a: NoteText['adds'][number]) =>
+    !!letters(a.text) && letters(name) === letters(a.text);
+  const kept = old.map((a) => {
+    // 이름이 같은 칸과 열이 함께 있으면 종류까지 같은 것이 그 항목이다.
+    const next =
+      left.find((b) => b.kind === a.kind && (named(b.replaces, a) || named(b.text, a))) ??
+      left.find(
+        (b) => named(b.replaces, a) && !old.some((x) => x.kind === b.kind && named(b.replaces, x))
+      );
+    if (!next) return a;
+    left.splice(left.indexOf(next), 1);
+    return {
+      ...next,
+      places: [...new Set([...a.places, ...next.places])],
+      replaces: a.replaces || next.replaces,
+    };
+  });
+  return [...kept, ...left];
+}
+/**
  * 정리글을 고친다. 개발자가 요청한 것이면 바꾸고, 새 자료에서 나온 것이면 이미 합의한 글은
  * 그대로 두고 새 내용을 proposals에 더한다. 어느 쪽이든 이전 근거 번호는 잃지 않는다.
  */
@@ -391,7 +416,8 @@ export function mergeNotes(
         screens: [...new Set([...old.screens, ...text.screens])],
         teams: [...new Set([...old.teams, ...text.teams])],
       };
-      if (asked || old.status !== '합의') Object.assign(old, text, all);
+      if (asked || old.status !== '합의')
+        Object.assign(old, text, all, { adds: mergeAdds(old.adds, text.adds) });
       else if (sameDecision(old, text)) Object.assign(old, all);
       else {
         const waiting = old.proposals ?? [];
@@ -455,6 +481,7 @@ export const adoptProposal = (notes: Note[], id: string): Note[] =>
     return {
       ...n,
       ...text,
+      adds: mergeAdds(n.adds, text.adds),
       refs: [...new Set([...n.refs, ...text.refs])],
       screens: [...new Set([...n.screens, ...text.screens])],
       teams: [...new Set([...n.teams, ...text.teams])],
