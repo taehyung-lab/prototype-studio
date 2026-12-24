@@ -4,11 +4,12 @@ import { demoHtml } from '../../src/features/demos/model/demo-html';
 import { paintDemo } from '../../src/features/demos/model/paint-screen';
 import {
   placeItems,
+  soundHolds,
   soundSpec,
   type Action,
   type Condition,
 } from '../../src/features/demos/model/screen-spec';
-import type { Item } from '../../src/features/demos/model/source';
+import { viewItems, type Item } from '../../src/features/demos/model/source';
 import { pressEverything } from '../../server/demo-check';
 
 /** 도서 대출: 목록(a1i1), 등록 창(a1i2), 조회(a1i3), 수정(a1i4). AI 없이 설계서만으로 그린다. */
@@ -446,6 +447,69 @@ test('표 안의 체크박스, 나란한 두 표, 이름 없는 열, 버튼에 �
   await expect(stage.getByRole('checkbox', { name: '문자 받기' })).toBeChecked();
   await expect(stage.getByText('2026-03-20 20:00')).toBeVisible();
   const { problems } = await pressEverything(made, new AbortController().signal);
+  expect(problems).toEqual({});
+});
+test('시안 없이 글만 있는 화면에서도 저장하면 아래 목록에 나오고, 겹치면 막는다', async ({
+  page,
+}) => {
+  const rule =
+    '빌리기를 누르면 대여 목록에 더하고 상태는 대여중이다. 같은 물품은 두 번 빌릴 수 없다';
+  const adds = [
+    ['입력칸', '물품'],
+    ['버튼', '빌리기'],
+    ['표의 열', '물품'],
+    ['표의 열', '상태'],
+    ['제목', '대출 목록'],
+  ].map(([kind, text]) => ({ kind, text, places: ['lend'], rows: [], replaces: '' }));
+  const base = make();
+  const demo = {
+    ...base,
+    screens: [{ id: 'lend', unit: 'a1', menu: '대출', title: '대출 목록', from: [] }],
+    notes: [
+      { id: 'n1', refs: ['q1'], topic: '', text: rule, status: '합의', teams: [], talk: '', adds },
+    ] as unknown as Demo['notes'],
+    items: {},
+    layout: {},
+  };
+  const items = { lend: viewItems(demo, 'lend') };
+  const save = {
+    ...act('a1i2', '저장', { do: '저장' }),
+    items: ['n1.2'],
+    sets: [{ field: '상태', value: '대여중', ref: 'q1', quote: '상태는 대여중이다' }],
+  };
+  const holds = soundHolds(
+    { lists: [{ view: 'n1', of: '대여', items: ['n1.3', 'n1.4'] }], forms: [] },
+    items,
+    [save]
+  );
+  const spec = soundSpec(
+    {
+      actions: [save],
+      conditions: [],
+      unique: [
+        { view: 'n1', fields: ['물품'], ref: 'q1', quote: '같은 물품은 두 번 빌릴 수 없다' },
+      ],
+      waiting: [],
+      choices: [],
+      enter: false,
+    },
+    items,
+    holds,
+    new Set(['lend']),
+    { q1: rule }
+  );
+  const { tables, scripts } = paintDemo({ ...demo, holds, specs: { a1: spec } });
+  const made = { ...demo, holds, specs: { a1: spec }, base: { ...demo.base, tables }, scripts };
+  const { rows, press, fill, said } = await open(page, made);
+  await fill('물품', '빔프로젝터');
+  await press('빌리기');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('대여중');
+  await fill('물품', '빔프로젝터');
+  await press('빌리기');
+  await expect(said).toContainText('이미 있어');
+  await expect(rows).toHaveCount(1);
+  const { problems } = await pressEverything(made, new AbortController().signal, rule);
   expect(problems).toEqual({});
 });
 test('목록 없이 번호로 한 건을 찾아 보이고, 바로 연 조회 시안은 목록의 같은 행과 이어진다', async ({

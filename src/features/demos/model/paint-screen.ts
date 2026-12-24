@@ -675,7 +675,7 @@ export function paintDemo(
       .flatMap((f) => items[f.view] ?? [])
       .flatMap((x) => Object.keys(alias({ [nameOf(x.text)]: '' })));
     const columns = [
-      ...new Set(['id', 'at', ...list.flatMap(Object.keys), ...forms, ...setNames]),
+      ...new Set(['id', 'at', 'drawn', ...list.flatMap(Object.keys), ...forms, ...setNames]),
     ].filter(Boolean);
     return {
       name,
