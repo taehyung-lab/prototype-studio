@@ -602,3 +602,33 @@ test('취소하면 적던 값을 버리고 온 화면으로 돌아간다', async
   await press('등록');
   await expect(box.getByRole('textbox', { name: '회원' })).toHaveValue('');
 });
+test('맨 아래로와 맨 위로는 화면의 끝과 처음을 보인다', async ({ page }) => {
+  const long = view('a1i1', false, [
+    [['제목', '대출 목록']],
+    [
+      ['버튼', '맨 아래로'],
+      ['버튼', '맨 위로'],
+    ],
+    ...Array.from({ length: 60 }, (_, i): Cell[] => [['글', `${i + 1}째 줄`]]),
+  ]);
+  const base = make();
+  const to = (n: number, go: '맨 아래로' | '맨 위로'): Action => ({
+    ...act('a1i1', '검색', { do: go }),
+    items: ['a1i1.' + n],
+  });
+  const demo = {
+    ...base,
+    screens: [{ id: 'loans', unit: 'a1', menu: '대출', title: '대출', from: ['a1i1'] }],
+    items: { a1i1: long.items },
+    layout: { a1i1: long.layout },
+    holds: { lists: [], forms: [] },
+    specs: { a1: { ...base.specs!.a1!, actions: [to(2, '맨 아래로'), to(3, '맨 위로')] } },
+  };
+  const { tables, scripts } = paintDemo(demo);
+  const { stage, press } = await open(page, { ...demo, base: { ...base.base, tables }, scripts });
+  await expect(stage.getByText('60째 줄')).not.toBeInViewport();
+  await press('맨 아래로');
+  await expect(stage.getByText('60째 줄')).toBeInViewport();
+  await press('맨 위로');
+  await expect(stage.getByRole('heading', { name: '대출 목록' })).toBeInViewport();
+});

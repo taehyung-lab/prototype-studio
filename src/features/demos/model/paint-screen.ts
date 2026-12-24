@@ -537,9 +537,9 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
           return again();
         }
         case '맨 위로':
-          return scrollTo(0, 0);
+          return root.scrollIntoView({ block: 'start' });
         case '맨 아래로':
-          return scrollTo(0, document.body.scrollHeight);
+          return root.scrollIntoView({ block: 'end' });
         case '달력 열기': {
           const near = [...items.slice(0, items.indexOf(x))]
             .reverse()
