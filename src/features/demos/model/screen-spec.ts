@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { ViewPicture } from './drawn-view';
+import { editPicture } from './edit-picture';
 import { readItem, type Item } from './source';
 
 /**
@@ -42,6 +44,8 @@ type Place = {
 export type ViewLayout = {
   popup: boolean;
   lines: { box: z.infer<typeof box>; table: boolean; cells: Place[] }[];
+  /** 시안 그림을 그대로 화면으로 쓸 때의 자리. 없으면 lines대로 그린다. */
+  picture?: ViewPicture;
 };
 
 export const doings = [
@@ -231,6 +235,20 @@ export function soundHolds(holds: Holds, items: Record<string, Item[]>, actions:
     )
       forms.push({ view, of: list.of, mode: '등록' });
   }
+  // 목록의 행을 누르면 열리고 그 목록의 항목이 적힌 화면은 그 행을 보는 화면이다. 답에서 빠져도 앱이 안다.
+  for (const list of lists)
+    for (const { do: doing, to, items: of } of actions) {
+      if (doing !== '화면 열기' || !items[to] || !of.some((id) => list.items.includes(id)))
+        continue;
+      if ([...lists, ...forms].some((x) => x.view === to)) continue;
+      const columns = new Set(
+        items[list.view]!.filter((x) => list.items.includes(x.id)).map((x) => nameOf(x.text))
+      );
+      const shared = items[to].filter(
+        (x) => x.kind === '글' && x.value && columns.has(nameOf(x.text))
+      );
+      if (shared.length > 1) forms.push({ view: to, of: list.of, mode: '조회' });
+    }
   return { lists, forms };
 }
 type Answered = z.infer<typeof actionsAnswer> &
@@ -324,6 +342,17 @@ export function soundSpec(
       );
     if (a.do === '화면 열기' && !to)
       return refuse(a, of, a.question || `'${nameList(of)}'을(를) 누르면 어느 화면이 열리나요?`);
+    // 행에 있는 버튼이 지금 보고 있는 화면을 열면 눌러도 바뀌는 것이 없다.
+    if (a.do === '화면 열기') {
+      const still = of.filter((id) => items[to]?.some((x) => x.id === id && x.inRow));
+      if (still.length) {
+        const rest = of.filter((id) => !still.includes(id));
+        return [
+          ...refuse(a, still, `'${nameList(still)}'을(를) 누르면 그 행에서 무엇이 바뀌나요?`),
+          ...(rest.length ? [{ ...a, items: rest, to }] : []),
+        ];
+      }
+    }
     // 정해 둔 값은 그 값이 원문에 있을 때만 쓴다.
     const sets = a.sets.filter((s) => {
       if (!nameOf(s.field)) return false;
@@ -474,7 +503,9 @@ export function editsInRound(edits: SpecEdits, before: ScreenSpec, fresh: Set<st
 export function editDrawn(
   drawn: { items: Record<string, Item[]>; layout: Record<string, ViewLayout> },
   { texts, places }: Pick<SpecEdits, 'texts' | 'places'>,
-  source: string
+  source: string,
+  /** 글이 더한 항목. 시안에는 없다. */
+  added: Item[] = []
 ) {
   const said = letters(source);
   const change = (x: Item) => {
@@ -486,6 +517,19 @@ export function editDrawn(
       ? { ...x, text: edit(x.text), value: edit(x.value), rows: x.rows?.map(edit) }
       : x;
   };
+  const items = Object.fromEntries(
+    Object.entries(drawn.items).map(([v, list]) => [v, list.map(change)])
+  );
+  const every = Object.values(drawn.items).flat();
+  const edited = Object.values(items)
+    .flat()
+    .flatMap((x, i) => (x === every[i] ? [] : [x.id]));
+  const revalued = Object.values(items)
+    .flat()
+    .flatMap((x, i) => (x.value === every[i]!.value ? [] : [x.id]));
+  const columns = new Set(
+    [...every, ...added].flatMap((x) => (x.kind === '표의 열' ? [x.id] : []))
+  );
   const move = (layout: ViewLayout): ViewLayout => {
     let lines = layout.lines;
     for (const { item, after, look } of places) {
@@ -511,12 +555,21 @@ export function editDrawn(
         }))
         .filter((l) => l.cells.length);
     }
-    return { ...layout, lines };
+    const { picture, ...rest } = layout;
+    const here = new Set(layout.lines.flatMap((l) => l.cells.map((c) => c.item)));
+    const now =
+      picture &&
+      editPicture(
+        picture,
+        edited,
+        places.filter((p) => here.has(p.item) || here.has(p.after)),
+        (id) => columns.has(id),
+        revalued
+      );
+    return { ...rest, lines, ...(now && { picture: now }) };
   };
   return {
-    items: Object.fromEntries(
-      Object.entries(drawn.items).map(([v, list]) => [v, list.map(change)])
-    ),
+    items,
     layout: Object.fromEntries(Object.entries(drawn.layout).map(([v, l]) => [v, move(l)])),
   };
 }

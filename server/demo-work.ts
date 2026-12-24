@@ -158,6 +158,8 @@ export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
     units.filter((u) => screens.some((s) => s.unit === u.id)),
     sourcesOf(demo, units)
   );
+  // 검사가 끝나기 전에도 계획표와 만든 화면을 볼 수 있다.
+  tools.partial?.(made);
   progress('시안과 맞춰 보고 버튼 눌러 보기');
   const { problems, unsure } = await tools.check(made, source);
   return { ...made, problems: named(problems), unsure };
@@ -345,8 +347,16 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
       said.push(...kept);
       return { unit, edits };
     });
-    for (const { edits } of allowed)
-      demo = { ...demo, ...editDrawn(demo, edits, asked ? change.text : sourceOf(added)) };
+    for (const { unit, edits } of allowed)
+      demo = {
+        ...demo,
+        ...editDrawn(
+          demo,
+          edits,
+          asked ? change.text : sourceOf(added),
+          Object.values(viewItemsOf(demo, unit)).flat()
+        ),
+      };
     const specs = { ...demo.specs };
     const reports: Record<string, Report[]> = {};
     for (const { unit, edits } of allowed) {

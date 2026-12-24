@@ -22,10 +22,9 @@ export async function readDemoHtml(address: string) {
   if (!response.ok) throw Error('시연 파일을 받지 못했습니다. 개발 서버를 확인하고 다시 받으세요.');
   return response.text();
 }
-/** JPEG 하나를 저장하고 이름을 받는다. */
-/** closeups는 같은 그림을 나눠 크게 본 그림의 이름이다. */
-export const savePicture = (jpeg: string, closeups: string[]) =>
-  post<{ name: string }>({ op: 'picture', jpeg, closeups });
+/** JPEG 하나를 저장하고 이름을 받는다. closeups는 나눠 크게 본 그림, sharp는 시연의 화면으로 쓸 선명한 그림의 이름이다. */
+export const savePicture = (jpeg: string, beside: { closeups?: string[]; sharp?: string } = {}) =>
+  post<{ name: string }>({ op: 'picture', jpeg, ...beside });
 export const createDemo = (title: string, materials: DemoMaterial[]) =>
   post<DemoSummary>({ op: 'create', title, materials });
 export const changeDemo = (id: string, change: ChangeRequest) =>

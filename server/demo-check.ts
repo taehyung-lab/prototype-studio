@@ -59,6 +59,12 @@ export async function pressEverything(
     add(owner ?? Object.keys(demo.scripts)[0]!, raw.replace(/ #[a-z]+\d+(?= \[|$)/, '') + from);
   };
   const units = Object.keys(demo.scripts);
+  /** 시안 그림을 쓰는 화면은 빈 그림을 깔아, 사람이 보는 것과 같은 배치로 눌러 본다. */
+  const blank = Object.fromEntries(
+    Object.entries(demo.layout ?? {}).flatMap(([view, { picture }]) =>
+      picture ? [[view, picture.pieces.map(() => 'data:,')]] : []
+    )
+  );
   const html = stageHtml(demo);
   const known = [
     source,
@@ -90,11 +96,16 @@ export async function pressEverything(
       const page = await context.newPage();
       page.on('dialog', (d) => void d.dismiss());
       await page.setContent(html);
-      const made = await page.evaluate(() => {
-        const w = window as unknown as { made(): string[]; start: string; Demo: { db: object } };
+      const made = await page.evaluate((pictures) => {
+        const w = window as unknown as {
+          made(): string[];
+          start: string;
+          Demo: { db: object; pictures: object };
+        };
+        w.Demo.pictures = pictures;
         w.start = JSON.stringify(w.Demo.db);
         return w.made();
-      });
+      }, blank);
       const inTime = <T>(run: Promise<T>) => {
         let timer: NodeJS.Timeout;
         const late = new Promise<never>((_, no) => {

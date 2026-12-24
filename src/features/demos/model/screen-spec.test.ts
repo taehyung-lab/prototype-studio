@@ -225,6 +225,20 @@ describe('설계서 고치기', () => {
         ['a1i2.3', '진한 버튼'],
       ],
     ]);
+    // 시안 그림이 있으면 고친 항목을 그림 위에 다시 그리게 알린다.
+    const picture = {
+      width: 1000,
+      pieces: [500],
+      at: { 'a1i2.2': { box: [10, 10, 60, 20] as [number, number, number, number] } },
+      tables: [],
+      bars: [],
+      menu: [],
+      covers: [],
+      changed: [],
+    };
+    const pictured = { ...drawn, layout: { a1i2: { ...drawn.layout.a1i2, picture } } };
+    const seen = editDrawn(pictured, { texts: text('확정'), places: [] }, '저장을 확정으로');
+    expect(seen.layout.a1i2!.picture!.changed).toEqual(['a1i2.2']);
     const wrong = editDrawn(drawn, { texts: text('완료'), places: [] }, '저장을 확정으로');
     expect(wrong.items).toEqual(items);
   });
@@ -261,6 +275,33 @@ describe('표와 칸이 다루는 대상', () => {
     expect(found.forms).toEqual([{ view: 'lend', of: '대여', mode: '등록' }]);
     const wrong = { view: '없는화면', of: '대여', mode: '조회' as const };
     expect(soundHolds({ lists, forms: [wrong] }, written, []).forms).toEqual([]);
+  });
+  it('행을 누르면 열리고 그 목록의 항목이 적힌 화면은 답에서 빠져도 그 행을 보는 화면이다', () => {
+    const detail = (...names: string[]) => ({
+      ...items,
+      a1i3: names.map((name, i) => item('a1i3.' + i, '글', name, '값')),
+    });
+    const opens = act({ items: ['a1i1.1'], do: '화면 열기', to: 'a1i3' });
+    const formsOf = (all: Record<string, Item[]>, of: Action) =>
+      soundHolds(holds, all, [of]).forms.filter((f) => f.view === 'a1i3');
+    expect(formsOf(detail('회원', '대출정보'), opens)).toEqual([
+      { view: 'a1i3', of: '대출', mode: '조회' },
+    ]);
+    // 이름이 하나만 같거나, 행이 아니라 버튼으로 열면 단정하지 않는다.
+    expect(formsOf(detail('회원', '연락처'), opens)).toEqual([]);
+    expect(formsOf(detail('회원', '대출정보'), { ...opens, items: ['a1i1.3'] })).toEqual([]);
+  });
+  it('행의 버튼이 보고 있는 화면을 다시 열면 움직이는 것으로 치지 않고 묻는다', () => {
+    const inRow = { ...items, a1i1: items.a1i1!.map((x) => ({ ...x, inRow: x.id === 'a1i1.3' })) };
+    const open = act({ items: ['a1i1.3'], do: '화면 열기', to: 'a1i1' });
+    const made = (all: Record<string, Item[]>, a: Action) =>
+      soundSpec({ ...answer, actions: [a] }, all, holds, new Set(Object.keys(items)), source);
+    const found = made(inRow, open);
+    expect(doing(found, 'a1i1.3').do).toBe('정해야 함');
+    expect(found.questions.map((q) => q.question).join()).toContain('그 행에서 무엇이 바뀌나요');
+    // 다른 화면을 열거나 행 밖에 있는 버튼이면 그대로 둔다.
+    expect(doing(made(inRow, { ...open, to: 'a1i2' }), 'a1i1.3').do).toBe('화면 열기');
+    expect(doing(made(items, open), 'a1i1.3').do).toBe('화면 열기');
   });
   it('이미 값이 적힌 칸의 저장은 어느 행의 것인지 짐작하지 않고 묻는다', () => {
     const edited = { lend: written.lend.map((x) => (x.id === 'n2.1' ? { ...x, value: '삽' } : x)) };

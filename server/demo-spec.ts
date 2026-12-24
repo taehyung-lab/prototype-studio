@@ -17,6 +17,15 @@ import {
   type ViewLayout,
 } from '../src/features/demos/model/screen-spec';
 import { viewItems, viewsOf, type Item } from '../src/features/demos/model/source';
+import {
+  marksAnswer,
+  marksGuide,
+  placeMarks,
+  readMarks,
+  textList,
+  type ReadPicture,
+} from '../src/features/demos/model/drawn-view';
+import { widest } from '../src/features/demos/model/slices';
 import type { Checked } from './demo-check';
 
 export type Ask = <T extends z.ZodType>(
@@ -34,6 +43,8 @@ export type Tools = {
   check: (demo: Demo, source: string) => Promise<Checked>;
   /** 그림을 나눠 크게 본 그림들. 없으면 비어 있다. */
   closeups: (picture: string) => Promise<string[]>;
+  /** 이어진 그림들에서 읽은 글자와 자리. 읽을 수 없는 컴퓨터면 없다. */
+  texts?: (pictures: string[]) => Promise<ReadPicture | undefined>;
   /** 지금 하는 일과 끝난 묶음 수. */
   progress: (step: string, done?: number, total?: number) => void;
   /** 묶음 하나가 끝날 때마다 볼 수 있는 데까지의 시연. */
@@ -83,21 +94,44 @@ notes: 정리글마다 note에 id, items에 그 내용이 이루어지는 항목
 
 type Drawn = { items: Demo['items']; layout: Record<string, ViewLayout> };
 /** 시안마다 항목과 자리를 읽는다. 같은 그림은 한 번만 읽고, 다른 시연에서 읽은 것도 쓴다. */
-export async function readViews({ ask, progress, closeups }: Tools, units: Unit[], step: string) {
-  const reads = new Map<string, Promise<z.infer<typeof readView>>>();
+export async function readViews(
+  { ask, progress, closeups, texts }: Tools,
+  units: Unit[],
+  step: string
+) {
+  /** 시안 번호를 주면 그 시안의 항목과 자리가 된다. 같은 그림을 쓰는 시안이 나눠 쓴다. */
+  const reads = new Map<string, Promise<(view: string) => ReturnType<typeof placeItems>>>();
   const views = units.flatMap((u) => u.screens);
   const total = new Set(views.flatMap((v) => (v.pictures.length ? [v.pictures.join()] : []))).size;
   let done = 0;
   progress(step, 0, total);
+  /** 글자와 자리를 먼저 읽었으면 AI는 무엇이 버튼인지만 번호로 고른다. 화면은 시안 그림 그대로다. */
   const readOne = async (pictures: string[]) => {
+    const read = await texts?.(pictures);
+    if (read) {
+      const scale = Math.min(1, widest / read.width);
+      const marks = await ask(
+        '시안 읽기',
+        marksAnswer,
+        `${marksGuide}${pictures.length > 1 ? '\n그림 여러 장은 위에서부터 이어진 한 화면이고, 자리의 위쪽은 첫 그림의 맨 위에서 잰다. 그림마다의 높이는 ' + read.pieces.map((h) => Math.round(h * scale)).join(', ') + '이다.' : ''}${guard}${textList(read, scale)}`,
+        pictures,
+        () => true
+      );
+      return (view: string) => placeMarks(view, read, readMarks(marks), scale);
+    }
     const near = (await Promise.all(pictures.map(closeups))).flat();
     const order = near.length
       ? `\n앞의 ${pictures.length}장이 화면 전체이고, 나머지는 같은 화면을 왼쪽에서 오른쪽, 위에서 아래로 나눠 크게 본 것이다. 자리는 전체 그림에서, 글자는 크게 본 그림에서 읽는다. 겹쳐 보이는 것은 한 번만 적는다.`
       : '';
     // 아무것도 읽지 못한 답은 나눠 쓰지 않아, 다음 시연에서 다시 읽는다.
-    return ask('시안 읽기', readView, readGuide + order + guard, [...pictures, ...near], (a) =>
-      a.lines.some((l) => l.cells.length)
+    const answer = await ask(
+      '시안 읽기',
+      readView,
+      readGuide + order + guard,
+      [...pictures, ...near],
+      (a) => a.lines.some((l) => l.cells.length)
     );
+    return (view: string) => placeItems(view, answer);
   };
   const read = (pictures: string[]) => {
     const key = pictures.join();
@@ -114,10 +148,8 @@ export async function readViews({ ask, progress, closeups }: Tools, units: Unit[
   const drawn: Drawn = { items: {}, layout: {} };
   await Promise.all(
     views.map(async (v) => {
-      const { items, layout } = placeItems(
-        v.id,
-        v.pictures.length ? await read(v.pictures) : { popup: false, lines: [] }
-      );
+      const place = v.pictures.length ? await read(v.pictures) : undefined;
+      const { items, layout } = place?.(v.id) ?? placeItems(v.id, { popup: false, lines: [] });
       drawn.items[v.id] = items;
       if (items.length) drawn.layout[v.id] = layout;
     })

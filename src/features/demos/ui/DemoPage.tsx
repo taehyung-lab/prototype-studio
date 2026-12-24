@@ -11,6 +11,7 @@ import { useDemo } from '../model/use-demos';
 import { useMaterials } from '../model/use-materials';
 import { countText, minutes, workText } from '../model/work-text';
 import { DemoMaterials } from './DemoMaterials';
+import { OpenQuestions } from './OpenQuestions';
 import './demos.css';
 
 /** 시연을 화면 전체로 보고, 고칠 것을 말하고, 회차별로 내려받는다. 메뉴와 정리본은 시연 안에 있다. */
@@ -53,7 +54,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const busy = work?.state === 'running';
   const old = version !== latest;
   const failure = change.error ?? run.error ?? file.error ?? originals.error;
-  const checks = d.proposals.length + d.problems.length;
+  const checks = d.proposals.length + d.problems.length + (d.questions.length || d.unknown.length);
   const toggle = (name: typeof panel) => setPanel((now) => (now === name ? undefined : name));
   const send = (request: string, more = false, adopt?: string) =>
     change.mutate(
@@ -316,10 +317,20 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
           )}
           {d.unknown.length > 0 && (
             <details>
-              <summary>정해야 할 것 {d.unknown.length}개</summary>
-              {d.unknown.map((x) => (
-                <p key={x}>{x}</p>
-              ))}
+              <summary>
+                정해야 할 것 {d.questions.length || d.unknown.length}가지
+                {d.questions.length > 0 && ` (물음 ${d.unknown.length}개)`}
+              </summary>
+              {d.questions.length ? (
+                <OpenQuestions
+                  key={latest?.number}
+                  questions={d.questions}
+                  disabled={busy || old || change.isPending}
+                  send={(request) => send(request)}
+                />
+              ) : (
+                d.unknown.map((x) => <p key={x}>{x}</p>)
+              )}
             </details>
           )}
           {d.still.length > 0 && (

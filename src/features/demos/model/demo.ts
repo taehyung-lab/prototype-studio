@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OpenQuestion } from './plan';
 import type { DemoMaterial, Unit } from './materials';
 import type { agreedAnswer, Holds, ScreenSpec, ViewLayout } from './screen-spec';
 import { addition, quoted, viewItems, viewsOf, type Item } from './source';
@@ -174,6 +175,8 @@ export type DemoView = DemoSummary & {
   unsure: string[];
   /** 자료로 알 수 없어 정해야 하는 것. */
   unknown: string[];
+  /** 정해야 하는 것을 항목의 이름으로 모은 것. 설계서로 만들기 전의 버전이면 비어 있다. */
+  questions: OpenQuestion[];
   /** 자료가 정했지만 시연에서 아직 움직이지 않는 규칙. */
   still: string[];
 };

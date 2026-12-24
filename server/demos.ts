@@ -22,12 +22,16 @@ import {
   type NoteText,
   type Proposal,
 } from '../src/features/demos/model/demo';
+import { openQuestions } from '../src/features/demos/model/plan';
 import { demoSandbox } from '../src/features/demos/model/demo-address';
 import { demoHtml } from '../src/features/demos/model/demo-html';
+import type { ReadPicture } from '../src/features/demos/model/drawn-view';
 import { toUnits, type DemoMaterial } from '../src/features/demos/model/materials';
+import { seen } from '../src/features/demos/model/slices';
 import { runCodex } from './codex';
 import { pressEverything, type Checked } from './demo-check';
 import { changeDemo, makeDemo, NeedsAnswer } from './demo-work';
+import { readText, type PictureText } from './read-text';
 import { localRequest, readBody } from './workspace';
 
 /**
@@ -38,7 +42,8 @@ import { localRequest, readBody } from './workspace';
  *   readings/<지문>.json   시안에서 읽은 항목. 같은 그림이면 모든 시연이 나눠 쓴다
  *   demos/<id>/answers/    검증한 AI 답. 멈췄다 이어 할 때 같은 물음을 다시 묻지 않는다
  *   pictures/<지문>.jpg    같은 그림은 한 번만 저장한다
- *   pictures/<지문>.json   그 그림을 나눠 크게 본 그림의 지문. 작은 글자를 읽을 때 함께 준다
+ *   pictures/<지문>.json   그 그림을 나눠 크게 본 그림(closeups)과 선명한 그림(sharp)의 지문
+ *   pictures/<지문>.text.json  그림에서 읽은 글자와 자리
  */
 export type AskAI = <T extends z.ZodType>(
   schema: T,
@@ -108,6 +113,8 @@ export function createDemos({
   folder,
   ask,
   check = pressEverything,
+  /** 그림에서 글자와 자리를 읽는다. 없으면 AI가 글자까지 읽고 화면을 새로 그린다. */
+  readTextOf,
   /** 함께 부르는 AI 수. 여러 시연이 나눠 쓴다. */
   parallel = 16,
   onLog = () => {},
@@ -115,6 +122,7 @@ export function createDemos({
   folder: string;
   ask: AskAI;
   check?: (demo: Demo, signal: AbortSignal, source: string) => Promise<Checked>;
+  readTextOf?: (path: string) => Promise<PictureText | undefined>;
   parallel?: number;
   onLog?: (entry: object) => void;
 }) {
@@ -123,8 +131,8 @@ export function createDemos({
   const at = (id: string, ...rest: string[]) => join(folder, 'demos', id, ...rest);
   const picturePath = (name: string) => join(folder, 'pictures', pictureName.parse(name) + '.jpg');
 
-  const closeupsPath = (name: string) =>
-    join(folder, 'pictures', pictureName.parse(name) + '.json');
+  const besidePath = (name: string, kind = '') =>
+    join(folder, 'pictures', pictureName.parse(name) + kind + '.json');
 
   /** 쓰다 꺼져도 반쯤 쓴 파일이 남지 않게 다른 이름으로 쓰고 바꾼다. */
   async function write(path: string, value: unknown) {
@@ -133,6 +141,45 @@ export function createDemos({
     await rename(temporary, path);
   }
   const read = async <T>(path: string) => JSON.parse(await readFile(path, 'utf8')) as T;
+  /** 그림과 함께 저장한 다른 크기의 그림들. 크게 본 그림만 저장하던 때의 것도 읽는다. */
+  const beside = async (name: string): Promise<{ closeups: string[]; sharp?: string }> => {
+    const kept = await read<string[] | { closeups: string[]; sharp?: string }>(
+      besidePath(name)
+    ).catch(() => []);
+    return Array.isArray(kept) ? { closeups: kept } : kept;
+  };
+  const sharpOf = async (name: string) => (await beside(name)).sharp ?? name;
+  /** 이어진 그림들에서 읽은 글자와 자리를 화면에 보이는 크기로 맞춘다. 하나라도 읽지 못하면 없다. */
+  async function textsOf(names: string[]): Promise<ReadPicture | undefined> {
+    if (!readTextOf) return undefined;
+    const pieces = await Promise.all(
+      names.map(async (name) => {
+        const sharp = await sharpOf(name);
+        const path = besidePath(sharp, '.text');
+        const kept = await read<PictureText>(path).catch(() => undefined);
+        const found = kept ?? (await readTextOf(picturePath(sharp)));
+        if (found && !kept) await write(path, found);
+        return found;
+      })
+    );
+    const width = Math.min(seen, pieces[0]?.width ?? 0);
+    const all: ReadPicture = { width, pieces: [], texts: [] };
+    let top = 0;
+    for (const piece of pieces) {
+      if (!piece) return undefined;
+      const scale = width / piece.width;
+      all.texts.push(
+        ...piece.texts.map(({ text, box: [x, y, w, h], words }) => ({
+          text,
+          box: [x * scale, top + y * scale, w * scale, h * scale] as ReadPicture['texts'][0]['box'],
+          words: words.map((word) => ({ ...word, x: word.x * scale, w: word.w * scale })),
+        }))
+      );
+      all.pieces.push(piece.height * scale);
+      top += piece.height * scale;
+    }
+    return all.texts.length ? all : undefined;
+  }
   /** 시안의 항목을 따로 읽기 전에 만든 버전도 열리게 한다. 그 버전은 시안과 대조하지 않는다. */
   /** 정리글에 안건·팀·오간 이야기를 적기 전에 만든 버전이면 비워 둔다. */
   const oldText = <T extends NoteText>(n: T): T => ({
@@ -287,7 +334,8 @@ export function createDemos({
       ask: asker(r.id, job.run, signal),
       check: (demo: Demo, source: string) => check(demo, signal, source),
       // 크게 본 그림을 함께 저장하기 전에 넣은 자료에는 없다.
-      closeups: (name: string) => read<string[]>(closeupsPath(name)).catch(() => []),
+      closeups: async (name: string) => (await beside(name)).closeups,
+      texts: textsOf,
       progress(step: string, done = 0, total = 0) {
         Object.assign(job, { step, done, total });
         void save(r).catch(() => {});
@@ -408,17 +456,18 @@ export function createDemos({
         problems: demo?.problems ?? [],
         unsure: demo?.unsure ?? [],
         unknown: demo ? unknownActions(demo) : [],
+        questions: demo ? openQuestions(demo) : [],
         still: demo ? stillRules(demo) : [],
       };
     },
     /** 그림 하나를 내용의 지문으로 저장한다. */
-    async picture(jpeg: string, closeups: string[] = []) {
+    async picture(jpeg: string, closeups: string[] = [], sharp?: string) {
       await load();
       const bytes = Buffer.from(jpeg, 'base64');
       if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new DemoError('picture');
       const name = createHash('sha256').update(bytes).digest('hex');
       await writeFile(picturePath(name), bytes);
-      if (closeups.length) await write(closeupsPath(name), closeups);
+      if (closeups.length || sharp) await write(besidePath(name), { closeups, sharp });
       return { name };
     },
     async create(title: string, materials: DemoMaterial[]) {
@@ -539,7 +588,8 @@ export function createDemos({
           pictures[s.id] = await Promise.all(
             s.pictures.map(
               async (p) =>
-                'data:image/jpeg;base64,' + (await readFile(picturePath(p))).toString('base64')
+                'data:image/jpeg;base64,' +
+                (await readFile(picturePath(await sharpOf(p)))).toString('base64')
             )
           );
       return demoHtml({
@@ -619,7 +669,12 @@ const material: z.ZodType<DemoMaterial> = z.discriminatedUnion('type', [
 const command = z.discriminatedUnion('op', [
   z.object({ op: z.literal('list') }),
   z.object({ op: z.literal('view'), id: safeId }),
-  z.object({ op: z.literal('picture'), jpeg: z.string(), closeups: pictures.optional() }),
+  z.object({
+    op: z.literal('picture'),
+    jpeg: z.string(),
+    closeups: pictures.optional(),
+    sharp: pictureName.optional(),
+  }),
   z.object({
     op: z.literal('create'),
     title: z.string().trim().min(1).max(100),
@@ -651,7 +706,7 @@ export async function runDemoCommand(demos: Demos, body: string): Promise<unknow
     case 'view':
       return demos.view(c.id);
     case 'picture':
-      return demos.picture(c.jpeg, c.closeups);
+      return demos.picture(c.jpeg, c.closeups, c.sharp);
     case 'create':
       return demos.create(c.title, c.materials);
     case 'change': {
@@ -694,6 +749,7 @@ export function demoStudio(ask: AskAI = runCodex): Plugin {
       const demos = createDemos({
         folder: join(server.config.root, '.studio'),
         ask,
+        readTextOf: readText,
         // 원문 없이 단계, 시간, 크기, 결과만 남긴다.
         onLog: (entry) => server.config.logger.info('[demo-studio] ' + JSON.stringify(entry)),
       });
