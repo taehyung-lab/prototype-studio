@@ -571,3 +571,53 @@ test('작은 창에 더한 칸은 창 안에 놓이고, 다시 그린 표의 글
     1
   );
 });
+
+test('더한 버튼은 칸이 좁아도 서로 겹치지 않고, 적는 칸이 없으면 표 머리의 위에 놓인다', async ({
+  page,
+}) => {
+  const add = (text: string): Addition => ({
+    kind: '버튼',
+    text,
+    places: ['a1i2'],
+    replaces: '',
+    uses: [],
+    quote: text,
+  });
+  const names = ['맨 처음 대출로 이동', '맨 마지막 대출로 이동'];
+  const narrow = `<main><h1><b data-title data-t>새 대출</b></h1><p><b data-name data-t>회원</b> <input data-c="입력칸" style="width:60px"></p><button data-c="버튼" data-t>저장</button></main>`;
+  const only = `<main><h1><b data-title data-t>새 대출</b></h1><button data-c="버튼" data-t>저장</button><button data-c="버튼" data-t style="position:relative;left:600px;top:3.5px">닫기</button>
+<table style="width:500px"><tr style="background:#ccd"><th style="height:70px"><b data-t>구분</b></th><th><b data-t>금액</b></th></tr><tr data-row><td><b data-t>도서</b></td><td><b data-t>100원</b></td></tr></table></main>`;
+  // 표 위에 아무것도 없는 시안에서도 자리를 잃지 않는다.
+  const bare = only.replace(/<main>(<h1>.*?<\/button>)(.*)<\/main>/s, '<main>$2$1</main>');
+  const alone = await open(page, await make(page, names.map(add), bare));
+  await alone.press('새 대출');
+  await expect(alone.stage.getByRole('button', { name: names[0]! })).toBeInViewport();
+  for (const second of [narrow, only]) {
+    const { sheet, stage, press } = await open(page, await make(page, names.map(add), second));
+    await press('새 대출');
+    const boxes = [];
+    for (const name of names) {
+      const button = stage.getByRole('button', { name });
+      // 글자가 버튼 밖으로 넘치지 않는다.
+      expect(await button.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+      boxes.push((await button.boundingBox())!);
+    }
+    const [a, b] = boxes as [(typeof boxes)[0], (typeof boxes)[0]];
+    expect(b.x >= a.x + a.width || b.y >= a.y + a.height).toBe(true);
+    // 더한 줄의 위아래는 시안의 바탕이고, 표 머리의 색이 끼어들지 않는다.
+    const paper = (await sheet.boundingBox())!;
+    const beside: Box = [
+      Math.round(Math.max(a.x + a.width, b.x + b.width) - paper.x) + 20,
+      Math.round(a.y - paper.y) - 2,
+      10,
+      Math.round(b.y + b.height - a.y) + 4,
+    ];
+    const image = await shot(sheet);
+    expect(await colors(page, image, beside, [500, 5, 10, 5])).toBe(1);
+    // 표 옆에 조금 더 내려온 버튼이 있어도 그 버튼이 아래로 늘어나지 않는다.
+    if (second !== only) continue;
+    const close = (await stage.getByRole('button', { name: '닫기' }).boundingBox())!;
+    const under = [close.x - paper.x + 14, close.y + close.height - paper.y + 2].map(Math.round);
+    expect(await colors(page, image, [under[0]!, under[1]!, 6, 20], [500, 5, 10, 5])).toBe(1);
+  }
+});

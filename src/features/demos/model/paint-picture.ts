@@ -361,14 +361,29 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
         return box ? [box[1] + box[3] + 6] : [];
       });
       gap = bottoms.length ? Math.max(...bottoms) : (bands[0]?.from ?? height);
-      // 다른 항목의 가운데를 자르지 않는다.
+      // 다른 항목의 가운데를 자르지 않는다. 자리 바로 위의 한 줄을 늘리므로 테두리에서도 떨어진다.
       for (const x of [...loose].sort(
         (a, b) => picture.at[a.id]!.box[1] - picture.at[b.id]!.box[1]
       )) {
         const [, y, , h] = picture.at[x.id]!.box;
-        if (y < gap && y + h > gap) gap = y + h + 2;
+        if (y < gap && y + h + 3 > gap) gap = y + h + 3;
       }
       gap = Math.round(clear(gap, true));
+      // 표 머리의 색은 열 이름보다 위에서 시작한다. 표 바로 위라면 표에 앞선 항목의 바로 아래에 둔다.
+      const next = bands.find((b) => Math.round(b.from) === gap);
+      if (next) {
+        const [left, right] = [
+          Math.min(...next.tables.map((t) => t.columns[0]!.left)),
+          Math.max(...next.tables.map((t) => t.columns.at(-1)!.right)),
+        ];
+        const spots = loose.map((x) => picture.at[x.id]!.box);
+        const above = spots.flatMap(([x, y, w, h]) =>
+          y + h <= gap && x < right && x + w > left ? [Math.ceil(y + h) + 4] : []
+        );
+        const whole = (at: number) => !spots.some(([, y, , h]) => y < at && y + h + 3 > at);
+        for (let at = Math.max(...above, 0); above.length && at < gap; at++)
+          if (whole(at)) gap = at;
+      }
     }
     const folds = picture.bars
       .filter(o.folded)
@@ -456,4 +471,4 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
   return { prepare, html, fit, refresh };
 }
 
-export const pictureCss = `.pictured{position:relative}.sheet{position:relative;margin:0 auto;font:12px/1.35 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}.band{position:relative;display:grid;align-items:start}.band>.pic{position:absolute;left:0;right:0;background-repeat:no-repeat;pointer-events:none}.band>table{grid-area:1/1;position:relative;border-collapse:collapse;table-layout:fixed;color:transparent}.sheet th,.sheet td{position:relative;padding:0 3px;font-weight:400;text-align:left;white-space:pre-line;overflow-wrap:anywhere;border:0;line-height:1.3}.sheet td .spot,.sheet th .spot{z-index:1}.sheet td:first-child,.sheet th:first-child{z-index:1}.sheet td.go{cursor:pointer}.sheet td.go:hover{box-shadow:inset 0 0 0 9in #2456a612}.sheet table.now td{color:var(--fg);background:var(--bg);border-bottom:1px solid #0002}.sheet table.head th{color:var(--name);background:var(--head)}.sheet .cover{position:absolute}.spot{position:absolute;margin:0;border:0;box-sizing:border-box}.sheet .spot.asis{color:transparent;background:none}.sheet .spot.now{color:var(--fg);background:var(--bg)}.sheet .words{white-space:pre;line-height:1.2;font-weight:400;pointer-events:none}.sheet .words.now{width:auto!important;display:inline-flex;align-items:center}.sheet button.spot{cursor:pointer;padding:0;overflow:hidden;font:12px/1.2 inherit;white-space:nowrap}.sheet button.spot:hover,.sheet [data-menu]:hover{box-shadow:0 0 0 2px #2456a655}.sheet button.spot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2456a6}.sheet [data-menu]{cursor:pointer}.sheet input.spot,.sheet select.spot,.sheet textarea.spot{appearance:none;font-family:inherit;padding:0 6px;border:2px solid transparent;background-clip:padding-box;border-radius:6px;outline-offset:-2px}.sheet input.spot.asis::placeholder,.sheet textarea.spot.asis::placeholder{color:transparent}.sheet input.spot:focus,.sheet textarea.spot:focus{color:var(--fg);background-color:var(--bg)}.sheet input.spot:focus::placeholder,.sheet .now::placeholder{color:#888}.sheet select.spot.now{background:linear-gradient(var(--bg),var(--bg)) 0 0/calc(100% - 30px) 100% no-repeat padding-box}.sheet select option{color:#222;background:#fff}.sheet .box{z-index:1;cursor:pointer}.sheet .box input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.sheet .box.now{background:none}.sheet .box.now input{opacity:1;width:min(100%,22px)}.band.added{padding:6px 0}.more{position:relative}.more .painted{background:none;min-height:0;padding:0;color:var(--fg)}.more .painted .row{padding:4px 0}.sheet button.piece{background:none;overflow:visible}.piece .pic{position:absolute;inset:0;background-repeat:no-repeat}.piece b{position:absolute;inset:4px 8px;display:grid;place-items:center;font-weight:400;background:var(--bg);color:var(--fg)}.mbox:has(.pictured){width:auto;padding:0}`;
+export const pictureCss = `.pictured{position:relative}.sheet{position:relative;margin:0 auto;font:12px/1.35 system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}.band{position:relative;display:grid;align-items:start}.band>.pic{position:absolute;left:0;right:0;background-repeat:no-repeat;pointer-events:none}.band>table{grid-area:1/1;position:relative;border-collapse:collapse;table-layout:fixed;color:transparent}.sheet th,.sheet td{position:relative;padding:0 3px;font-weight:400;text-align:left;white-space:pre-line;overflow-wrap:anywhere;border:0;line-height:1.3}.sheet td .spot,.sheet th .spot{z-index:1}.sheet td:first-child,.sheet th:first-child{z-index:1}.sheet td.go{cursor:pointer}.sheet td.go:hover{box-shadow:inset 0 0 0 9in #2456a612}.sheet table.now td{color:var(--fg);background:var(--bg);border-bottom:1px solid #0002}.sheet table.head th{color:var(--name);background:var(--head)}.sheet .cover{position:absolute}.spot{position:absolute;margin:0;border:0;box-sizing:border-box}.sheet .spot.asis{color:transparent;background:none}.sheet .spot.now{color:var(--fg);background:var(--bg)}.sheet .words{white-space:pre;line-height:1.2;font-weight:400;pointer-events:none}.sheet .words.now{width:auto!important;display:inline-flex;align-items:center}.sheet button.spot{cursor:pointer;padding:0;overflow:hidden;font:12px/1.2 inherit;white-space:nowrap}.sheet button.spot:hover,.sheet [data-menu]:hover{box-shadow:0 0 0 2px #2456a655}.sheet button.spot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2456a6}.sheet [data-menu]{cursor:pointer}.sheet input.spot,.sheet select.spot,.sheet textarea.spot{appearance:none;font-family:inherit;padding:0 6px;border:2px solid transparent;background-clip:padding-box;border-radius:6px;outline-offset:-2px}.sheet input.spot.asis::placeholder,.sheet textarea.spot.asis::placeholder{color:transparent}.sheet input.spot:focus,.sheet textarea.spot:focus{color:var(--fg);background-color:var(--bg)}.sheet input.spot:focus::placeholder,.sheet .now::placeholder{color:#888}.sheet select.spot.now{background:linear-gradient(var(--bg),var(--bg)) 0 0/calc(100% - 30px) 100% no-repeat padding-box}.sheet select option{color:#222;background:#fff}.sheet .box{z-index:1;cursor:pointer}.sheet .box input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.sheet .box.now{background:none}.sheet .box.now input{opacity:1;width:min(100%,22px)}.band.added{padding:6px 0}.more{position:relative}.more .painted{background:none;min-height:0;padding:0;color:var(--fg)}.more .painted .row{padding:4px 0}.more .painted .row:has(>div>button){display:flex;flex-wrap:wrap;gap:8px}.more .painted .row:has(>div>button)>div{flex:none}.sheet button.piece{background:none;overflow:visible}.piece .pic{position:absolute;inset:0;background-repeat:no-repeat}.piece b{position:absolute;inset:4px 8px;display:grid;place-items:center;font-weight:400;background:var(--bg);color:var(--fg)}.mbox:has(.pictured){width:auto;padding:0}`;
