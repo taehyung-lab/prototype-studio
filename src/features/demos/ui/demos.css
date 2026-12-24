@@ -65,3 +65,6 @@
   flex: 1;
   min-width: 0;
 }
+.demo-original {
+  white-space: pre-wrap;
+}

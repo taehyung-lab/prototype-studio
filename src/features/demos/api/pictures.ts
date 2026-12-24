@@ -1,32 +1,56 @@
-import { slices, widest } from '../model/slices';
+import { closeups, slices, widest } from '../model/slices';
 import { savePicture } from './demos';
 
-/** 그림 하나를 저장하고 조각 이름을 위에서부터 돌려준다. */
+/** 시안을 화면에 보이는 크기로 볼 때의 폭. 두 배로 내보낸 시안도 이 폭으로 본다. */
+const seen = 1440;
+type Area = { left: number; top: number; width: number; height: number };
+
+/** 그림 하나를 저장하고 조각 이름을 위에서부터 돌려준다. 글자를 읽을 크게 본 그림도 함께 저장한다. */
 export async function uploadPicture(image: Blob): Promise<string[]> {
   const bitmap = await createImageBitmap(image);
-  const scale = Math.min(1, widest / bitmap.width);
-  const names: string[] = [];
-  for (const { top, height } of slices(Math.max(1, Math.round(bitmap.height * scale)))) {
+  /** from은 원래 그림의 자리, scale은 그 그림을 그릴 배율이다. */
+  const save = async (from: Area, scale: number, quality: number, parts: string[] = []) => {
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = height;
+    canvas.width = Math.max(1, Math.round(from.width * scale));
+    canvas.height = Math.max(1, Math.round(from.height * scale));
     const context = canvas.getContext('2d')!;
     // 투명한 시안은 흰 바탕으로 둔다(JPEG에는 투명도가 없다).
     context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, height);
+    context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(
       bitmap,
-      0,
-      top / scale,
-      bitmap.width,
-      height / scale,
+      from.left,
+      from.top,
+      from.width,
+      from.height,
       0,
       0,
       canvas.width,
-      height
+      canvas.height
     );
-    const { name } = await savePicture(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]!);
-    names.push(name);
+    const jpeg = canvas.toDataURL('image/jpeg', quality).split(',')[1]!;
+    return (await savePicture(jpeg, parts)).name;
+  };
+  const scale = Math.min(1, widest / bitmap.width);
+  const natural = Math.min(1, seen / bitmap.width);
+  const names: string[] = [];
+  for (const { top, height } of slices(Math.max(1, Math.round(bitmap.height * scale)))) {
+    const from = { left: 0, top: top / scale, width: bitmap.width, height: height / scale };
+    const parts: string[] = [];
+    for (const c of closeups(bitmap.width * natural, from.height * natural))
+      parts.push(
+        await save(
+          {
+            left: c.left / natural,
+            top: from.top + c.top / natural,
+            width: c.width / natural,
+            height: c.height / natural,
+          },
+          2 * natural,
+          0.9
+        )
+      );
+    names.push(await save(from, scale, 0.85, parts));
   }
   bitmap.close();
   return names;

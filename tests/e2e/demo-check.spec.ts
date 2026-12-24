@@ -35,28 +35,24 @@ const demo = (script: string, code = '(db,x)=>x*2'): Demo => ({
         name: 'price',
         meaning: '',
         refs: [],
-        assumed: '',
+        quote: '',
         code,
         examples: [{ args: '[10]', expected: '20' }],
       },
     ],
   },
   notes: [],
+  items: {},
   problems: [],
+  unsure: [],
   scripts: { a1: script },
 });
-const run = (d: Demo) => pressEverything(d, new AbortController().signal);
+const run = async (d: Demo) => (await pressEverything(d, new AbortController().signal)).problems;
 const cases: [string, string, string, string][] = [
   ['팝업 안에서만 나는 오류', 'close();Demo.redraw()', 'nothing.here=1', '등록 > 저장'],
   ['공통 자료에 없는 열에 저장', ',price:String', ',cost:String', 'bookings.cost'],
   ['없는 화면으로 이동', "Demo.go('detail'", "Demo.go('detial'", 'detial'],
   ['바로 열면 그리지 못하는 화면', '??Demo.db.bookings[0]', '', '그리지 못함'],
-  [
-    '앞 단계에 막혀 빈 화면',
-    "'<h1>예약 상세</h1>'+Demo.esc(b.price)+'<button>닫기</button><button>인쇄</button><button>취소</button>'",
-    "'예약을 고르세요'",
-    '거의 보이지 않음',
-  ],
   ['화면 코드가 없음', "Demo.screen('detail'", "Demo.screen('other'", '화면 코드가 없음'],
 ];
 test('정상 시연은 통과한다', async () => {
@@ -67,6 +63,59 @@ for (const [name, from, to, found] of cases)
     expect(good.split(from)).toHaveLength(2);
     expect(JSON.stringify((await run(demo(good.replace(from, () => to)))).a1)).toContain(found);
   });
+/** 시안 두 장(목록, 등록 팝업)을 상태로 가진 화면. 어떤 업무든 같은 기준인지 보려고 도서 대출로 쓴다. */
+const drawn = `Demo.screen('loans',(el,ctx)=>{
+  el.innerHTML='<h1>대출 목록</h1><label>회원 이름<input data-from="b1i1.2"></label><button class="open" data-from="b1i1.3">대출 등록</button><table><tr><th data-from="b1i1.4">반납일</th></tr><tr><td>2026-01-02</td></tr></table>';
+  const open=()=>Demo.modal('<h2>대출 등록</h2><input aria-label="도서명" data-from="b1i2.2"><button data-from="b1i2.3">저장</button>',(box,close)=>{
+    box.querySelector('button').onclick=()=>{Demo.db.bookings.push({id:Demo.nextId('bookings'),price:box.querySelector('input').value});close();Demo.redraw()}});
+  el.querySelector('.open').onclick=()=>Demo.go('loans',{view:'b1i2'});
+  if(ctx.view==='b1i2')open()});`;
+const list = (view: string, all: [string, string][]) =>
+  all.map(([kind, text], i) => ({ id: `${view}.${i + 1}`, kind, text, value: '', sample: false }));
+const loans = (code: string): Demo => ({
+  ...demo(code),
+  screens: [{ id: 'loans', unit: 'a1', menu: '대출', title: '목록', from: ['b1i1', 'b1i2'] }],
+  items: {
+    b1i1: list('b1i1', [
+      ['제목', '대출 목록'],
+      ['입력칸', '회원 이름'],
+      ['버튼', '대출 등록'],
+      ['표의 열', '반납일'],
+    ]),
+    b1i2: list('b1i2', [
+      ['제목', '대출 등록'],
+      ['입력칸', '도서명'],
+      ['버튼', '저장'],
+    ]),
+  } as Demo['items'],
+});
+test('시안의 두 상태가 모두 그대로면 통과한다', async () => {
+  expect(await run(loans(drawn))).toEqual({});
+});
+const added = '<h1>대출 목록</h1>';
+for (const [name, from, to, found] of [
+  ['시안에 없는 칸', added, added + '<input aria-label="표지 그림">', '표지 그림'],
+  ['시안에 없는 안내 글', added, added + '<p>연체료가 부과됩니다</p>', '연체료가'],
+  ['빠진 칸', '<label>회원 이름<input data-from="b1i1.2"></label>', '', '회원 이름'],
+  [
+    '팝업 시안에서 빠진 칸',
+    '<input aria-label="도서명" data-from="b1i2.2">',
+    '',
+    'b1i2: 빠진 항목',
+  ],
+  ['열지 않는 상태', "if(ctx.view==='b1i2')open()", '', 'b1i2: 빠진 항목'],
+])
+  test('잡아낸다: ' + name, async () => {
+    expect(drawn.split(from!)).toHaveLength(2);
+    expect(JSON.stringify((await run(loans(drawn.replace(from!, () => to!)))).a1)).toContain(found);
+  });
+test('한 상태를 그리지 못하면 어느 시안의 어느 코드인지 알리고, 빠진 항목을 늘어놓지 않는다', async () => {
+  const broken = drawn.replace("if(ctx.view==='b1i2')open()", "if(ctx.view==='b1i2')nothing.id");
+  const found = (await run(loans(broken))).a1!;
+  expect(found.join()).not.toContain('빠진 항목');
+  expect(found[0]).toContain('b1i2');
+  expect(found[0]).toContain('nothing.id');
+});
 test('잡아낸다: 계산 예와 다른 공통 규칙과 읽을 수 없는 규칙', async () => {
   expect(JSON.stringify((await run(demo(good, '(db,x)=>x'))).rules)).toContain('적힌 예는 20');
   expect(JSON.stringify((await run(demo(good, '(db,x)=>'))).rules)).toContain('price');

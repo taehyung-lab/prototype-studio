@@ -25,7 +25,17 @@ async function readFile(file: File): Promise<DemoMaterial> {
       ...(history ? ['변경 이력 ' + history + '건은 시연에 쓰지 않음'] : []),
     ]);
   }
-  const { body, gaps } = await readDocument(file);
+  const { body, gaps, shell } = await readDocument(file);
+  if (shell)
+    return {
+      type: 'text',
+      name,
+      body,
+      unused: true,
+      gaps: [
+        '저장, 닫기 같은 프로그램의 화면 글자뿐이라 정리와 시연에 쓰지 않습니다. 내용이 있으면 원본(JSON·PDF 등)을 올리거나 글을 회의 요약에 붙여 주세요',
+      ],
+    };
   return { type: 'text', name, body, ...(gaps && { gaps }) };
 }
 /** 링크에서 읽은 자료. 읽지 못했으면 undefined다. */
@@ -43,14 +53,14 @@ export function materialCounts(material: DemoMaterial) {
     : `화면 ${screens} · 그림 ${pictures} · 설명 ${descriptions} · 질문 ${questions} · 답변 ${answers}`;
 }
 
-/** 등록할 자료를 모은다. 파일은 고르는 즉시 읽어 결과를 보이고, 링크는 로그인된 브라우저로 읽는다. */
-export function useMaterials() {
+/** 등록할 자료를 모은다. round는 이 자료로 만들 회차이고, 노션에서 그 회차의 시연 전까지 읽는다. 파일은 고르는 즉시 읽어 결과를 보이고, 링크는 로그인된 브라우저로 읽는다. */
+export function useMaterials(round = 1) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<DemoMaterial[]>([]);
   const [linked, setLinked] = useState<Material[]>([]);
   const [reading, setReading] = useState('');
   const [failed, setFailed] = useState<string[]>([]);
-  const links = useRequestMaterials(setLinked, 1, linked);
+  const links = useRequestMaterials(setLinked, round, linked);
   async function addFiles(chosen: File[]) {
     setFailed([]);
     for (const file of chosen) {

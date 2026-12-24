@@ -23,12 +23,20 @@ export async function readDemoHtml(address: string) {
   return response.text();
 }
 /** JPEG 하나를 저장하고 이름을 받는다. */
-export const savePicture = (jpeg: string) => post<{ name: string }>({ op: 'picture', jpeg });
+/** closeups는 같은 그림을 나눠 크게 본 그림의 이름이다. */
+export const savePicture = (jpeg: string, closeups: string[]) =>
+  post<{ name: string }>({ op: 'picture', jpeg, closeups });
 export const createDemo = (title: string, materials: DemoMaterial[]) =>
   post<DemoSummary>({ op: 'create', title, materials });
 export const changeDemo = (id: string, change: ChangeRequest) =>
   post<DemoSummary>({ op: 'change', id, ...change });
-export const retryDemo = (id: string) => post<DemoSummary>({ op: 'retry', id });
+/** 멈춘 작업을 잇는다. answer는 되물은 것의 답이다. */
+export const retryDemo = (id: string, answer?: string) =>
+  post<DemoSummary>({ op: 'retry', id, answer });
+/** 번호가 가리키는 자료의 글. */
+export const readOriginals = (id: string, refs: string[]) =>
+  post<{ ref: string; from: string; text: string }[]>({ op: 'originals', id, refs });
 export const cancelDemo = (id: string) => post<DemoSummary>({ op: 'cancel', id });
 /** 새 자료의 다른 내용 대신 기존 합의를 유지한다. */
-export const keepNote = (id: string, note: string) => post<DemoSummary>({ op: 'keep', id, note });
+export const keepNote = (id: string, proposal: string) =>
+  post<DemoSummary>({ op: 'keep', id, proposal });

@@ -9,12 +9,24 @@ export const workText = (w: DemoWork) =>
     ? (w.problem ?? '멈췄습니다.')
     : w.step + (w.total ? ` ${w.done}/${w.total}` : '');
 /** 원본과 이어진 수. 모자라면 빠진 수를 말한다. */
-export function countText({ refs, linked, screens, placed, problems }: DemoVersion['counts']) {
+export function countText({
+  refs,
+  linked,
+  screens,
+  placed,
+  problems,
+  unsure,
+}: DemoVersion['counts']) {
   const part = (name: string, got: number, all: number) =>
     `${name} ${got}/${all}` + (got < all ? `(${all - got}건 빠짐)` : '');
   return [
     ...(screens ? [part('시안', placed, screens)] : []),
     ...(refs ? [part('질문·설명', linked, refs)] : []),
-    problems ? '버튼 문제 ' + problems + '건' : '버튼 문제 없음',
+    problems ? '확인할 곳 ' + problems + '건' : '찾은 문제 없음',
+    ...(unsure === undefined
+      ? ['시안과 맞춰 보지 않은 버전']
+      : unsure
+        ? ['앱이 확인하지 못한 것 ' + unsure + '건']
+        : []),
   ].join(' · ');
 }
