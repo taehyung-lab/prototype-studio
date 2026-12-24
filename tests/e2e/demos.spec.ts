@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
 import type { z } from 'zod';
+import { demoSandbox } from '../../src/features/demos/model/demo-address';
 import { createDemos, readDemoAddress, runDemoCommand, type Demos } from '../../server/demos';
 
 /** 개발 서버 대신 이 과정에서 실제 저장·작업·버튼 검사를 돌리고, AI 답만 가짜로 준다. Codex를 부르지 않는다. */
@@ -12,17 +13,19 @@ const note = (refs: string[], text: string, status = '합의') => ({
   screens: ['list'],
   status,
   text,
+  adds: [],
   shown: '시연에 있음',
   reason: '',
 });
-const script = `Demo.screen('list',(el)=>{el.innerHTML='<h1>예약 목록</h1><p class="n"></p><button class="add">예약 등록</button><button>검색</button><button>초기화</button>';
+const script = `Demo.screen('list',(el)=>{el.innerHTML='<h1>예약 목록</h1><p class="n"></p><form><button data-from="a1i1.2">예약 등록</button></form><button class="down" data-from="a1i1.3">다운로드</button>';
 el.querySelector('.n').textContent='예약 '+Demo.db.bookings.length+'건 · '+Demo.rules.price()+'원';
-el.querySelector('.add').onclick=()=>{Demo.db.bookings.push({id:Demo.nextId('bookings')});Demo.redraw()}});`;
+el.querySelector('form').onsubmit=e=>{e.preventDefault();Demo.db.bookings.push({id:Demo.nextId('bookings')});Demo.redraw()};
+el.querySelector('.down').onclick=()=>Demo.unknown('다운로드')});`;
 const rule = (price: number) => ({
   name: 'price',
   meaning: '예약 금액',
   refs: ['a1i1q1'],
-  assumed: '금액은 자료에 없음',
+  quote: price === 1000 ? '이름으로 찾습니다' : `금액을 ${price}원으로`,
   code: `()=>${price}`,
   examples: [{ args: '[]', expected: String(price) }],
 });
@@ -36,6 +39,14 @@ const none = {
   tasks: [],
 };
 function reply(prompt: string): unknown {
+  if (prompt.startsWith('첨부한 시안'))
+    return {
+      items: [
+        { kind: '제목', text: '예약 목록', value: '', sample: false },
+        { kind: '버튼', text: '예약 등록', value: '', sample: false },
+        { kind: '버튼', text: '다운로드', value: '', sample: false },
+      ],
+    };
   if (prompt.startsWith('자료를 시연의'))
     return {
       screens: [{ id: 'list', unit: 'a1', menu: '예약', title: '예약 목록', from: ['a1i1'] }],
@@ -98,7 +109,7 @@ const test = base.extend<{ ai: Answers; server: { demos: Demos } }>({
             );
             await route.fulfill({
               contentType: 'text/html; charset=utf-8',
-              headers: { 'Content-Security-Policy': 'sandbox allow-scripts' },
+              headers: { 'Content-Security-Policy': demoSandbox },
               body: await server.demos.html(id, number, pictures),
             });
           } else
@@ -208,7 +219,9 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
 }) => {
   await start(page);
   await expect(page.getByRole('button', { name: '1차 시연 v1' })).toBeVisible();
-  await expect(page.getByText('시안 1/1 · 질문·설명 2/2 · 버튼 문제 없음')).toBeVisible();
+  await expect(
+    page.getByText('시안 1/1 · 질문·설명 2/2 · 시안과 다른 곳·버튼 오류 없음')
+  ).toBeVisible();
   expect(Math.max(...ai.pictures)).toBe(2);
   expect(ai.prompts.join()).not.toContain('secret-token');
   const shell = page.frameLocator('iframe[title$="시연"]');
@@ -217,6 +230,16 @@ test('기획안을 넣으면 넓은 시연과 정리본이 나오고, 고친 내
   await expect(stage(page).getByText('예약 2건')).toBeVisible();
   await expect(shell.getByText('이름으로 예약을 찾는다')).toBeVisible();
   await expect(shell.getByAltText('원래 시안')).toBeVisible();
+  await stage(page).getByRole('button', { name: '다운로드' }).click();
+  await expect(stage(page).getByText('자료에 동작이 없습니다: 다운로드')).toBeVisible();
+  // 회의자료처럼 종합한 정리도 따로 본다.
+  await shell.getByRole('button', { name: '전체 정리' }).click();
+  const whole = shell.getByRole('article', { name: '전체 정리' });
+  await expect(whole.getByText('합의 1건')).toBeVisible();
+  await expect(whole.getByText('이름으로 예약을 찾는다')).toBeVisible();
+  await expect(whole.getByText('자료에 동작이 없는 것 1건')).toBeVisible();
+  await shell.getByRole('button', { name: '예약 목록' }).click();
+  await expect(whole).toBeHidden();
   // 시연은 브라우저의 너비를 모두 쓴다.
   const box = await page.locator('iframe').boundingBox();
   expect(box!.width).toBe(page.viewportSize()!.width);
@@ -250,6 +273,20 @@ test('요청이 모호하면 묻고, 요청 글을 고쳐 다시 보낼 수 있�
   await page.getByLabel('고칠 내용').fill('금액을 300원으로 바꿔 주세요');
   await page.getByRole('button', { name: '시연에 반영' }).click();
   await expect(stage(page).getByText('300원')).toBeVisible();
+});
+test('필수 칸이 비어 저장하지 못하면 앱이 비어 있는 칸의 이름을 알린다', async ({ page }) => {
+  await start(page);
+  await stage(page)
+    .locator('body')
+    .evaluate(() => {
+      (window as unknown as { Demo: { missing(names: string[]): void } }).Demo.missing([
+        '회원 이름 *',
+        '대출일 *',
+      ]);
+    });
+  await expect(
+    stage(page).getByText('비어 있어 저장하지 않았습니다: 회원 이름, 대출일')
+  ).toBeVisible();
 });
 test('다음 회차 자료는 기존 합의를 바꾸지 않고, 다른 내용을 보여 고르게 한다', async ({ page }) => {
   await start(page);

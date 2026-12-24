@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Plugin } from 'vite';
 import {
   countLinks,
+  unknownActions,
   keepAgreed,
   versionName,
   type ChangeRequest,
@@ -16,6 +17,7 @@ import {
   type DemoView,
   type DemoWork,
 } from '../src/features/demos/model/demo';
+import { demoSandbox } from '../src/features/demos/model/demo-address';
 import { demoHtml } from '../src/features/demos/model/demo-html';
 import { toUnits, type DemoMaterial } from '../src/features/demos/model/materials';
 import { runCodex } from './codex';
@@ -77,7 +79,7 @@ export function createDemos({
 }: {
   folder: string;
   ask: AskAI;
-  check?: (demo: Demo, signal: AbortSignal) => Promise<Problems>;
+  check?: (demo: Demo, signal: AbortSignal, source: string) => Promise<Problems>;
   parallel?: number;
   onLog?: (entry: object) => void;
 }) {
@@ -93,6 +95,15 @@ export function createDemos({
     await rename(temporary, path);
   }
   const read = async <T>(path: string) => JSON.parse(await readFile(path, 'utf8')) as T;
+  /** 시안의 항목을 따로 읽기 전에 만든 버전도 열리게 한다. 그 버전은 시안과 대조하지 않는다. */
+  const readDemo = async (path: string): Promise<Demo> => {
+    const demo = await read<Demo>(path);
+    return {
+      ...demo,
+      items: demo.items ?? {},
+      notes: demo.notes.map((n) => ({ ...n, adds: n.adds ?? [] })),
+    };
+  };
   /** 진행 표시와 만드는 중인 시연은 자주 바뀐다. 시연마다 앞의 저장이 끝난 뒤 순서대로 쓴다. */
   const saving = new Map<string, Promise<void>>();
   function queue(id: string, file: string, value: unknown) {
@@ -189,17 +200,22 @@ export function createDemos({
   async function finish(
     r: DemoRecord,
     demo: Demo,
-    version: Omit<DemoVersion, 'number' | 'createdAt' | 'counts'>
+    version: Omit<DemoVersion, 'number' | 'createdAt' | 'counts'>,
+    more: DemoMaterial[] = []
   ) {
+    const materials = [...r.materials, ...more];
     const number = r.versions.length + 1;
     await write(at(r.id, 'v' + number + '.json'), demo);
+    // 버전을 저장한 뒤에만 자료를 더한다. 저장에 실패해 이어 할 때 같은 자료가 두 번 들어가지 않는다.
+    r.materials = materials;
+    if (more.length) r.rounds = [...r.rounds, more.length];
     r.versions = [
       ...r.versions,
       {
         ...version,
         number,
         createdAt: new Date().toISOString(),
-        counts: countLinks(demo, toUnits(r.materials)),
+        counts: countLinks(demo, toUnits(materials)),
       },
     ];
   }
@@ -209,7 +225,7 @@ export function createDemos({
     let ended: DemoWork;
     const tools = {
       ask: asker(r.id, job.run, signal),
-      check: (demo: Demo) => check(demo, signal),
+      check: (demo: Demo, source: string) => check(demo, signal, source),
       progress(step: string, done = 0, total = 0) {
         Object.assign(job, { step, done, total });
         void save(r).catch(() => {});
@@ -228,16 +244,12 @@ export function createDemos({
         const round = latest.round + +!!more.length;
         const { demo, summary, changed } = await changeDemo(
           tools,
-          await read<Demo>(at(r.id, 'v' + latest.number + '.json')),
+          await readDemo(at(r.id, 'v' + latest.number + '.json')),
           change,
           { round, units: toUnits(r.materials), added: toUnits(more, r.materials.length) }
         );
         signal.throwIfAborted();
-        if (more.length) {
-          r.materials = [...r.materials, ...more];
-          r.rounds = [...r.rounds, more.length];
-        }
-        await finish(r, demo, { round, request: change.text, summary, changed });
+        await finish(r, demo, { round, request: change.text, summary, changed }, more);
       }
       ended = { ...job, state: 'done', change: undefined, ms: Date.now() - started };
     } catch (e) {
@@ -298,7 +310,7 @@ export function createDemos({
     async view(id: string): Promise<DemoView> {
       const r = await find(id);
       const latest = r.versions.at(-1);
-      const demo = latest && (await read<Demo>(at(id, 'v' + latest.number + '.json')));
+      const demo = latest && (await readDemo(at(id, 'v' + latest.number + '.json')));
       return {
         ...summary(r),
         materials: r.materials.map(({ name, type, gaps = [] }) => ({ name, type, gaps })),
@@ -308,9 +320,7 @@ export function createDemos({
             : []
         ),
         problems: demo?.problems ?? [],
-        assumed: (demo?.base.rules ?? []).flatMap((x) =>
-          x.assumed ? [{ meaning: x.meaning, assumed: x.assumed }] : []
-        ),
+        unknown: unknownActions(demo?.scripts ?? {}),
       };
     },
     /** 그림 하나를 내용의 지문으로 저장한다. */
@@ -396,7 +406,7 @@ export function createDemos({
       const r = await find(id);
       if (running.has(id)) throw new DemoError('active');
       const path = at(id, 'v' + r.versions.length + '.json');
-      const demo = await read<Demo>(path);
+      const demo = await readDemo(path);
       await write(path, {
         ...demo,
         notes: keepAgreed(demo.notes, note),
@@ -408,7 +418,7 @@ export function createDemos({
       const r = await find(id);
       const version = number === undefined ? undefined : r.versions[number - 1];
       if (number !== undefined && !version) throw new DemoError('unknown');
-      const demo = await read<Demo>(
+      const demo = await readDemo(
         at(id, version ? 'v' + version.number + '.json' : 'now.json')
       ).catch(() => {
         throw new DemoError('unknown');
@@ -428,6 +438,9 @@ export function createDemos({
         demo,
         products: products(r),
         pictures,
+        names: Object.fromEntries(
+          toUnits(r.materials).flatMap((u) => u.screens.map((s) => [s.id, s.label]))
+        ),
       });
     },
     async close() {
@@ -585,7 +598,7 @@ export function demoStudio(ask: AskAI = runCodex): Plugin {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',
                 // 주소로 바로 열어도 앱의 권한 없이 돈다.
-                'Content-Security-Policy': 'sandbox allow-scripts',
+                'Content-Security-Policy': demoSandbox,
               })
               .end(html);
             return;

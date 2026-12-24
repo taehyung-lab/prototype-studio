@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { DemoMaterial, Unit } from './materials';
+import { addition, quoted, type Item } from './source';
 
 /**
  * 시연 한 버전. AI가 정하는 것과 앱이 맡는 것을 나눈다.
- * AI: 메뉴와 화면(screens), 함께 쓰는 자료(tables)와 규칙(rules), 모양(css), 정리글(notes), 화면 코드(script).
- * 앱: 왼쪽 메뉴와 정리본, 격리, 자료 보관, 번호 대조, 버튼 검사, 버전.
+ * AI: 시안의 항목 읽기(items), 화면(screens), 함께 쓰는 자료(tables)와 규칙(rules), 모양(css), 정리글(notes), 화면 코드(script).
+ * 앱: 왼쪽 메뉴와 정리본, 격리, 자료 보관, 번호 대조, 화면과 시안의 대조, 버튼 검사, 버전.
  */
 const id = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 export const screen = z.object({
@@ -25,8 +26,8 @@ export const rule = z.object({
   name: id,
   meaning: z.string(),
   refs: z.array(z.string()),
-  /** 자료에 없어서 정한 부분. 없으면 빈 글자. */
-  assumed: z.string(),
+  /** 이 규칙을 말한 자료의 글을 그대로 옮긴 것. */
+  quote: z.string(),
   code: z.string(),
   examples: z.array(z.object({ args: z.string(), expected: z.string() })),
 });
@@ -37,6 +38,8 @@ export const decision = z.object({
   screens: z.array(z.string()),
   status: z.enum(noteStatuses),
   text: z.string(),
+  /** 글이 화면에 두라고 직접 말한 항목. */
+  adds: z.array(addition),
 });
 export const note = decision.extend({
   shown: z.enum(['시연에 있음', '일부만', '없음']),
@@ -69,20 +72,24 @@ export const planAnswer = z.object({
   columns: z.array(z.object({ table: z.string(), name: id, values: z.string(), fill: z.string() })),
   notes: z.array(note.extend({ replaces: z.string() })),
   screens: z.array(screen),
-  tasks: z.array(z.object({ unit: z.string(), what: z.string() })),
+  /** notes는 이 일의 근거가 되는 기존 정리글이다. */
+  tasks: z.array(z.object({ unit: z.string(), what: z.string(), notes: z.array(z.string()) })),
 });
 
 export type Screen = z.infer<typeof screen>;
 export type Table = z.infer<typeof table>;
 export type Rule = z.infer<typeof rule>;
 export type Decision = z.infer<typeof decision>;
-export type NoteText = z.infer<typeof note>;
+/** lost는 화면에 두려 했지만 자료에서 그 말을 찾지 못해 뺀 항목이다. */
+export type NoteText = z.infer<typeof note> & { lost?: string[] };
 /** proposal은 새 자료가 이미 합의한 내용과 다를 때의 새 내용이다. 개발자가 고르기 전에는 기존 합의를 유지한다. */
 export type Note = NoteText & { id: string; proposal?: NoteText & { round: number } };
 export type Demo = {
   screens: Screen[];
   base: z.infer<typeof baseAnswer>;
   notes: Note[];
+  /** 시안 번호 → 시안에서 읽은 항목. */
+  items: Record<string, Item[]>;
   /** 묶음마다의 화면 코드. 키는 묶음 번호다. */
   scripts: Record<string, string>;
   /** 자동으로 고친 뒤에도 남은 문제. */
@@ -138,11 +145,11 @@ export type DemoView = DemoSummary & {
   materials: { name: string; type: DemoMaterial['type']; gaps: string[] }[];
   proposals: { id: string; text: string; proposal: string; round: number }[];
   problems: string[];
-  /** 자료에 없어서 AI가 정한 규칙. */
-  assumed: { meaning: string; assumed: string }[];
+  /** 자료에 동작이 없어 누르면 그렇게 알리는 것. */
+  unknown: string[];
 };
 
-/** 원본의 모든 시안이 정확히 한 화면에 있고, 화면 이름이 겹치지 않는지 본다. 빠진 시안은 '참고' 화면에 모아 둔다. */
+/** 원본의 모든 시안이 정확히 한 화면에 있고, 화면 이름이 겹치지 않는지 본다. 빠진 시안은 '참고' 화면에 모아 둔다. 시안도 화면을 말하는 글도 없는 묶음은 화면 없이 정리본에만 둔다. */
 export function placeScreens(answered: Screen[], units: Unit[]) {
   const taken = new Set<string>();
   const ids = new Set<string>();
@@ -158,8 +165,7 @@ export function placeScreens(answered: Screen[], units: Unit[]) {
   }
   for (const u of units) {
     const lost = u.screens.map((s) => s.id).filter((x) => !taken.has(x));
-    const none = !screens.some((s) => s.unit === u.id);
-    if (lost.length || none)
+    if (lost.length)
       screens.push({
         id: 'rest_' + u.id,
         unit: u.id,
@@ -178,6 +184,17 @@ export const missingRefs = (
   const got = new Set(notes.flatMap((n) => [...n.refs, ...(n.proposal?.refs ?? [])]));
   return refs.filter((r) => !got.has(r));
 };
+/** 자료의 글을 그대로 옮겨 근거로 댄 규칙만 쓴다. */
+export const soundRules = (rules: Rule[], source: string) =>
+  rules.filter((r) => quoted(r.quote, source));
+/** 자료에 동작이 없다고 표시한 것. */
+export const unknownActions = (scripts: Demo['scripts']) => [
+  ...new Set(
+    Object.values(scripts).flatMap((s) =>
+      [...s.matchAll(/\.unknown\(\s*(['"`])([^'"`$]+)\1/g)].map((m) => m[2]!)
+    )
+  ),
+];
 /** 원본에 없는 번호와 화면을 지운다. 근거가 하나도 남지 않으면 근거 없는 문장이므로 뺀다. */
 export function soundNotes<T extends Decision>(notes: T[], refs: Set<string>, screens: Screen[]) {
   const known = new Set(screens.map((s) => s.id));
@@ -200,17 +217,26 @@ export function settleShown<T extends NoteText & { id: string }>(
   return notes.map((n) => {
     const due = screens.filter((s) => reports[s.unit] && n.screens.includes(s.id));
     if (!due.length) return n;
+    // 정해지지 않은 내용은 시연에 넣지 않는 것이 맞다. 빠졌다고 알리지 않는다.
+    const undecided = n.status === '미확정' || n.status === '요청';
     const mine = [...new Set(due.map((s) => s.unit))].flatMap((u) =>
       reports[u]!.filter((r) => r.note === n.id)
     );
     const lost = due.filter((s) => !mine.some((r) => r.screens.includes(s.id)));
     const reasons = [
       ...new Set(mine.map((r) => r.reason.trim()).filter(Boolean)),
-      ...(lost.length ? ['들어가지 않은 화면: ' + lost.map((s) => s.title).join(', ')] : []),
+      ...(lost.length && !undecided
+        ? ['들어가지 않은 화면: ' + lost.map((s) => s.title).join(', ')]
+        : []),
     ];
     return {
       ...n,
-      shown: lost.length === due.length ? '없음' : reasons.length ? '일부만' : '시연에 있음',
+      shown:
+        lost.length === due.length
+          ? '없음'
+          : lost.length || reasons.length
+            ? '일부만'
+            : '시연에 있음',
       reason: reasons.join(' '),
     };
   });

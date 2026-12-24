@@ -4,7 +4,7 @@ import { download } from '@/features/workshop';
 import { Button } from '@/shared/ui/button';
 import { Textarea } from '@/shared/ui/textarea';
 import { Spinner } from '@/shared/ui/spinner';
-import { demoAddress } from '../model/demo-address';
+import { demoAddress, demoPermissions } from '../model/demo-address';
 import { versionName } from '../model/demo';
 import { useDemo } from '../model/use-demos';
 import { useMaterials } from '../model/use-materials';
@@ -46,7 +46,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
   const busy = work?.state === 'running';
   const old = version !== latest;
   const failure = change.error ?? run.error ?? file.error;
-  const checks = d.proposals.length + d.problems.length + d.assumed.length;
+  const checks = d.proposals.length + d.problems.length;
   const toggle = (name: typeof panel) => setPanel((now) => (now === name ? undefined : name));
   const send = (request: string, more = false) =>
     change.mutate(
@@ -252,17 +252,13 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
           ))}
           {d.problems.map((p) => (
             <p key={p}>
-              <b>고치지 못한 문제</b> {p}
+              <b>시안과 다르거나 고치지 못한 곳</b> {p}
             </p>
           ))}
-          {d.assumed.length > 0 && (
+          {d.unknown.length > 0 && (
             <details>
-              <summary>자료에 없어 AI가 정한 규칙 {d.assumed.length}개</summary>
-              {d.assumed.map((a) => (
-                <p key={a.meaning}>
-                  <b>{a.assumed}</b> {a.meaning}
-                </p>
-              ))}
+              <summary>자료에 동작이 없는 버튼 {d.unknown.length}개</summary>
+              <p>{d.unknown.join(' · ')}</p>
             </details>
           )}
           <details>
@@ -295,7 +291,7 @@ export function DemoPage({ id, back }: { id: string; back: () => void }) {
           ref={frame}
           title={d.title + ' 시연'}
           src={address}
-          sandbox="allow-scripts"
+          sandbox={demoPermissions}
         />
       ) : (
         <p className="demo-empty">

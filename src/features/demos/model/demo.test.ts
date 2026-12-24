@@ -8,6 +8,7 @@ import {
   mergeRules,
   missingRefs,
   placeScreens,
+  settleShown,
   soundNotes,
   unknownNames,
   type Demo,
@@ -38,6 +39,7 @@ const text = (over: Partial<NoteText> = {}): NoteText => ({
   screens: ['list'],
   status: '합의',
   text: '이름으로 찾는다',
+  adds: [],
   shown: '시연에 있음',
   reason: '',
   ...over,
@@ -46,14 +48,14 @@ const rule = (over: Partial<Rule> = {}): Rule => ({
   name: 'price',
   meaning: '',
   refs: ['a1i1q1'],
-  assumed: '',
+  quote: '',
   code: '(db)=>1',
   examples: [],
   ...over,
 });
 
 describe('빠짐없이 확인', () => {
-  it('AI가 빠뜨린 시안은 참고 화면에 모으고, 두 번 넣거나 지어낸 시안은 받지 않는다', () => {
+  it('AI가 빠뜨린 시안은 참고 화면에 모으고, 두 번 넣거나 지어낸 시안은 받지 않고, 시안 없는 묶음에 화면을 지어내지 않는다', () => {
     const units = [unit('a1', ['a1i1', 'a1i2', 'a1i3']), unit('b1', [])];
     const placed = placeScreens(
       [screen('list', ['a1i1', '없는것']), screen('again', ['a1i1']), screen('list', ['a1i2'])],
@@ -62,7 +64,6 @@ describe('빠짐없이 확인', () => {
     expect(placed.map((s) => [s.id, s.from])).toEqual([
       ['list', ['a1i1']],
       ['rest_a1', ['a1i2', 'a1i3']],
-      ['rest_b1', []],
     ]);
   });
   it('정리글이 다루지 않은 번호를 찾고, 원본에 없는 번호만 인용한 글은 뺀다', () => {
@@ -106,6 +107,20 @@ describe('코드의 이름 대조', () => {
       unknownNames("Demo.rules.price();Demo.db.bookings;form.rules.any;Demo.go('list')", demo)
     ).toEqual([]);
   });
+});
+it('합의가 들어가지 않은 화면은 알리고, 정해지지 않은 글은 빠졌다고 알리지 않되 옛 표시도 남기지 않는다', () => {
+  const settle = (status: NoteText['status'], shownOn: string[]) => {
+    const [n] = settleShown(
+      [{ ...text({ status, screens: ['list', 'form'] }), id: 'n1' }],
+      [screen('list', []), screen('form', [])],
+      { a1: [{ note: 'n1', screens: shownOn, reason: '' }] }
+    );
+    return [n!.shown, n!.reason];
+  };
+  expect(settle('합의', ['list'])).toEqual(['일부만', '들어가지 않은 화면: form']);
+  expect(settle('합의', ['list', 'form'])).toEqual(['시연에 있음', '']);
+  expect(settle('미확정', [])).toEqual(['없음', '']);
+  expect(settle('요청', ['list'])).toEqual(['일부만', '']);
 });
 it('고칠 조각이 정확히 한 번 나올 때만 바꾼다', () => {
   expect(

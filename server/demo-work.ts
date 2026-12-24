@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   applyEdits,
   baseAnswer,
@@ -16,6 +16,7 @@ import {
   rulesAnswer,
   settleShown,
   soundNotes,
+  soundRules,
   unknownNames,
   type ChangeRequest,
   type Demo,
@@ -24,12 +25,21 @@ import {
   type Rule,
   type Screen,
 } from '../src/features/demos/model/demo';
+import {
+  readItem,
+  soundAdds,
+  viewItems,
+  viewsOf,
+  type Drawn,
+  type Item,
+} from '../src/features/demos/model/source';
 import type { Unit } from '../src/features/demos/model/materials';
 import type { Problems } from './demo-check';
 
 /**
  * 시연 만들기와 고치기. 저장은 하지 않는다(demos.ts).
- * 만들기: 메뉴와 정리글, 공통 자료를 먼저 정하고 → 화면마다 적용할 정리글을 모두 받아 묶음별로 동시에 코드를 쓰고 → 앱이 대조하고 눌러 본 뒤 고친다.
+ * 자료에 있는 것만 쓴다. 화면의 항목은 시안에서 읽은 것과 글이 직접 말한 것뿐이고, 앱이 번호로 대조한다.
+ * 만들기: 시안의 항목과 정리글을 읽고 → 그 항목으로 공통 자료를 정하고 → 묶음별로 동시에 코드를 쓰고 → 앱이 시안과 대조하고 눌러 본 뒤 고친다.
  * 고치기: 무엇을 바꿀지 먼저 정하고 → 관련된 묶음의 코드만 일부 바꾸고 → 같은 검사를 거친다.
  */
 export type Ask = <T extends z.ZodType>(
@@ -41,7 +51,8 @@ export type Ask = <T extends z.ZodType>(
 ) => Promise<z.infer<T>>;
 export type Tools = {
   ask: Ask;
-  check: (demo: Demo) => Promise<Problems>;
+  /** source는 자료의 모든 글이다. */
+  check: (demo: Demo, source: string) => Promise<Problems>;
   /** 지금 하는 일과 끝난 묶음 수. */
   progress: (step: string, done?: number, total?: number) => void;
   /** 묶음 하나가 끝날 때마다 볼 수 있는 데까지의 시연. */
@@ -55,25 +66,80 @@ const statusGuide =
 const noteGuide =
   '자료의 [ ] 번호를 빠짐없이 다룬다. 같은 결정이면 묶어 refs에 번호를 모두 적고, 문장에 쓴 사실이 다른 번호에서 왔으면 그 번호도 적는다. text는 무엇을 어떻게 하기로 했는지 한두 문장이고 지어내지 않는다. ' +
   statusGuide +
-  'screens에는 이 내용이 보이거나 적용되는 화면 id를 전체 화면에서 모두 적는다. 다른 묶음의 화면도 빠뜨리지 않는다.';
+  `screens에는 이 내용이 보이거나 적용되는 화면 id를 전체 화면에서 모두 적는다. 다른 묶음의 화면도 빠뜨리지 않는다.
+adds는 시안에 없는 항목을 화면에 두기로 글이나 채택된 답변의 그림이 직접 말한 것이다. quote에는 그렇게 말한 글을 자료에서 이어진 한 부분만 글자 그대로 옮긴다. 업무, 이관, 정책, 동작만 말하고 화면의 항목을 말하지 않았으면 비운다. 이미 시안에 있으면 적지 않는다. 시안이 있는 화면에는 합의한 것만 적는다. 시안이 없는 화면은 글이 말한 제목, 칸, 열, 버튼이 모두 adds가 된다. adds의 places에는 글과 답변 그림이 가리킨 바로 그 시안의 번호를 적는다. 모든 페이지처럼 화면 전체를 말했거나 시안이 없는 화면이면 화면 id를 적는다. 답변 그림이 보여 주는 화면이나 팝업이 시안에 없으면 비슷한 다른 시안에 두지 말고 비운다. uses에는 글이 바꾸려는 지금의 조작에서 고르거나 누르는 항목의 이름을 글에 나온 대로 모두 적는다(예: 고른 뒤 확인을 누르는 과정을 줄이자고 했으면 고르는 항목과 확인). 새로 두기만 하면 비운다. replaces는 이 항목 때문에 없어지는 시안 항목의 이름이고 없으면 비운다.`;
 const shownGuide =
   ' shown은 시연에서 실제로 볼 수 있는지이고, 일부만이거나 없음이면 reason에 이유를 적는다.';
-const codeGuide = `브라우저에서 그대로 실행할 자바스크립트다. 화면마다 Demo.screen('id', (el, ctx) => {...})를 한 번 부른다. 쓸 수 있는 것: Demo.db.표이름은 행 객체의 배열이고 직접 읽고 바꾼다. 공통 자료에 없는 열은 쓰지 않는다. Demo.rules.이름(인자)은 공통 규칙이고 같은 판정이나 계산을 직접 다시 쓰지 않는다. Demo.nextId('표이름'), Demo.go('화면id', {값}), Demo.redraw(), Demo.modal(html, (box, close) => {...}), Demo.toast('문구'), Demo.esc(값), Demo.context(화면을 옮겨도 남길 값의 객체). 다른 전역(window, location, fetch, localStorage, 외부 주소, eval)은 쓰지 않는다.
-모든 화면은 왼쪽 메뉴에서 바로 열린다. 로그인하지 않았거나 앞 화면에서 대상을 고르지 않았어도 막지 말고, 쓸 수 있는 첫 값을 기본으로 채워 내용이 있는 상태를 먼저 보여 준다. 로그인 전, 선택 전, 빈 결과, 오류 같은 다른 상태의 시안은 그 화면 안에서 바꿔 볼 수 있게 한다.
-저장·검색·수정·상태 변경·다음 업무로 넘기기가 실제로 자료를 바꾸고 다른 화면에 보여야 한다. 동작하지 않는 버튼을 두지 않는다. 고르지 않은 일괄 동작은 실행하지 않고 안내한다. 외부 연동과 인쇄는 흉내 내고 '시연용'이라고 적는다. 미확정 내용은 해당 자리에 <span class="tag">미확정</span>을 붙인다. 왼쪽 메뉴와 정리글은 앱이 그리니 시안의 바깥 메뉴는 만들지 않는다.`;
-const baseGuide = `tables: 둘 이상의 메뉴가 함께 읽고 바꾸는 가상 자료다. 표마다 3~8행이고 첫 열은 id다. 표와 열은 영문이며 표끼리 id가 맞아야 한다. 등록·상세 화면이 저장하고 보여 줄 항목까지 열에 모두 넣는다. 여기 없는 열은 아무도 쓰지 못한다. columns의 values에는 허용값이나 형식을 적는다(예: 진행중|예정|종료, YYYY-MM-DD HH:mm). 실명은 가상이다.
-rules: 둘 이상의 메뉴가 같은 결과를 내야 하는 금액 계산, 상태 판정, 중복 확인, 조회 권한을 순수 함수로 한 번 정한다. meaning은 하는 일을 한 문장으로만 적고 계산 예는 examples에만 적는다. code는 "(db, 인자...) => 결과" 형태의 자바스크립트 식이고 값을 바꾸지 않는다. refs는 근거 번호, 자료에 없어서 정한 부분은 assumed에 적고 없으면 빈 글자다. examples는 경계를 포함해 3개 이상이고 args는 db를 뺀 인자의 JSON 배열, expected는 결과의 JSON이다.`;
+const readGuide = `첨부한 시안 한 화면(여러 장이면 위에서부터 이어진 한 화면이다)에서 바깥 메뉴와 맨 위·맨 아래 띠를 뺀 본문의 항목을 보이는 순서대로 빠짐없이 적는다. 보이는 글자만 적고 짐작해 더하지 않는다. text는 항목의 이름이다. 입력칸과 선택상자는 옆이나 위에 적힌 이름을, 이름이 없으면 안에 보이는 글자를 적는다. value는 안에 보이는 값이나 흐린 안내 글자이고 없으면 비운다. 글자가 없는 아이콘 버튼은 [달력]처럼 모양을 적는다. 표는 열 이름을 '표의 열'로 적고 첫 행의 값은 그 열의 value에 적는다. 표의 행 안에 있는 버튼과 체크박스, 반복되는 같은 묶음은 한 번만 적는다. sample은 화면의 구성이 아니라 그때의 자료 때문에 보이는 것이면 true다: 건수, 쪽 번호, 골라 두거나 등록해 둔 자료의 이름과 그것을 지우는 표시. 이름이 정해진 제목, 칸, 열, 버튼, 안내 글은 false다.`;
+const codeGuide = `브라우저에서 그대로 실행할 자바스크립트다. 화면마다 Demo.screen('id', (el, ctx) => {...})를 한 번 부른다. 쓸 수 있는 것: Demo.db.표이름은 행 객체의 배열이고 직접 읽고 바꾼다. 공통 자료에 없는 열은 쓰지 않는다. Demo.rules.이름(인자)은 공통 규칙이고 같은 판정이나 계산을 직접 다시 쓰지 않는다. Demo.nextId('표이름'), Demo.go('화면id', {view: '시안 번호', ...값}), Demo.redraw(), Demo.modal(html, (box, close) => {...}), Demo.toast('문구'), Demo.unknown('버튼 이름'), Demo.missing(['비어 있는 항목 이름']), Demo.esc(값), Demo.context(화면을 옮겨도 남길 값의 객체). 다른 전역(window, location, fetch, localStorage, 외부 주소, eval)은 쓰지 않는다.
+[상태] ctx.view는 지금 보여 줄 시안 번호다(시안이 없는 화면은 화면 id). 맡은 화면의 from에 있는 모든 시안을 그 시안대로 그린다. 팝업 시안이면 바로 Demo.modal로 팝업을 연다. 어느 상태를 먼저 열어도 그려져야 한다. 같은 화면의 다른 시안으로 넘어가는 것도 Demo.go로 view를 바꾼다. 앞 화면에서 고른 것이 없으면 공통 자료에서 그 시안처럼 내용이 채워진 행을 쓴다.
+[항목] 그 시안의 항목 목록에 있는 것을 모두 두고, 목록에 없는 칸, 열, 버튼, 링크, 안내 글은 두지 않는다. button, a, input, select, textarea, th에는 모두 data-from="항목 번호"를 붙인다. 행마다 반복되면 같은 번호를 쓴다. 이름과 종류(입력칸 input·textarea, 선택상자 select, 체크박스·라디오 input, 버튼·탭 button, 표의 열 th)를 목록과 같게 하고, 입력칸과 선택상자에는 aria-label로 목록의 이름을 붙인다. 선택상자의 선택지, 안내 글, 오류 글도 자료에 있는 것만 쓴다. (자료에 따라 다름)이 붙은 항목은 시안의 값이 아니라 실제 자료로 보여 준다.
+[동작] 입력, 등록, 저장, 수정, 삭제, 검색, 초기화, 정렬, 쪽 넘기기, 열고 닫기, 이름이 같은 화면으로 이동처럼 이름이 곧 동작인 것은 실제로 움직인다. 저장하면 공통 자료가 바뀌고 목록과 다른 화면에 보여야 하며, 팝업을 열고 닫아도 입력하던 값이 남아야 한다. 계산, 판정, 권한, 막는 조건은 자료에 적힌 것만 넣는다. 필수 항목이 비어 막을 때는 비어 있는 항목의 이름을 모두 Demo.missing으로 알린다. 무엇을 하는지 자료로 알 수 없으면 만들지 말고 Demo.unknown을 부른다. 왼쪽 메뉴와 정리글은 앱이 그리니 시안의 바깥 메뉴는 만들지 않는다.`;
+const baseGuide = `tables: 화면들이 함께 읽고 바꾸는 가상 자료다. 등록·수정 화면의 입력칸과 목록의 열에서 표와 열을 정한다. 항목 목록에 있는 칸과 열을 빠짐없이 담고, 목록이나 글에 없는 항목의 열은 만들지 않는다(id와 다른 표를 가리키는 id는 예외). 표마다 3~8행이고 첫 열은 id다. 표와 열은 영문이며 표끼리 id가 맞아야 한다. 값은 시안에 보이는 값의 형식을 따르고 사람과 공연·회사 이름은 가상으로 바꾼다. columns의 values에는 한글 항목 이름과 허용값이나 형식을 적는다(예: 대출 상태: 대출중|반납).
+rules: 자료의 글이 정한 금액 계산, 상태 판정, 중복 확인, 조회 권한 가운데 둘 이상의 화면이 같은 결과를 내야 하는 것만 순수 함수로 정한다. quote에는 그 규칙을 말한 글을 자료에서 이어진 한 부분만 글자 그대로 옮긴다. 옮길 글이 없으면 규칙을 만들지 않는다. 자료가 정하지 않은 경우는 짐작해 나누지 말고 빈 글자나 null을 돌려준다. meaning은 하는 일을 한 문장으로만 적고 계산 예는 examples에만 적는다. code는 "(db, 인자...) => 결과" 형태의 자바스크립트 식이고 값을 바꾸지 않는다. refs는 근거 번호다. examples는 경계를 포함해 3개 이상이고 args는 db를 뺀 인자의 JSON 배열, expected는 결과의 JSON이다.`;
 
 const list = (screens: Screen[]) => screens.map((s) => `${s.id} ${s.menu} > ${s.title}`).join(', ');
 const ruleList = (rules: Rule[]) =>
   rules
-    .map((r) => `Demo.rules.${r.name} — ${r.meaning} ${r.code.slice(0, r.code.indexOf('=>'))}`)
+    .map(
+      (r) =>
+        // 받을 수 있는 값은 이름만으로 알 수 없어 예를 함께 준다.
+        `Demo.rules.${r.name} — ${r.meaning} ${r.code.slice(0, r.code.indexOf('=>'))} 예: ${r.examples.map((x) => x.args + '→' + x.expected).join(' ')}`
+    )
     .join('\n');
 const shared = (demo: Pick<Demo, 'base' | 'screens'>) =>
   `공통 스타일(이미 적용됨): ${demo.base.css}\n공통 자료(이미 들어 있음): ${JSON.stringify(demo.base.tables)}\n공통 규칙(부를 때 db는 뺀다): ${ruleList(demo.base.rules)}\n전체 화면: ${list(demo.screens)}`;
 const pictureOrder = (u: Unit) =>
   '첨부 그림 순서: ' + (u.pictures.map((p, i) => i + 1 + '=' + p.of).join(', ') || '없음');
 const about = (u: Unit) => `### 묶음 ${u.id} · ${u.product}\n${u.text}`;
+
+const sourceOf = (units: Unit[]) => units.map((u) => u.text).join('\n');
+const itemLine = (x: Item) =>
+  `${x.id} ${x.kind} ${x.text}${x.value ? ' (' + x.value + ')' : ''}${x.sample ? ' (자료에 따라 다름)' : ''}`;
+/** 시안이 무엇인지 알아볼 제목과 버튼. */
+const headings = (items: Item[] = []) =>
+  items
+    .filter((x) => x.kind === '제목' || x.kind === '버튼')
+    .slice(0, 6)
+    .map((x) => x.text)
+    .join(', ');
+/** 맡은 화면의 상태마다 두어야 할 항목. */
+const itemList = (demo: Pick<Demo, 'screens' | 'items' | 'notes'>, screens: Screen[]) =>
+  screens
+    .flatMap((s) =>
+      viewsOf(s).map(
+        (v) => `# 화면 ${s.id} · view ${v}\n${viewItems(demo, v).map(itemLine).join('\n')}`
+      )
+    )
+    .join('\n');
+
+/** 시안마다 항목을 읽는다. 같은 그림은 한 번만 읽는다. */
+async function readItems({ ask }: Tools, units: Unit[]): Promise<Demo['items']> {
+  const reads = new Map<string, Promise<z.infer<typeof readItem>[]>>();
+  const read = (pictures: string[]) => {
+    const key = pictures.join();
+    if (!reads.has(key))
+      reads.set(
+        key,
+        ask('시안 읽기', z.object({ items: z.array(readItem) }), readGuide + guard, pictures).then(
+          (a) => a.items
+        )
+      );
+    return reads.get(key)!;
+  };
+  const all = units.flatMap((u) => u.screens);
+  return Object.fromEntries(
+    await Promise.all(
+      all.map(async (s) => [
+        s.id,
+        (s.pictures.length ? await read(s.pictures) : []).map((x, i) => ({
+          ...x,
+          id: s.id + '.' + (i + 1),
+        })),
+      ])
+    )
+  );
+}
 
 /** 문법 오류. 코드를 실행하지 않고 읽기만 한다. */
 export function syntaxProblem(script: string) {
@@ -95,6 +161,8 @@ async function writeNotes(
   { ask }: Tools,
   screens: Screen[],
   unit: Unit,
+  drawn: Drawn,
+  source: string,
   covered: Note[] = []
 ): Promise<NoteText[]> {
   const notes: NoteText[] = [];
@@ -104,16 +172,20 @@ async function writeNotes(
     const answer = await ask(
       '정리 ' + unit.id,
       notesAnswer,
-      `아래 번호의 자료를 정리한다. ${noteGuide}\n전체 화면: ${list(screens)}\n번호: ${missing.join(', ')}\n${pictureOrder(unit)}${guard}${about(unit)}`,
+      `아래 번호의 자료를 정리한다. ${noteGuide}\n전체 화면과 시안: ${screens.map((s) => `\n${s.id} ${s.menu} > ${s.title}${s.from.map((v) => `\n  ${v} (${headings(drawn.items[v])})`).join('')}`).join('')}\n번호: ${missing.join(', ')}\n${pictureOrder(unit)}${guard}${about(unit)}`,
       unit.pictures.map((p) => p.name)
     );
     for (const n of soundNotes(answer.notes, new Set(unit.refs), screens))
-      notes.push({ ...n, shown: '없음', reason: '' });
+      notes.push(soundAdds({ ...n, shown: '없음', reason: '' }, source, drawn));
   }
   return notes;
 }
 /** 묶음 하나의 화면 코드. 다른 묶음의 자료에서 정한 것이라도 이 묶음의 화면에 적용되면 함께 준다. */
-function writeScreens({ ask }: Tools, demo: Pick<Demo, 'base' | 'screens' | 'notes'>, unit: Unit) {
+function writeScreens(
+  { ask }: Tools,
+  demo: Pick<Demo, 'base' | 'screens' | 'notes' | 'items'>,
+  unit: Unit
+) {
   const mine = demo.screens.filter((s) => s.unit === unit.id);
   const due = demo.notes.flatMap(({ id, status, text, screens }) => {
     const here = screens.filter((x) => mine.some((s) => s.id === x));
@@ -122,12 +194,14 @@ function writeScreens({ ask }: Tools, demo: Pick<Demo, 'base' | 'screens' | 'not
   return ask(
     '화면 ' + unit.id,
     partAnswer,
-    `업무 시연 중 한 묶음을 맡아 실제로 움직이는 한국어 화면을 만든다. 첨부 그림이 있으면 그 화면의 시안이다. 배치, 항목, 문구를 시안대로 따르고, 질문과 답변에서 정한 내용이 시안과 다르면 답변을 따라 고친다. 시안이 없으면 글의 내용에 맞는 업무 화면을 만든다.
+    `업무 시연 중 한 묶음을 맡아 실제로 움직이는 한국어 화면을 만든다. 자료에 있는 그대로 만들고 짐작해 더하거나 빼지 않는다. 첨부 그림이 있으면 그 화면의 시안이고 배치, 순서, 문구를 그대로 따른다. 시안이 없으면 항목 목록에 있는 것만으로 만든다.
 [코드 script] ${codeGuide}
-[정리글] 아래 정리글을 screens에 적힌 모든 화면에 반영한다. 다른 묶음의 자료에서 정한 것도 같다.
-[답 shown] 정리글마다 note에 id, screens에 실제로 반영한 화면 id를 적는다. reason에는 맡은 화면이 보여 주어야 하는데 못 보여 준 것만 적는다. 다른 화면이 맡는 부분이나 반영한 내용은 적지 않고, 없으면 비운다.
+[정리글] 아래 정리글의 동작과 규칙을 screens에 적힌 화면의 항목에 연결한다. 정리글이 말한 항목이 목록에 없으면 새로 만들지 않는다. 미확정과 요청은 반영하지 않는다.
+[답 shown] 정리글마다 note에 id, screens에 실제로 반영한 화면 id를 적는다. reason에는 맡은 화면이 보여 주어야 하는데 못 보여 준 것만 적는다. 목록에 항목이 없어서면 '화면에 둘 항목이 자료에 없음'이라고 적는다. 다른 화면이 맡는 부분이나 반영한 내용은 적지 않고, 없으면 비운다.
 맡은 화면: ${JSON.stringify(mine)}
 정리글: ${JSON.stringify(due)}
+항목 목록:
+${itemList(demo, mine)}
 ${pictureOrder(unit)}
 ${shared(demo)}${guard}${about(unit)}`,
     unit.pictures.map((p) => p.name)
@@ -138,7 +212,7 @@ const merge = (a: Problems, unit: string, found: string[]) => {
   if (found.length) a[unit] = [...new Set([...(a[unit] ?? []), ...found])];
 };
 /** 문법, 이름, 버튼 순서로 확인한다. 문법이 틀리면 그 묶음은 실행되지 않으므로 먼저 본다. */
-async function inspect(tools: Tools, demo: Demo): Promise<Problems> {
+async function inspect(tools: Tools, demo: Demo, source: string): Promise<Problems> {
   const problems: Problems = {};
   const ready: Record<string, string> = {};
   for (const [unit, script] of Object.entries(demo.scripts)) {
@@ -149,18 +223,23 @@ async function inspect(tools: Tools, demo: Demo): Promise<Problems> {
       merge(problems, unit, unknownNames(script, demo));
     }
   }
-  const pressed = await tools.check({ ...demo, scripts: ready });
+  const pressed = await tools.check({ ...demo, scripts: ready }, source);
   for (const [unit, found] of Object.entries(pressed)) merge(problems, unit, found);
   return problems;
 }
 /** 찾은 문제를 그 묶음의 코드만 고쳐 두 번까지 바로잡는다. 고친 코드가 문법부터 틀리면 버린다. */
-async function repair(tools: Tools, demo: Demo, already: string[] = []): Promise<Demo> {
+async function repair(
+  tools: Tools,
+  demo: Demo,
+  source: string,
+  already: string[] = []
+): Promise<Demo> {
   let problems: Problems = {};
   const left = () =>
     Object.entries(problems).flatMap(([unit, found]) => found.map((p) => unit + ' ' + p));
   for (let round = 0; ; round++) {
-    tools.progress(round ? '고친 화면 다시 눌러 보기' : '모든 화면을 열어 버튼 눌러 보기');
-    problems = await inspect(tools, demo);
+    tools.progress(round ? '고친 화면 다시 눌러 보기' : '시안과 맞춰 보고 버튼 눌러 보기');
+    problems = await inspect(tools, demo, source);
     const units = Object.keys(problems).filter((u) =>
       problems[u]!.some((p) => !already.includes(u + ' ' + p))
     );
@@ -188,7 +267,10 @@ async function repair(tools: Tools, demo: Demo, already: string[] = []): Promise
           const { edits } = await tools.ask(
             '고치기 ' + unit,
             editsAnswer,
-            `시연 화면 코드에서 아래 문제가 나온다(고치기 ${round + 1}번째). 같은 원인을 모두 고친다. old는 코드에 정확히 한 번 나오는 원문 조각, new는 바꿀 내용이다. 저장할 열이 없으면 화면 안의 변수로 두거나 표시에서 뺀다. 빠진 화면은 마지막 화면 뒤에 새로 추가한다.\n[코드의 약속] ${codeGuide}\n맡은 화면: ${JSON.stringify(demo.screens.filter((s) => s.unit === unit))}\n${shared(demo)}${guard}문제:\n${problems[unit]!.slice(0, 40).join('\n')}\n코드:\n${script}`
+            `시연 화면 코드에서 아래 문제가 나온다(고치기 ${round + 1}번째). 같은 원인을 모두 고친다. old는 코드에 정확히 한 번 나오는 원문 조각, new는 바꿀 내용이다. 자료에 없는 항목과 글은 빼고, 빠진 항목은 목록의 번호를 달아 넣는다. 저장할 열이 없으면 화면 안의 변수로 둔다. 빠진 화면은 마지막 화면 뒤에 새로 추가한다.\n[코드의 약속] ${codeGuide}\n맡은 화면: ${JSON.stringify(demo.screens.filter((s) => s.unit === unit))}\n항목 목록:\n${itemList(
+              demo,
+              demo.screens.filter((s) => s.unit === unit)
+            )}\n${shared(demo)}${guard}문제:\n${problems[unit]!.slice(0, 80).join('\n')}\n코드:\n${script}`
           );
           const { code } = applyEdits(script, edits);
           tools.progress('찾은 문제 고치기', ++done, units.length);
@@ -200,58 +282,77 @@ async function repair(tools: Tools, demo: Demo, already: string[] = []): Promise
   }
 }
 
+/** 자료로 저장할 항목만. */
+const dataItems = (items: Demo['items']): Demo['items'] =>
+  Object.fromEntries(
+    Object.entries(items).map(([view, list]) => [
+      view,
+      list.filter((x) => !['제목', '글', '버튼', '탭'].includes(x.kind)),
+    ])
+  );
 const number = (notes: NoteText[]) => notes.map((n, i) => ({ ...n, id: 'n' + (i + 1) }));
 
 export async function makeDemo(tools: Tools, units: Unit[]): Promise<Demo> {
   const { ask, progress } = tools;
-  progress('메뉴, 정리글, 공통 자료 정하기');
+  const source = sourceOf(units);
+  progress('시안과 글 읽기');
   // 색과 모양을 정할 시안. 여러 묶음에서 한 장씩 고른다.
   const samples = units.flatMap((u) => u.pictures.slice(0, 1).map((p) => p.name)).slice(0, 4);
+  // 시안의 이름은 비어 있거나 뜻이 없을 수 있어, 읽은 내용을 보고 메뉴를 정한다.
+  const items = await readItems(tools, units);
   const plan = async () => {
     const menu = await ask(
       '메뉴',
       menuAnswer,
-      `자료를 시연의 업무 화면으로 나눈다. 시안 목록이 있으면 목록·상세·팝업·빈 상태·조건별 시안처럼 같은 화면의 상태는 하나로 묶고 from에 시안 번호를 모두 적는다. 모든 시안이 정확히 한 화면에 들어간다. 시안이 없는 묶음은 글의 내용에 필요한 화면을 정하고 from은 비운다. 모든 묶음에 화면이 하나 이상 있어야 하고, 다른 묶음의 시안을 섞지 않는다. id는 겹치지 않는 영문이다. unit은 묶음 번호, menu는 왼쪽 메뉴의 묶음 이름, title은 화면 이름이다. 흐름도·공통 부품·안내만 있는 시안도 빼지 않고 '참고' 화면으로 묶는다.${guard}` +
+      `자료를 시연의 업무 화면으로 나눈다. 시안 목록이 있으면 목록·상세·팝업·빈 상태·조건별 시안처럼 같은 화면의 상태는 하나로 묶고 from에 시안 번호를 모두 적는다. 모든 시안이 정확히 한 화면에 들어간다. 시안이 없는 묶음은 글이 화면이나 사람이 하는 업무 순서를 말할 때만 그 화면을 정하고 from은 비운다. 정책이나 안내만 있는 묶음에는 화면을 만들지 않는다. 다른 묶음의 시안을 섞지 않는다. id는 겹치지 않는 영문이다. unit은 묶음 번호, menu는 왼쪽 메뉴의 묶음 이름, title은 화면 이름이다. 괄호 안은 시안에서 읽은 제목과 버튼이고, 시안 이름만으로 알 수 없으면 이것으로 정한다. 흐름도·공통 부품·안내만 있는 시안도 빼지 않고 '참고' 화면으로 묶는다.${guard}` +
         units
           .map((u) =>
             u.screens.length
-              ? `### 묶음 ${u.id} · ${u.product}\n${u.screens.map((s) => s.id + ' ' + s.label).join('\n')}`
+              ? `### 묶음 ${u.id} · ${u.product}\n${u.screens.map((s) => `${s.id} ${s.label} (${headings(items[s.id])})`).join('\n')}`
               : about(u)
           )
           .join('\n')
     );
     const screens = placeScreens(menu.screens, units);
-    const notes = await Promise.all(units.map((u) => writeNotes(tools, screens, u)));
+    const notes = await Promise.all(
+      units.map((u) => writeNotes(tools, screens, u, { screens, items }, source))
+    );
     return { screens, notes: number(notes.flat()) };
   };
-  const [{ screens, notes }, base] = await Promise.all([
-    plan(),
-    ask(
-      '공통 자료',
-      baseAnswer,
-      `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 바탕을 정한다.\n${baseGuide}\ncss: 첨부 시안의 색·글꼴 크기·표·입력칸·버튼을 따르는 공통 스타일이다. 첨부가 없으면 차분한 업무 화면으로 정한다. .box .row .grid .btn .btn.primary .tag .muted와 table, input, select, label만 꾸민다. 외부 자원을 쓰지 않는다.${guard}${units.map(about).join('\n')}`,
-      samples
-    ),
-  ]);
-  const demo: Demo = { screens, base, notes, scripts: {}, problems: [] };
+  const { screens, notes } = await plan();
+  progress('공통 자료 정하기');
+  // 어떤 칸이 있는지 모두 읽은 뒤에 정한다. 먼저 정하면 시안에 없는 칸이 생기고 있는 칸이 빠진다.
+  const answer = await ask(
+    '공통 자료',
+    baseAnswer,
+    `여러 사람이 메뉴별로 나눠 만들 업무 시연의 공통 바탕을 정한다.\n${baseGuide}\ncss: 첨부 시안의 색·글꼴 크기·표·입력칸·버튼을 따르는 공통 스타일이다. 첨부가 없으면 차분한 업무 화면으로 정한다. .box .row .grid .btn .btn.primary .tag .muted와 table, input, select, label만 꾸민다. 외부 자원을 쓰지 않는다.${guard}항목 목록(칸·열):\n${itemList({ screens, notes, items: dataItems(items) }, screens)}\n${units.map(about).join('\n')}`,
+    samples
+  );
+  const base = { ...answer, rules: soundRules(answer.rules, source) };
+  const demo: Demo = { screens, base, notes, items, scripts: {}, problems: [] };
+  const drawn = units.filter((u) => screens.some((s) => s.unit === u.id));
   let done = 0;
-  progress('화면 만들기', 0, units.length);
+  progress('화면 만들기', 0, drawn.length);
   const parts = await Promise.all(
-    units.map(async (unit) => {
+    drawn.map(async (unit) => {
       const part = await writeScreens(tools, demo, unit);
       demo.scripts = { ...demo.scripts, [unit.id]: part.script };
-      progress('화면 만들기', ++done, units.length);
+      progress('화면 만들기', ++done, drawn.length);
       tools.partial?.({ ...demo });
       return [unit.id, part] as const;
     })
   );
   const reports = Object.fromEntries(parts.map(([unit, { shown }]) => [unit, shown]));
-  return repair(tools, {
-    ...demo,
-    notes: settleShown(notes, screens, reports),
-    // 끝난 순서와 상관없이 원본의 순서로 둔다.
-    scripts: Object.fromEntries(parts.map(([unit, { script }]) => [unit, script])),
-  });
+  return repair(
+    tools,
+    {
+      ...demo,
+      notes: settleShown(notes, screens, reports),
+      // 끝난 순서와 상관없이 원본의 순서로 둔다.
+      scripts: Object.fromEntries(parts.map(([unit, { script }]) => [unit, script])),
+    },
+    source
+  );
 }
 
 /** 바꿀 것을 알 수 없어 개발자에게 물어야 한다. */
@@ -270,11 +371,17 @@ export async function changeDemo(
   const { ask, progress } = tools;
   const asked = !added.length;
   const refs = new Set([...units, ...added].flatMap((u) => u.refs));
+  // 개발자가 요청한 글도 화면에 둘 수 있는 근거다.
+  const source = sourceOf([...units, ...added]) + '\n' + change.text;
   let demo = before;
   const summaries: string[] = [];
   const tasks = new Map<string, string[]>();
   const rulesBefore = before.base.rules;
   const place = before.screens.find((s) => s.id === change.screen);
+  if (added.length) {
+    progress('시안 읽기');
+    demo = { ...demo, items: { ...demo.items, ...(await readItems(tools, added)) } };
+  }
   progress('바꿀 곳 찾기', 0, added.length || 1);
   // 새 자료가 여러 묶음이면 앞 묶음이 정한 것을 다음 묶음이 보도록 차례로 읽는다.
   for (const [i, unit] of (added.length ? added : [undefined]).entries()) {
@@ -285,9 +392,9 @@ export async function changeDemo(
 summary: 무엇이 바뀌는지 한두 문장. question: 바꿀 값이나 대상을 알 수 없어 진행할 수 없을 때만 물어볼 말을 쓰고 나머지는 비운다.
 rules: 바뀌거나 새로 필요한 공통 규칙만 전체를 다시 적는다. 이름이 같으면 바꾼다. 계산이나 판정이 바뀌면 화면 코드가 아니라 여기서 바꾼다. ${baseGuide}
 columns: 더 필요한 열. fill은 기존 행에 넣을 값이다.
-notes: 바뀌거나 새로 생긴 정리글. replaces는 바꿀 정리글의 id이고 새 글이면 비운다. ${asked ? '요청으로 바뀐 글의 refs는 원래 번호를 그대로 쓴다.' : ''}
+notes: 바뀌거나 새로 생긴 정리글. replaces는 바꿀 정리글의 id이고 새 글이면 비운다. ${asked ? '요청으로 바뀐 글의 refs는 원래 번호를 그대로 쓴다. 화면에 새 항목을 두거나 없애는 요청이면 adds에 적고 quote에는 요청의 글을 그대로 옮긴다. 없애기만 하면 text를 비운다. 요청에 없는 항목은 더하지 않는다. ' : ''}
 screens: 새로 만들 화면만. unit은 ${unit?.id ?? '관련된 기존 묶음 번호'}이고 새 시안 번호를 from에 적는다.
-tasks: 코드를 고쳐야 하는 기존 묶음과 할 일. 공통 규칙만 바꾸면 되는 묶음은 넣지 않는다. 화면에 규칙 설명 문구나 선택지가 있으면 그 묶음도 고친다.
+tasks: 코드를 고쳐야 하는 기존 묶음과 할 일. notes에는 근거가 되는 기존 정리글의 id를 적는다. 한 요청이 여러 화면에 걸치면(입력하는 화면, 팝업, 결과가 보이는 화면) 모두 적고 함께 쓸 열을 columns에서 한 번만 정한다. 공통 규칙만 바꾸면 되는 묶음은 넣지 않는다. 화면에 규칙 설명 문구나 선택지가 있으면 그 묶음도 고친다.
 ${guard}${asked ? '수정 요청(보고 있던 화면: ' + (place ? place.id + ' ' + place.title + ', 묶음 ' + place.unit : '없음') + '): ' : '개발자의 안내: '}${change.text || '없음'}
 전체 화면: ${JSON.stringify(demo.screens)}
 공통 자료의 표와 열: ${JSON.stringify(demo.base.tables.map((t) => [t.name, t.note, t.columns]))}
@@ -313,7 +420,10 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
     const notes = mergeNotes(
       demo.notes,
       plan.notes.flatMap(({ replaces, ...n }) =>
-        soundNotes([n], refs, all).map((kept) => ({ ...kept, replaces }))
+        soundNotes([n], refs, all).map((kept) => ({
+          ...soundAdds(kept, source, { screens: all, items: asked ? {} : demo.items }),
+          replaces,
+        }))
       ),
       round,
       asked
@@ -328,17 +438,19 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
         rows: t.rows.map((r) => [...r, ...more.map((c) => c.fill)]),
       };
     });
-    const rules = mergeRules(demo.base.rules, plan.rules, notes, asked);
+    const rules = mergeRules(demo.base.rules, soundRules(plan.rules, source), notes, asked);
+    // 기존 합의와 달라 보류한 내용은 화면에도 보내지 않는다.
+    const held = new Set(notes.filter((n) => n.proposal).map((n) => n.id));
     demo = { ...demo, screens: all, notes, base: { ...demo.base, tables, rules } };
     for (const t of plan.tasks)
-      if (before.scripts[t.unit] !== undefined)
+      if (before.scripts[t.unit] !== undefined && !t.notes.some((n) => held.has(n)))
         tasks.set(t.unit, [...(tasks.get(t.unit) ?? []), t.what]);
     for (const s of asked ? screens : [])
       tasks.set(s.unit, [...(tasks.get(s.unit) ?? []), '새 화면을 만든다: ' + JSON.stringify(s)]);
     progress('바꿀 곳 찾기', i + 1, added.length || 1);
   }
   for (const unit of added) {
-    const more = await writeNotes(tools, demo.screens, unit, demo.notes);
+    const more = await writeNotes(tools, demo.screens, unit, demo, source, demo.notes);
     const extra = more.map((n) => ({ ...n, replaces: '' }));
     demo = { ...demo, notes: mergeNotes(demo.notes, extra, round, false) };
   }
@@ -354,7 +466,10 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
       const { edits } = await ask(
         '수정 ' + unit,
         editsAnswer,
-        `시연 화면 코드에서 아래 할 일에 필요한 곳만 바꾼다. 다른 동작과 문구는 그대로 둔다. old는 코드에 정확히 한 번 나오는 원문 조각, new는 바꿀 내용이다.\n[코드의 약속] ${codeGuide}\n${shared(demo)}${guard}할 일:\n${what.join('\n')}\n원래 요청: ${change.text}\n코드:\n${script}`
+        `시연 화면 코드에서 아래 할 일에 필요한 곳만 바꾼다. 다른 동작과 문구는 그대로 둔다. old는 코드에 정확히 한 번 나오는 원문 조각, new는 바꿀 내용이다.\n[코드의 약속] ${codeGuide}\n항목 목록:\n${itemList(
+          demo,
+          demo.screens.filter((s) => s.unit === unit)
+        )}\n${shared(demo)}${guard}할 일:\n${what.join('\n')}\n원래 요청: ${change.text}\n코드:\n${script}`
       );
       const { code, missed } = applyEdits(script, edits);
       // 일부만 바뀐 코드는 요청을 반영한 것처럼 보이므로 쓰지 않는다.
@@ -370,7 +485,7 @@ ${unit ? '새 자료:\n' + about(unit) : ''}`,
     }),
   ]);
   demo = { ...demo, notes: settleShown(demo.notes, demo.screens, reports) };
-  const next = await repair(tools, { ...demo, scripts }, before.problems);
+  const next = await repair(tools, { ...demo, scripts }, source, before.problems);
   if (asked && next.problems.some((p) => !before.problems.includes(p)))
     throw Object.assign(Error('worse'), { code: 'worse' });
   return {

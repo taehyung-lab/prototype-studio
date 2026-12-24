@@ -15,6 +15,6 @@ export function countText({ refs, linked, screens, placed, problems }: DemoVersi
   return [
     ...(screens ? [part('시안', placed, screens)] : []),
     ...(refs ? [part('질문·설명', linked, refs)] : []),
-    problems ? '버튼 문제 ' + problems + '건' : '버튼 문제 없음',
+    problems ? '확인할 곳 ' + problems + '건' : '시안과 다른 곳·버튼 오류 없음',
   ].join(' · ');
 }

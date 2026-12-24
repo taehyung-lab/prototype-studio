@@ -182,6 +182,8 @@ export function toUnits(materials: DemoMaterial[], from = 0): Unit[] {
       return;
     }
     m.specs.forEach((s, si) => {
+      // 기획마다 새 묶음이다. 한 메뉴를 고칠 때 다른 메뉴의 코드를 건드리지 않는다.
+      unit = undefined;
       s.screens.forEach((x, xi) => {
         const id = mark + (si + 1) + 'i' + (xi + 1);
         const refs: string[] = [];
