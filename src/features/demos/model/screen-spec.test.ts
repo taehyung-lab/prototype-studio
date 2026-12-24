@@ -262,6 +262,21 @@ describe('표와 칸이 다루는 대상', () => {
     const wrong = { view: '없는화면', of: '대여', mode: '조회' as const };
     expect(soundHolds({ lists, forms: [wrong] }, written, []).forms).toEqual([]);
   });
+  it('행을 누르면 열리고 그 목록의 항목이 적힌 화면은 답에서 빠져도 그 행을 보는 화면이다', () => {
+    const detail = (...names: string[]) => ({
+      ...items,
+      a1i3: names.map((name, i) => item('a1i3.' + i, '글', name, '값')),
+    });
+    const opens = act({ items: ['a1i1.1'], do: '화면 열기', to: 'a1i3' });
+    const formsOf = (all: Record<string, Item[]>, of: Action) =>
+      soundHolds(holds, all, [of]).forms.filter((f) => f.view === 'a1i3');
+    expect(formsOf(detail('회원', '대출정보'), opens)).toEqual([
+      { view: 'a1i3', of: '대출', mode: '조회' },
+    ]);
+    // 이름이 하나만 같거나, 행이 아니라 버튼으로 열면 단정하지 않는다.
+    expect(formsOf(detail('회원', '연락처'), opens)).toEqual([]);
+    expect(formsOf(detail('회원', '대출정보'), { ...opens, items: ['a1i1.3'] })).toEqual([]);
+  });
   it('이미 값이 적힌 칸의 저장은 어느 행의 것인지 짐작하지 않고 묻는다', () => {
     const edited = { lend: written.lend.map((x) => (x.id === 'n2.1' ? { ...x, value: '삽' } : x)) };
     const found = soundHolds({ lists, forms: [] }, edited, [lend]);

@@ -9,6 +9,8 @@ import {
   type ScreenSpec,
   type ViewLayout,
 } from './screen-spec';
+import type { Box, PictureTable } from './drawn-view';
+import { pictureCss, picturePainter, type ShownTable } from './paint-picture';
 import { viewItems, viewsOf, type Item } from './source';
 
 /** 한 묶음을 그리는 데 필요한 모든 것. 여기에 없는 것은 화면에 나오지 않는다. */
@@ -32,8 +34,14 @@ type Painted = {
   holds: Holds;
   /** 선택상자 번호 → 시안에 보이거나 글이 적은 선택지. */
   options: Record<string, string[]>;
+  /** 시안 → 표마다 시안에 그려진 행의 자료 번호. */
+  drawnRows: Record<string, string[][]>;
+  /** 시안의 왼쪽 메뉴에서 이름이 같은 화면. */
+  menu: Record<string, { box: Box; to: string; name: string }[]>;
 };
 type Runtime = {
+  /** 시안 → 이어진 그림. 비어 있으면 설계서의 배치대로 새로 그린다. */
+  pictures: Record<string, string[]>;
   db: Record<string, Row[]>;
   context: Record<string, unknown>;
   screen(id: string, draw: (el: HTMLElement, ctx: Context) => void): void;
@@ -64,7 +72,12 @@ type Kept = {
  * 설계서대로 그리고 움직이는 코드. 시연 문서 안에서 돌고, 업무의 이름은 하나도 알지 못한다.
  * 함수의 글자가 문서에 그대로 들어가므로 바깥의 것을 쓰지 않는다.
  */
-function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
+function painter(
+  Demo: Runtime,
+  text: ReturnType<typeof itemText>,
+  sheets: ReturnType<typeof picturePainter>,
+  P: Painted
+) {
   const { nameOf, split, alias } = text;
   const { esc } = Demo;
   const all = new Map(
@@ -137,6 +150,9 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
     const typed = (x: Item, hint: boolean) =>
       String(kept.typed[x.id] ?? (chosen ? (chosen[nameOf(x.text)] ?? '') : hint ? '' : x.value));
 
+    const hinted = new Set(
+      P.layout[view]?.lines.flatMap((l) => l.cells.flatMap((c) => (c.hint ? [c.item] : [])))
+    );
     const rowsIn = (list: Holds['lists'][number]) =>
       (Demo.db[list.of] ?? []).filter((r) => r.at === view || r.at === '저장');
     const visible = (list: Holds['lists'][number]) => {
@@ -177,10 +193,21 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
         : parts.map((p) => r[p] ?? '').join(' / ');
     };
 
+    /** 시안의 '총 3건'처럼 그려진 행의 수를 적은 글은 지금 보이는 행의 수로 바꾼다. */
+    const counted = (x: Item, shown: string) => {
+      const count = shown.match(/\d[\d,]*/g) ?? [];
+      const was = main ? all.get(main.items[0]!)?.rows?.length : undefined;
+      return x.sample && main && count.length === 1 && Number(count[0]) === was
+        ? shown.replace(count[0]!, String(visible(main).length))
+        : shown;
+    };
     /** 이름이 없는 칸은 바로 앞 칸의 이름으로 부른다. 화면을 읽어 주는 도구와 검사가 찾을 수 있다. */
     const called = (x: Item) =>
       x.text || items.slice(0, items.indexOf(x)).findLast((y) => y.text)?.text || x.kind;
     const mark = (x: Item) => `data-from="${esc(x.id)}" aria-label="${esc(called(x))}"`;
+    const optionsFor = (x: Item, now: string) => [
+      ...new Set([x.value, now, ...(P.options[x.id] ?? [])]),
+    ];
     const looks: Record<string, string> = {
       '진한 버튼': 'dark',
       '테두리 버튼': 'line',
@@ -210,10 +237,11 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       if (x.kind === '표의 열') return '';
       if (x.kind === '선택상자') {
         const now = typed(x, false) || x.value;
-        const options = [...new Set([x.value, now, ...(P.options[x.id] ?? [])])];
         return labelled(
           x,
-          `<select ${mark(x)}>${options.map((o) => `<option${o === now ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+          `<select ${mark(x)}>${optionsFor(x, now)
+            .map((o) => `<option${o === now ? ' selected' : ''}>${esc(o)}</option>`)
+            .join('')}</select>`
         );
       }
       if (x.kind === '체크박스' || x.kind === '라디오') {
@@ -228,11 +256,16 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
           tall ? `<textarea ${about}>${value}</textarea>` : `<input ${about} value="${value}">`
         );
       }
-      const value = chosen && x.value ? (chosen[nameOf(x.text)] ?? '') : x.value;
+      const { text, value } = said(x);
       return x.value
         ? `<div class="pair"><b>${esc(x.text)}</b><span>${esc(value)}</span></div>`
-        : `<p class="${cls}">${esc(x.text)}</p>`;
+        : `<p class="${cls}">${esc(text)}</p>`;
     };
+    /** 읽는 글이 지금 보일 글자. 고른 대상이 있으면 그 대상의 값이다. */
+    const said = (x: Item) => ({
+      text: x.value ? x.text : counted(x, x.text),
+      value: chosen && x.value ? (chosen[nameOf(x.text)] ?? '') : counted(x, x.value),
+    });
     const table = (line: ViewLayout['lines'][number]) => {
       const columns = line.cells.map((c) => all.get(c.item)!).filter((x) => x.kind === '표의 열');
       const listOf = (x: Item) => lists.find((l) => l.items.includes(x.id));
@@ -302,10 +335,99 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       }
       html += '</div>';
     }
-    root.className = 'painted';
-    root.innerHTML = html + `<div class="floating">${floating.join('')}</div>`;
-
     const again = () => (close ? paint(root, ctx, close) : Demo.redraw());
+    const sheet = pictured(view);
+    if (sheet) {
+      sheets.prepare(view, sheet, Demo.pictures[view]!, () => {
+        if (!root.isConnected) return;
+        keep();
+        again();
+      });
+      const drawn = new Set(Object.keys(sheet.at));
+      const rest = P.layout[view]!.lines.filter(
+        (l) => !l.table || !l.cells.some((c) => drawn.has(c.item))
+      )
+        .map((l) => ({ ...l, cells: l.cells.filter((c) => !drawn.has(c.item)) }))
+        .filter((l) => l.cells.length);
+      const cells = P.layout[view]!.lines.flatMap((l) => l.cells);
+      const tableOf = (t: PictureTable): ShownTable => {
+        const columns = t.columns.flatMap((c) => all.get(c.item) ?? []);
+        const line = P.layout[view]!.lines.find((l) =>
+          l.cells.some((c) => t.columns.some((x) => x.item === c.item))
+        );
+        const more = (line?.cells ?? []).flatMap((c) => {
+          const x = all.get(c.item)!;
+          return !drawn.has(x.id) && x.kind === '표의 열' ? [x] : [];
+        });
+        const list = lists.find((l) => columns.some((x) => l.items.includes(x.id)));
+        const every = [...columns, ...more];
+        return {
+          more,
+          goes: every.filter((x) => does.has(x.id)).map((x) => x.id),
+          drawn: list
+            ? (P.drawnRows[view]?.[sheet.tables.indexOf(t)] ?? [])
+            : t.rows.map((_, i) => 'r' + i),
+          // 무엇의 목록인지 정하지 못한 표는 시안에 그려진 행을 그대로 둔다.
+          rows: list
+            ? visible(list).map((r) => ({
+                id: r.id!,
+                picked: kept.picked[r.id!] ?? false,
+                cells: Object.fromEntries(every.map((x) => [x.id, cell(r, x) ?? ''])),
+              }))
+            : t.rows.map((_, i) => ({
+                id: 'r' + i,
+                cells: Object.fromEntries(columns.map((x) => [x.id, x.rows?.[i] ?? ''])),
+              })),
+        };
+      };
+      const asked = new Set(conditions.flatMap((c) => c.items));
+      root.className = 'pictured';
+      root.innerHTML = sheets.html({
+        view,
+        picture: sheet,
+        items: new Map(items.map((x) => [x.id, x])),
+        now: (x) => ({
+          ...(x.kind === '입력칸' || x.kind === '선택상자'
+            ? {
+                text: x.text,
+                value: typed(x, hinted.has(x.id)) || (x.kind === '선택상자' ? x.value : ''),
+              }
+            : said(x)),
+          on: !!(kept.typed[x.id] ?? /체크됨/.test(x.value)),
+        }),
+        hinted,
+        tall: new Set(cells.flatMap((c) => (c.tall ? [c.item] : []))),
+        options: optionsFor,
+        mark,
+        face,
+        pressed: kept.chip,
+        table: tableOf,
+        folded: ({ box: [x, y, w, h] }) =>
+          items.some((i) => {
+            const at = sheet.at[i.id]?.box;
+            return (
+              folded.has(i.id) &&
+              !!at &&
+              at[0] + at[2] / 2 >= x &&
+              at[0] + at[2] / 2 <= x + w &&
+              at[1] + at[3] / 2 >= y &&
+              at[1] + at[3] / 2 <= y + h
+            );
+          }),
+        fields: items
+          .filter((x) => (x.kind === '입력칸' || x.kind === '선택상자') && !asked.has(x.id))
+          .map((x) => x.id),
+        added: rest.length
+          ? `<div class="painted">${rest.map((l) => (l.table ? table(l) : `<div class="row">${l.cells.map((c) => `<div style="grid-column:${c.x + 1}/span ${Math.min(c.w, 99 - c.x)}">${one(c)}</div>`).join('')}</div>`)).join('')}</div>`
+          : '',
+        menu: P.menu[view] ?? [],
+      });
+      sheets.fit(root);
+    } else {
+      root.className = 'painted';
+      root.innerHTML = html + `<div class="floating">${floating.join('')}</div>`;
+    }
+
     const keep = () =>
       root
         .querySelectorAll<HTMLInputElement>(
@@ -399,9 +521,6 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
     };
     const picked = () => Object.keys(kept.picked).filter((id) => kept.picked[id]);
     const fieldsHere = () => items.filter((x) => x.kind === '입력칸' || x.kind === '선택상자');
-    const hinted = new Set(
-      P.layout[view]?.lines.flatMap((l) => l.cells.flatMap((c) => (c.hint ? [c.item] : [])))
-    );
     const written = (x: Item) =>
       hinted.has(x.id) && valueOf(x.id) === x.value ? '' : valueOf(x.id);
     /** 이 일로 정해지는 값. 정해 둔 값이 없으면 이 화면에서 고른 값이다. */
@@ -446,9 +565,15 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       Demo.toast('저장했습니다');
       go(a.to, id);
     };
-    const remove = (a: Doing) => {
+    const remove = (a: Doing, row?: string) => {
       const table = of ?? main?.of;
-      const ids = chosen ? [chosen.id!] : of && drawnHere ? [drawnHere.id!] : picked();
+      const ids = row
+        ? [row]
+        : chosen
+          ? [chosen.id!]
+          : of && drawnHere
+            ? [drawnHere.id!]
+            : picked();
       if (!table || !ids.length) return Demo.toast('선택한 것이 없습니다');
       for (const id of ids) {
         const at = Demo.db[table]!.findIndex((r) => r.id === id);
@@ -468,17 +593,18 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       else if (!/오늘/.test(name)) return '';
       return day.toISOString().slice(0, 10);
     };
-    const act = (a: Doing, x: Item) => {
+    /** row는 표의 행 안에 있는 버튼을 눌렀을 때의 그 행이다. */
+    const act = (a: Doing, x: Item, row?: string) => {
       keep();
       switch (a.do) {
         case '정해야 함':
           return Demo.unknown(x.text);
         case '화면 열기':
-          return go(a.to, carried);
+          return go(a.to, row ?? carried);
         case '닫기':
           kept.typed = {};
           close?.();
-          return go(a.to || (close ? under() : ''), ctx.row);
+          return go(a.to || (P.layout[view]?.popup ? under() : ''), ctx.row);
         case '검색':
           return search();
         case '초기화':
@@ -502,7 +628,7 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
               if (['체크박스', '라디오'].includes(all.get(id)!.kind)) kept.typed[id] = false;
           return again();
         case '선택한 행 바꾸기': {
-          const ids = picked();
+          const ids = row ? [row] : picked();
           if (!ids.length) return Demo.toast('선택한 것이 없습니다');
           const values = setting(a).filter(([, v]) => v);
           if (!values.length) return Demo.unknown(x.text);
@@ -512,7 +638,9 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
         }
         case '값 바꾸기': {
           const values = Object.fromEntries(setting(a).filter(([, v]) => v));
-          const target = chosen ?? drawnHere;
+          const target = row
+            ? Demo.db[main?.of ?? '']?.find((r) => r.id === row)
+            : (chosen ?? drawnHere);
           if (!Object.keys(values).length || !target) return Demo.unknown(x.text);
           Object.assign(target, values);
           Demo.toast(
@@ -520,12 +648,12 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
               .map((v) => v.join(' : '))
               .join(', ')
           );
-          return go(a.to || view, target.id);
+          return row && !a.to ? again() : go(a.to || view, target.id);
         }
         case '저장':
           return save(a);
         case '삭제':
-          return remove(a);
+          return remove(a, row);
         case '접고 펴기':
           if (!folded.delete(x.id)) folded.add(x.id);
           return again();
@@ -565,8 +693,11 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       const here = P.screens.find((s) => s.from.includes(view))!.from;
       return [ctx.back, ...here].find((v) => v && P.layout[v] && !P.layout[v].popup) ?? '';
     };
+    root.oninput = root.onchange = (e) => sheet && sheets.refresh(e.target as HTMLElement);
     root.onclick = (e) => {
       const at = e.target as HTMLElement;
+      const menu = at.closest<HTMLElement>('[data-menu]')?.dataset.menu;
+      if (menu) return Demo.go(menu, {});
       const box = at.closest<HTMLInputElement>('[data-all],[data-pick]');
       if (box) {
         if (box.dataset.pick) kept.picked[box.dataset.pick] = box.checked;
@@ -581,7 +712,8 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       const cell = at.closest<HTMLElement>('td[data-column]');
       const a = does.get(id ?? cell?.dataset.column ?? '');
       if (!a) return;
-      if (id) return act(a, all.get(id)!);
+      if (id)
+        return act(a, all.get(id)!, at.closest<HTMLElement>('tbody tr')?.dataset.row || undefined);
       const row = cell!.closest('tr')!.dataset.row!;
       if (a.do === '화면 열기') {
         keep();
@@ -598,11 +730,17 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       search();
     };
   }
+  /** 시안 그림을 그대로 쓸 수 있으면 그 자리들. */
+  const pictured = (view: string) =>
+    Demo.pictures[view]?.length ? P.layout[view]?.picture : undefined;
   const pressing = (x: Item) => x.kind === '버튼' || x.kind === '탭';
   for (const s of P.screens)
     Demo.screen(s.id, (el, ctx) => {
       if (!P.layout[ctx.view]?.popup) return paint(el, ctx);
       const behind = [ctx.back, ...s.from].find((v) => v && P.layout[v] && !P.layout[v].popup);
+      const [own, back] = [pictured(ctx.view), behind && pictured(behind)];
+      // 뒤 화면까지 함께 그려진 시안은 그림 하나가 화면 전체다.
+      if (own && (!back || own.width > back.width * 0.8)) return paint(el, ctx);
       if (behind) paint(el, { view: behind });
       Demo.modal('<div></div>', (box, close) =>
         paint(box.firstElementChild as HTMLElement, ctx, close)
@@ -611,8 +749,8 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
 }
 
 /** 시연 문서에 한 번 넣는 그리기 코드. */
-export const paintRuntime = `Demo.paint=(()=>{const painter=${painter},text=(${itemText})();return P=>painter(Demo,text,P)})();`;
-export const paintCss = `.painted{background:#fff;font-size:12px;color:#222;min-height:60px;padding-bottom:12px}.painted .row{display:grid;grid-template-columns:repeat(100,minmax(0,1fr));align-items:end;padding:5px 14px;gap:0;margin:0}.painted .row>div{min-width:0}.painted .top,.painted .foot{background:#909094;color:#fff;align-items:center}.painted .top *,.painted .foot *{color:#fff}.painted .foot{font-size:11px;margin-top:24px}.painted .bar{background:#f4f4f5;border:1px solid #ddd;border-radius:6px;margin:8px 14px;padding:4px 0;align-items:center}.painted h3{font-size:14px;margin:4px 0;white-space:nowrap}.painted .bar h3{font-size:12.5px;margin-left:8px}.painted p{margin:4px 0;white-space:pre-line}.painted .field b,.painted .pair b{display:block;font-weight:600;margin-bottom:3px}.painted .pair span{display:block;padding:4px 8px;color:#444;white-space:pre-line;min-height:24px}.painted .top .pair{display:flex;gap:8px;align-items:center;justify-content:flex-end;white-space:nowrap}.painted .top .pair b{margin:0}.painted .top .pair span{padding:0;min-height:0}.painted input:not([type=checkbox],[type=radio]),.painted select,.painted textarea{width:100%;height:34px;border:1px solid #ccc;border-radius:6px;padding:0 10px;background:#fff;color:#222;font:inherit}.painted textarea{height:72px;padding:8px}.painted .check{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.painted button{height:30px;border-radius:6px;padding:0 4px;font:inherit;border:0;background:none;color:inherit;cursor:pointer;white-space:nowrap;max-width:100%}.painted .dark,.painted .line{padding:0 10px;min-width:min(80px,100%)}.painted .dark{background:#2b2b2b;color:#fff;font-weight:600}.painted .line{border:1px solid #999;background:#e9e9e9}.painted .off{opacity:.45}.painted .dim{color:#888}.painted button[aria-pressed=true]{font-weight:700;text-decoration:underline}.painted .tab{border-bottom:1px solid #ccc;border-radius:0;padding:0 8px}.painted .tab.on{border-bottom:2px solid #222;font-weight:700}.painted .table{padding:4px 14px;overflow:auto}.painted table{width:100%;border-collapse:collapse;font-size:11px}.painted thead{background:#e4e4e6}.painted th,.painted td{padding:7px 6px;border-bottom:1px solid #ddd;text-align:center;white-space:pre-line}.painted td.go{cursor:pointer}.painted tr:has(td.go):hover{background:#f3f6fb}.painted .tables{display:flex;gap:8px}.painted .tables>*{flex:1;min-width:0}.painted small{display:block;color:#666;padding:0 4px}.painted .loose{padding:0 14px}.painted .floating{position:fixed;right:10px;bottom:12px;display:grid;gap:4px;z-index:3}.painted .floating button{background:#fff}.mbox{width:min(1100px,94vw)}.mbox .painted .floating{position:static;display:flex;padding:8px 14px}`;
+export const paintRuntime = `Demo.paint=(()=>{const painter=${painter},text=(${itemText})(),sheets=(${picturePainter})(Demo.esc);return P=>painter(Demo,text,sheets,P)})();`;
+export const paintCss = `${pictureCss}.painted{background:#fff;font-size:12px;color:#222;min-height:60px;padding-bottom:12px}.painted .row{display:grid;grid-template-columns:repeat(100,minmax(0,1fr));align-items:end;padding:5px 14px;gap:0;margin:0}.painted .row>div{min-width:0}.painted .top,.painted .foot{background:#909094;color:#fff;align-items:center}.painted .top *,.painted .foot *{color:#fff}.painted .foot{font-size:11px;margin-top:24px}.painted .bar{background:#f4f4f5;border:1px solid #ddd;border-radius:6px;margin:8px 14px;padding:4px 0;align-items:center}.painted h3{font-size:14px;margin:4px 0;white-space:nowrap}.painted .bar h3{font-size:12.5px;margin-left:8px}.painted p{margin:4px 0;white-space:pre-line}.painted .field b,.painted .pair b{display:block;font-weight:600;margin-bottom:3px}.painted .pair span{display:block;padding:4px 8px;color:#444;white-space:pre-line;min-height:24px}.painted .top .pair{display:flex;gap:8px;align-items:center;justify-content:flex-end;white-space:nowrap}.painted .top .pair b{margin:0}.painted .top .pair span{padding:0;min-height:0}.painted input:not([type=checkbox],[type=radio]),.painted select,.painted textarea{width:100%;height:34px;border:1px solid #ccc;border-radius:6px;padding:0 10px;background:#fff;color:#222;font:inherit}.painted textarea{height:72px;padding:8px}.painted .check{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.painted button{height:30px;border-radius:6px;padding:0 4px;font:inherit;border:0;background:none;color:inherit;cursor:pointer;white-space:nowrap;max-width:100%}.painted .dark,.painted .line{padding:0 10px;min-width:min(80px,100%)}.painted .dark{background:#2b2b2b;color:#fff;font-weight:600}.painted .line{border:1px solid #999;background:#e9e9e9}.painted .off{opacity:.45}.painted .dim{color:#888}.painted button[aria-pressed=true]{font-weight:700;text-decoration:underline}.painted .tab{border-bottom:1px solid #ccc;border-radius:0;padding:0 8px}.painted .tab.on{border-bottom:2px solid #222;font-weight:700}.painted .table{padding:4px 14px;overflow:auto}.painted table{width:100%;border-collapse:collapse;font-size:11px}.painted thead{background:#e4e4e6}.painted th,.painted td{padding:7px 6px;border-bottom:1px solid #ddd;text-align:center;white-space:pre-line}.painted td.go{cursor:pointer}.painted tr:has(td.go):hover{background:#f3f6fb}.painted .tables{display:flex;gap:8px}.painted .tables>*{flex:1;min-width:0}.painted small{display:block;color:#666;padding:0 4px}.painted .loose{padding:0 14px}.painted .floating{position:fixed;right:10px;bottom:12px;display:grid;gap:4px;z-index:3}.painted .floating button{background:#fff}.mbox{width:min(1100px,94vw)}.mbox .painted .floating{position:static;display:flex;padding:8px 14px}`;
 
 const cellOf = (item: string, x: number, w: number) =>
   ({ item, x, w, look: '보통', hint: false, tall: false }) as const;
@@ -676,7 +814,8 @@ export function paintDemo(
         holds.lists.filter((l) => l.view === v)
       );
       lines.splice(foot < 0 ? lines.length : foot, 0, ...added);
-      return [v, { popup: demo.layout[v]?.popup ?? false, lines }];
+      const { popup = false, picture } = demo.layout[v] ?? {};
+      return [v, { popup, lines, ...(picture && { picture }) }];
     })
   );
   const rows = drawnRows(items, layout, holds);
@@ -720,6 +859,38 @@ export function paintDemo(
         .flatMap((c) => c.values),
     ]),
   ];
+  /** 시안의 표마다 그려진 행의 자료 번호. drawnRows가 빈 행을 빼고 차례로 넣은 순서와 같다. */
+  const drawnIn = (view: string) => {
+    const used: Record<string, number> = {};
+    const mine = holds.lists
+      .filter((l) => l.view === view)
+      .map((list) => {
+        const columns = items[view]!.filter((x) => list.items.includes(x.id));
+        const own = (rows[list.of] ?? []).filter((r) => r.at === view);
+        const count = Math.max(0, ...columns.map((x) => x.rows?.length ?? 0));
+        const ids = Array.from({ length: count }, (_, i) => {
+          if (!columns.some((x) => x.rows?.[i])) return '';
+          const at = (used[list.of] = (used[list.of] ?? -1) + 1);
+          return own[at]?.id ?? '';
+        });
+        return { list, ids };
+      });
+    return (layout[view]!.picture?.tables ?? []).map(
+      (t) => mine.find(({ list }) => t.columns.some((c) => list.items.includes(c.item)))?.ids ?? []
+    );
+  };
+  const letters = (name: string) => name.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
+  const productOf = (unit: string) => /^[a-z]+/.exec(unit)![0];
+  /** 시안의 왼쪽 메뉴에서 이름이 꼭 하나의 화면과 같은 것만 잇는다. */
+  const menuOf = (view: string, unit: string) =>
+    (layout[view]!.picture?.menu ?? []).flatMap(({ text, box }) => {
+      const near = screens.filter((s) => productOf(s.unit) === productOf(unit));
+      const same = (name: (s: Screen) => string) =>
+        near.filter((s) => letters(text) && letters(name(s)) === letters(text));
+      const found = same((s) => s.title).length ? same((s) => s.title) : same((s) => s.menu);
+      const own = new Set(found.map((s) => s.menu)).size === 1 ? found[0] : undefined;
+      return own ? [{ box, to: own.id, name: text }] : [];
+    });
   const screenOf = Object.fromEntries(screens.flatMap((s) => viewsOf(s).map((v) => [v, s.id])));
   const scripts = Object.fromEntries(
     Object.entries(demo.specs).map(([unit, spec]) => {
@@ -750,6 +921,8 @@ export function paintDemo(
           lists: holds.lists.filter((l) => own.includes(l.view)),
           forms: holds.forms.filter((f) => own.includes(f.view)),
         },
+        drawnRows: Object.fromEntries(own.map((v) => [v, drawnIn(v)])),
+        menu: Object.fromEntries(own.map((v) => [v, menuOf(v, unit)])),
         options: Object.fromEntries(selects.map((x) => [x.id, optionsOf(x, spec).filter(Boolean)])),
       };
       return [unit, `Demo.paint(${JSON.stringify(painted)});`];

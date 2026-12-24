@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ViewPicture } from './drawn-view';
 import { readItem, type Item } from './source';
 
 /**
@@ -42,6 +43,8 @@ type Place = {
 export type ViewLayout = {
   popup: boolean;
   lines: { box: z.infer<typeof box>; table: boolean; cells: Place[] }[];
+  /** 시안 그림을 그대로 화면으로 쓸 때의 자리. 없으면 lines대로 그린다. */
+  picture?: ViewPicture;
 };
 
 export const doings = [
@@ -231,6 +234,20 @@ export function soundHolds(holds: Holds, items: Record<string, Item[]>, actions:
     )
       forms.push({ view, of: list.of, mode: '등록' });
   }
+  // 목록의 행을 누르면 열리고 그 목록의 항목이 적힌 화면은 그 행을 보는 화면이다. 답에서 빠져도 앱이 안다.
+  for (const list of lists)
+    for (const { do: doing, to, items: of } of actions) {
+      if (doing !== '화면 열기' || !items[to] || !of.some((id) => list.items.includes(id)))
+        continue;
+      if ([...lists, ...forms].some((x) => x.view === to)) continue;
+      const columns = new Set(
+        items[list.view]!.filter((x) => list.items.includes(x.id)).map((x) => nameOf(x.text))
+      );
+      const shared = items[to].filter(
+        (x) => x.kind === '글' && x.value && columns.has(nameOf(x.text))
+      );
+      if (shared.length > 1) forms.push({ view: to, of: list.of, mode: '조회' });
+    }
   return { lists, forms };
 }
 type Answered = z.infer<typeof actionsAnswer> &
