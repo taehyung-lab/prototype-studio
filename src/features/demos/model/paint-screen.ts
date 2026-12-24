@@ -147,8 +147,10 @@ function painter(
       : undefined;
     /** 다음 화면에 들고 갈 행. 바로 연 시안이면 목록에서 같은 것으로 확인된 행이다. */
     const carried = ctx.row ?? (drawnHere?.at!.endsWith('상세') ? undefined : drawnHere?.id);
+    /** 이름이 없는 칸의 값은 항목의 번호로 둔다. */
+    const keyOf = (x: Item) => nameOf(x.text) || x.id;
     const typed = (x: Item, hint: boolean) =>
-      String(kept.typed[x.id] ?? (chosen ? (chosen[nameOf(x.text)] ?? '') : hint ? '' : x.value));
+      String(kept.typed[x.id] ?? (chosen ? (chosen[keyOf(x)] ?? '') : hint ? '' : x.value));
 
     const hinted = new Set(
       P.layout[view]?.lines.flatMap((l) => l.cells.flatMap((c) => (c.hint ? [c.item] : [])))
@@ -179,6 +181,36 @@ function painter(
       if (!kept.down || !key || !rows.some((r) => key in r)) return rows;
       return [...rows].sort((a, b) => (a[key] ?? '').localeCompare(b[key] ?? '', 'ko'));
     };
+    const sheet = pictured(view);
+    const listIn = (t: PictureTable) =>
+      lists.find((l) => t.columns.some((c) => l.items.includes(c.item)));
+    /** 표에 그려진 행마다의 자료 번호. 자료가 아닌 행은 '빈'으로 시작하는 번호다. */
+    const drawnOf = (t: PictureTable) => {
+      const k = sheet!.tables.indexOf(t);
+      const ids = listIn(t) ? (P.drawnRows[view]?.[k] ?? []) : [];
+      return t.rows.map((_, i) => ids[i] || `빈${k}-${i}`);
+    };
+    /** 표의 한 행에 있는 적는 칸. */
+    const fieldsIn = (t: PictureTable, row: number) =>
+      t.controls.flatMap((c) => {
+        const x = all.get(c.item);
+        return x && c.boxes[row] && (x.kind === '입력칸' || x.kind === '선택상자') ? [x] : [];
+      });
+    /** 누른 행에 적는 칸이 있으면 그 칸들과, 그 표가 무엇의 목록인지. */
+    const lineOf = (row = '') => {
+      for (const t of sheet?.tables ?? []) {
+        const fields = fieldsIn(t, drawnOf(t).indexOf(row));
+        if (fields.length) return { fields, of: listIn(t)?.of };
+      }
+      return undefined;
+    };
+    /** 시안에 체크되어 그려진 행은 고른 것으로 시작한다. */
+    const drawnPicks = new Set(
+      (sheet?.tables ?? []).flatMap((t) =>
+        drawnOf(t).filter((_, i) => t.controls.some((c) => c.on?.[i]))
+      )
+    );
+    const isPicked = (id: string) => kept.picked[id] ?? drawnPicks.has(id);
     const cell = (r: Row, x: Item) => {
       const name = nameOf(x.text);
       if (x.id in r && r[x.id]) return r[x.id];
@@ -264,7 +296,7 @@ function painter(
     /** 읽는 글이 지금 보일 글자. 고른 대상이 있으면 그 대상의 값이다. */
     const said = (x: Item) => ({
       text: x.value ? x.text : counted(x, x.text),
-      value: chosen && x.value ? (chosen[nameOf(x.text)] ?? '') : counted(x, x.value),
+      value: chosen && x.value ? (chosen[keyOf(x)] ?? '') : counted(x, x.value),
     });
     const table = (line: ViewLayout['lines'][number]) => {
       const columns = line.cells.map((c) => all.get(c.item)!).filter((x) => x.kind === '표의 열');
@@ -336,7 +368,6 @@ function painter(
       html += '</div>';
     }
     const again = () => (close ? paint(root, ctx, close) : Demo.redraw());
-    const sheet = pictured(view);
     if (sheet) {
       sheets.prepare(view, sheet, Demo.pictures[view]!, () => {
         if (!root.isConnected) return;
@@ -359,25 +390,30 @@ function painter(
           const x = all.get(c.item)!;
           return !drawn.has(x.id) && x.kind === '표의 열' ? [x] : [];
         });
-        const list = lists.find((l) => columns.some((x) => l.items.includes(x.id)));
+        const list = listIn(t);
         const every = [...columns, ...more];
+        const ids = drawnOf(t);
+        const rows = (list ? visible(list) : []).map((r) => ({
+          id: r.id!,
+          picked: isPicked(r.id!),
+          cells: Object.fromEntries(every.map((x) => [x.id, cell(r, x) ?? ''])),
+        }));
+        // 시안에 그려졌지만 자료가 아닌 행: 값을 적는 행과 빈 행. 빈 행은 목록이 시안 그대로일 때만 둔다.
+        const known = ids.filter((id) => !id.startsWith('빈'));
+        const still = !list || rows.map((r) => r.id).join() === known.join();
+        ids.forEach((id, i) => {
+          if (known.includes(id) || !(still || fieldsIn(t, i).length)) return;
+          rows.splice(Math.min(i, rows.length), 0, {
+            id,
+            picked: isPicked(id),
+            cells: Object.fromEntries(every.map((x) => [x.id, x.rows?.[i] ?? ''])),
+          });
+        });
         return {
           more,
           goes: every.filter((x) => does.has(x.id)).map((x) => x.id),
-          drawn: list
-            ? (P.drawnRows[view]?.[sheet.tables.indexOf(t)] ?? [])
-            : t.rows.map((_, i) => 'r' + i),
-          // 무엇의 목록인지 정하지 못한 표는 시안에 그려진 행을 그대로 둔다.
-          rows: list
-            ? visible(list).map((r) => ({
-                id: r.id!,
-                picked: kept.picked[r.id!] ?? false,
-                cells: Object.fromEntries(every.map((x) => [x.id, cell(r, x) ?? ''])),
-              }))
-            : t.rows.map((_, i) => ({
-                id: 'r' + i,
-                cells: Object.fromEntries(columns.map((x) => [x.id, x.rows?.[i] ?? ''])),
-              })),
+          drawn: ids,
+          rows,
         };
       };
       const asked = new Set(conditions.flatMap((c) => c.items));
@@ -519,7 +555,8 @@ function painter(
       kept.found = found;
       again();
     };
-    const picked = () => Object.keys(kept.picked).filter((id) => kept.picked[id]);
+    const picked = () =>
+      [...new Set([...Object.keys(kept.picked), ...drawnPicks])].filter(isPicked);
     const fieldsHere = () => items.filter((x) => x.kind === '입력칸' || x.kind === '선택상자');
     const written = (x: Item) =>
       hinted.has(x.id) && valueOf(x.id) === x.value ? '' : valueOf(x.id);
@@ -533,19 +570,27 @@ function painter(
         const x = from ? all.get(from) : undefined;
         return [name, value || (x ? written(x) : '')] as const;
       });
-    const save = (a: Doing) => {
+    const save = (a: Doing, row?: string) => {
+      // 표의 한 행에 적고 그 행의 버튼을 누르면 그 행만 그 표의 목록에 더한다.
+      const line = lineOf(row);
+      const into = line?.of;
+      if (line && !into) return Demo.unknown(all.get(a.items[0]!)!.text);
+      const of = into ?? form?.of;
+      const inTable = new Set(sheet?.tables.flatMap((t) => t.controls.map((c) => c.item)));
       if (!of) return Demo.unknown(all.get(a.items[0]!)!.text);
       // 목록과 함께 있는 화면에서는 찾는 칸을 저장할 값으로 보지 않는다.
-      const fields = fieldsHere().filter(
-        (x) => !main || !conditions.some((c) => c.items.includes(x.id))
-      );
+      const fields =
+        line?.fields ??
+        fieldsHere().filter(
+          (x) => !inTable.has(x.id) && (!main || !conditions.some((c) => c.items.includes(x.id)))
+        );
       if (!fields.length) return Demo.toast('이 화면에는 저장할 값을 적는 칸이 없습니다');
       const empty = fields.filter((x) => x.text.includes('*') && !written(x));
       if (empty.length) return Demo.missing(empty.map((x) => x.text));
-      const values = alias(Object.fromEntries(fields.map((x) => [nameOf(x.text), written(x)])));
+      const values = alias(Object.fromEntries(fields.map((x) => [keyOf(x), written(x)])));
       const rows = Demo.db[of]!;
       // 목록에서 고르지 않고 수정 시안을 바로 열었으면 그 시안에 그려진 행을 고친다.
-      const target = adding ? undefined : (chosen ?? drawnHere);
+      const target = adding || into ? undefined : (chosen ?? drawnHere);
       for (const u of P.spec.unique) {
         if (P.holds.forms.find((f) => f.view === u.view)?.of !== of) continue;
         const names = u.fields.map(nameOf);
@@ -563,6 +608,7 @@ function painter(
       else rows.push({ id, at: '저장', ...values });
       kept.typed = {};
       Demo.toast('저장했습니다');
+      if (into && !a.to) return again();
       go(a.to, id);
     };
     const remove = (a: Doing, row?: string) => {
@@ -651,7 +697,7 @@ function painter(
           return row && !a.to ? again() : go(a.to || view, target.id);
         }
         case '저장':
-          return save(a);
+          return save(a, row);
         case '삭제':
           return remove(a, row);
         case '접고 펴기':
@@ -845,7 +891,7 @@ export function paintDemo(
     const forms = holds.forms
       .filter((f) => f.of === name)
       .flatMap((f) => items[f.view] ?? [])
-      .flatMap((x) => Object.keys(alias({ [nameOf(x.text)]: '' })));
+      .flatMap((x) => Object.keys(alias({ [nameOf(x.text) || x.id]: '' })));
     const columns = [
       ...new Set(['id', 'at', 'drawn', ...list.flatMap(Object.keys), ...forms, ...setNames]),
     ].filter(Boolean);

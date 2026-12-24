@@ -193,3 +193,42 @@ test('칸 밖에 적힌 이름표의 자리를 남기고, 상자 안에 적힌 �
   expect(at('회원').name).toEqual(read.texts[1]!.box);
   expect(at('찾기').name).toBeUndefined();
 });
+
+test('표 안의 적는 칸은 행마다 따로 두고, 되풀이된다고만 적어도 행마다 자기 값을 갖는다', () => {
+  const box: [number, number, number, number] = [505, 180, 200, 30];
+  const field = control({ kind: '입력칸', value: [7, 8], every: true, box });
+  const allowed = control({ kind: '체크박스', name: [12], on: true, box: [790, 184, 60, 26] });
+  const denied = control({ kind: '체크박스', name: [13], box: [790, 224, 60, 26] });
+  const words = {
+    ...read,
+    texts: [...read.texts.slice(0, 9), text('숲', 510, 230), ...read.texts.slice(10)],
+  };
+  const placed = placeMarks('a1i1', words, { ...marks, controls: [field, allowed, denied] }, 1);
+  const table = placed.layout.picture!.tables[0]!;
+  const fields = placed.items.filter((x) => x.kind === '입력칸');
+  // 이름이 적혀 있지 않은 칸은 그 열의 이름으로 부른다.
+  expect(fields.map((x) => [x.text, x.value])).toEqual([
+    ['도서', '제목: 바다\n번호: B1'],
+    ['도서', '숲'],
+  ]);
+  expect(
+    fields.map((x) => table.controls.find((c) => c.item === x.id)!.boxes.map(Boolean))
+  ).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  const checks = placed.items.filter((x) => x.kind === '체크박스');
+  expect(checks.map((x) => x.value)).toEqual(['체크됨', '']);
+  expect(checks).toHaveLength(2);
+});
+test('행을 고르는 체크박스는 시안에 체크된 행을 기억한다', () => {
+  expect(picture.tables[0]!.controls.map((c) => c.on)).toEqual([[false, true], undefined]);
+});
+test('한 이름에 칸이 둘이면 둘 다 그 이름을 갖는다', () => {
+  const pair = [200, 320].map((x) => control({ kind: '입력칸', name: [1], box: [x, 78, 100, 26] }));
+  const placed = placeMarks('a1i1', read, { ...marks, controls: pair }, 1);
+  expect(placed.items.filter((x) => x.kind === '입력칸').map((x) => x.text)).toEqual([
+    '회원',
+    '회원',
+  ]);
+});

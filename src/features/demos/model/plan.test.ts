@@ -39,7 +39,7 @@ const demo: Pick<Demo, 'screens' | 'items' | 'notes' | 'specs'> = {
       actions: [
         // 같은 일을 하는 항목은 따로 적었어도 한 줄이다.
         act(['a1i1.1'], { do: '화면 열기', to: 'a1i2' }),
-        act(['a1i2.2', 'a1i2.3'], { do: '화면 열기', to: 'a1i2' }),
+        act(['a1i2.3'], { do: '화면 열기', to: 'a1i2' }),
         act(['a1i1.2'], { do: '화면 열기', to: 'a2i1', basis: '시안' }),
         act(['a1i2.1'], {
           basis: '글',

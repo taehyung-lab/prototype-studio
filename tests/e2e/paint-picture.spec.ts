@@ -58,11 +58,11 @@ async function design(page: Page, view: string, html: string) {
       sample: all('[data-sample]').flatMap(at),
       controls: all('[data-c]').map((e) => ({
         kind: (e as HTMLElement).dataset.c as '버튼',
-        name: e.matches('input') ? at(e.previousElementSibling) : at(e),
+        name: e.matches('input,select') ? at(e.previousElementSibling) : at(e),
         value: [],
         label: '',
         hint: false,
-        on: false,
+        on: e.hasAttribute('data-on'),
         every: false,
         box: outer(e),
       })),
@@ -403,4 +403,108 @@ test('요청으로 고친 글자와 옮긴 버튼이 그림 위에 보이고, �
   expect(await difference(page, made.images.a1i1, after, [0, 170, 1000, 60])).toBe(0);
   await press('새 대출');
   await expect(stage.getByRole('button', { name: '저장' })).toBeVisible();
+});
+
+test('그림이 늦게 준비되어도, 다시 연 화면에 적던 글자를 지우지 않는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = async function (this: HTMLImageElement) {
+      await new Promise((done) => setTimeout(done, 1500));
+      return decode.call(this);
+    };
+  });
+  const { stage, press, rows } = await open(page, await make(page));
+  // 시안 상태를 고르면 앞에서 고른 것을 잊고 새로 연다. 처음 열 때의 그림은 아직 준비 중이다.
+  const state = page.getByLabel('시안 상태');
+  for (const view of ['a1i2', 'a1i1', 'a1i2']) await state.selectOption(view);
+  const member = stage.getByRole('textbox', { name: '회원' });
+  await member.fill('문하늘');
+  await page.waitForTimeout(2500);
+  await expect(member).toHaveValue('문하늘');
+  await stage.getByRole('textbox', { name: '도서' }).fill('산');
+  await press('저장');
+  await expect(rows.nth(2)).toContainText('문하늘');
+});
+
+/** 값을 적는 행이 있는 표: 첫 행에 적고 추가를 누르면 아래에 쌓인다. */
+const grid = `<main><h1><b data-title data-t>연체료 정하기</b></h1>
+<table><tr><th><b data-t>구분</b></th><th><b data-t>금액</b></th><th><b data-t>적용</b></th><th><b data-t>관리</b></th></tr>
+<tr data-row><td><select data-c="선택상자" style="width:120px;height:28px"></select></td><td><input data-c="입력칸"></td><td><input type="checkbox" data-c="체크박스" data-on checked style="width:18px;height:18px"></td><td><button data-c="버튼" data-t>추가</button></td></tr>
+<tr data-row><td><b data-t>도서</b></td><td><b data-t>100원</b></td><td><b data-t>적용</b></td><td><button data-c="버튼" data-t>삭제</button></td></tr></table></main>`;
+test('표 안의 적는 행은 진짜 칸이고, 적고 추가하면 그 값만 목록에 쌓인다', async ({ page }) => {
+  const view = await design(page, 'a1i1', grid);
+  const items = { a1i1: view.items };
+  const id = (kind: Item['kind'], text: string) =>
+    view.items.find((x) => x.kind === kind && x.text === text)!.id;
+  const quote = '구분은 도서와 음반이다. 추가를 누르면 연체료 목록에 더한다';
+  const holds = {
+    lists: [
+      {
+        view: 'a1i1',
+        of: '연체료',
+        items: view.items.filter((x) => x.kind === '표의 열').map((x) => x.id),
+      },
+    ],
+    forms: [{ view: 'a1i1', of: '연체료', mode: '등록' as const }],
+  };
+  const act = (item: string, does: Action['do']): Action => ({
+    items: [item],
+    do: does,
+    to: '',
+    sets: [],
+    basis: '이름',
+    ref: '',
+    quote: '',
+    question: '',
+  });
+  const spec = soundSpec(
+    {
+      actions: [act(id('버튼', '추가'), '저장'), act(id('버튼', '삭제'), '삭제')],
+      conditions: [],
+      unique: [],
+      waiting: [],
+      choices: [{ item: id('선택상자', '구분'), values: ['도서', '음반'], ref: 'q1' }],
+      enter: false,
+    },
+    items,
+    holds,
+    new Set(['a1i1']),
+    { q1: quote }
+  );
+  const plan = {
+    screens: [{ id: 'fee', unit: 'a1', menu: '연체료', title: '연체료', from: ['a1i1'] }],
+    notes: [],
+    items,
+    layout: { a1i1: view.layout },
+    holds,
+    specs: { a1: spec },
+  };
+  const { tables, scripts } = paintDemo(plan);
+  const demo: Demo = {
+    ...plan,
+    base: { tables, rules: [], css: '' },
+    scripts,
+    problems: [],
+    unsure: [],
+  };
+  const { sheet, stage, rows, press } = await open(page, {
+    demo,
+    images: { a1i1: view.image, a1i2: '' },
+    quote,
+  });
+  expect(await difference(page, view.image, await shot(sheet), [160, 0, 820, 200])).toBe(0);
+  await expect(rows).toHaveCount(2);
+  await expect(stage.getByRole('checkbox')).toBeChecked();
+  const checked = await pressEverything(demo, new AbortController().signal, quote);
+  expect(checked.problems).toEqual({});
+  await stage.getByRole('combobox', { name: '구분' }).selectOption('음반');
+  await stage.getByRole('textbox', { name: '금액' }).fill('300원');
+  await press('추가');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2)).toContainText('음반');
+  await expect(rows.nth(2)).toContainText('300원');
+  await expect(stage.getByRole('textbox', { name: '금액' })).toHaveValue('');
+  await rows.nth(1).getByRole('button', { name: '삭제' }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(stage.getByText('100원')).toHaveCount(0);
 });

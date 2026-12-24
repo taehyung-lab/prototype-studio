@@ -124,8 +124,8 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
     const { view, picture } = o;
     const height = Math.round(picture.pieces.reduce((a, b) => a + b, 0));
     const changed = new Set(picture.changed);
-    const place = ([x, y, w, h]: Box, top: number) =>
-      `left:${x}px;top:${y - top}px;width:${w}px;height:${h}px;`;
+    const place = ([x, y, w, h]: Box, top: number, left = 0) =>
+      `left:${x - left}px;top:${y - top}px;width:${w}px;height:${h}px;`;
     const paints = (box: Box) => {
       const { bg, fg } = ink(view, box);
       return `--bg:${bg};--fg:${fg};`;
@@ -156,17 +156,18 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
 
     /** 옮긴 항목의 색은 원래 있던 자리의 그림에서 읽는다. */
     const origin = (id: string) => picture.from?.[id] ?? picture.at[id]!.box;
-    const spot = (x: Item, top: number): string => {
+    /** 표 안의 칸은 그 행을 기준으로 놓는다. over는 그림이 이미 덮여 칸도 다시 그려야 할 때다. */
+    const spot = (x: Item, top: number, left = 0, over = false): string => {
       const at = picture.at[x.id]!;
       const { text, value, on } = o.now(x);
       const moved = changed.has(x.id);
-      const state = (same: boolean) => (same && !moved ? 'asis' : 'now');
+      const state = (same: boolean) => (same && !moved && !over ? 'asis' : 'now');
       const words = (box: Box, shown: string, was: string, tag = 'span') =>
         shown || was
           ? `<${tag} class="spot words ${state(shown === was)}" style="${place(box, top)}min-width:${box[2]}px;${paints(box)}font-size:${size(box[3] / Math.max(1, was.split('\n').length))}px">${esc(shown)}</${tag}>`
           : '';
       const look = moved ? lookInks[picture.looks?.[x.id] ?? ''] : undefined;
-      const style = place(at.box, top) + (look ?? paints(origin(x.id)));
+      const style = place(at.box, top, left) + (look ?? paints(origin(x.id)));
       const name = moved && at.name ? words(at.name, x.text, x.text) : '';
       if (x.kind === '버튼' || x.kind === '탭')
         return `<button type="button" class="spot ${state(true)}" style="${style}" ${o.mark(x)}${o.pressed === x.id ? ' aria-pressed="true"' : ''}>${o.face(x.text)}</button>`;
@@ -240,17 +241,20 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
       const font = size(Math.min(...columns.map((c) => picture.at[c.item]!.box[3]).concat(18)));
       const strip: Box = [left, first + 2, Math.max(8, right - left), Math.max(4, high(0) - 6)];
       const head: Box = [left, top + 2, Math.max(8, right - left), Math.max(4, first - top - 4)];
-      const control = (r: ShownTable['rows'][number], i: number) =>
+      const control = (r: ShownTable['rows'][number]) =>
         t.controls
           .map((c) => {
             const x = o.items.get(c.item);
             const own = drawn.indexOf(r.id);
+            // on이 없으면 행마다 따로 적거나 고르는 칸이다. 새로 생긴 행은 칸이 아니라 값을 보인다.
+            if (x && !c.on && x.kind !== '버튼' && x.kind !== '탭')
+              return c.boxes[own] ? spot(x, t.rows[own]!.top, left, !same) : '';
             const from = own >= 0 ? own : c.boxes.findIndex(Boolean);
             const box = c.boxes[from];
             if (!x || !box) return '';
             const real: Box = [box[0], box[1] + t.rows[from]!.top, box[2], box[3]];
             const style = `left:${box[0] - left}px;top:${box[1]}px;width:${box[2]}px;height:${box[3]}px;${paints(real)}`;
-            const was = /체크됨/.test(x.value) && i === 0;
+            const was = !!c.on?.[own];
             return x.kind === '체크박스' || x.kind === '라디오'
               ? `<label class="spot box ${same && !!r.picked === was ? 'asis' : 'now'}" style="${style}"><input type="checkbox" data-was="${same && was ? 1 : ''}" ${o.mark(x)} data-pick="${esc(r.id)}"${r.picked ? ' checked' : ''}></label>`
               : `<button type="button" class="spot ${same && !changed.has(c.item) ? 'asis' : 'now'}" style="${style}" ${o.mark(x)}>${o.face(x.text)}</button>`;
@@ -268,8 +272,8 @@ export function picturePainter(esc: (value: unknown) => string, page: Document) 
           ''
         )}${more.map((x) => `<th data-from="${esc(x.id)}" style="width:${share}px">${esc(x.text)}</th>`).join('')}</tr></thead><tbody>${rows
         .map(
-          (r, i) =>
-            `<tr data-row="${esc(r.id)}" style="height:${high(Math.max(0, drawn.indexOf(r.id)))}px">${[...shape, ...more.map((x) => ({ item: x.id, style: 'text-align:center' }))].map((c, k) => `<td data-column="${esc(c.item)}"${goes.includes(c.item) ? ' class="go"' : ''} style="${c.style}">${esc(r.cells[c.item] ?? '')}${k ? '' : control(r, i)}</td>`).join('')}</tr>`
+          (r) =>
+            `<tr data-row="${esc(r.id)}" style="height:${high(Math.max(0, drawn.indexOf(r.id)))}px">${[...shape, ...more.map((x) => ({ item: x.id, style: 'text-align:center' }))].map((c, k) => `<td data-column="${esc(c.item)}"${goes.includes(c.item) ? ' class="go"' : ''} style="${c.style}">${esc(r.cells[c.item] ?? '')}${k ? '' : control(r)}</td>`).join('')}</tr>`
         )
         .join('')}</tbody></table>`;
     };

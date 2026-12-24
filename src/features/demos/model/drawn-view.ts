@@ -16,8 +16,8 @@ export type PictureTable = {
   top: number;
   rows: { top: number; bottom: number }[];
   columns: Column[];
-  /** 행마다 되풀이되는 버튼과 체크박스. 자리는 행의 위쪽 끝에서 잰다. */
-  controls: { item: string; boxes: (Box | null)[] }[];
+  /** 표 안의 버튼과 칸. 자리는 행의 위쪽 끝에서 잰다. on은 행을 고르는 체크박스에만 있고, 시안에 체크된 행이다. */
+  controls: { item: string; boxes: (Box | null)[]; on?: boolean[] }[];
 };
 export type ViewPicture = {
   width: number;
@@ -208,6 +208,8 @@ export function placeMarks(
   const fixed = new Map(marks.fixes.map((f) => [f.n, f.text.trim()]));
   const texts = read.texts.map((t, i) => ({ ...t, text: fixed.get(i) || t.text }));
   const used = new Set<number>();
+  /** 적는 칸의 이름으로 쓴 번호. 기간의 시작과 끝처럼 한 이름에 칸이 둘이면 함께 쓴다. */
+  const labels = new Set<number>();
   /** 아직 쓰지 않은 번호만 가져간다. share면 다른 항목과 함께 쓰는 번호다. */
   const take = (chosen: number[], share = false) =>
     [...new Set(chosen)].flatMap((n) => {
@@ -278,11 +280,13 @@ export function placeMarks(
     return at < 0 ? columns.length - 1 : at;
   };
 
-  type Repeated = { item: Placed; boxes: (Box | null)[] };
+  type Repeated = { item: Placed; boxes: (Box | null)[]; on: boolean[]; picks: boolean };
   const repeated = new Map<Table, Repeated[]>();
   for (const c of marks.controls) {
     const label = c.label.trim();
-    const names = take(c.name, !!label);
+    const field = c.kind === '입력칸' || c.kind === '선택상자';
+    const names = take(c.name, !!label || (field && c.name.every((n) => labels.has(n))));
+    if (field) c.name.forEach((n) => labels.add(n));
     const values = take(c.value);
     const words = around([...names, ...values].map((t) => t.box));
     const given = real(c.box);
@@ -324,18 +328,53 @@ export function placeMarks(
     const inRows = repeated.get(at.table) ?? [];
     repeated.set(at.table, inRows);
     const relative: Box = [box[0], box[1] - at.table.rows[at.row]!.top, box[2], box[3]];
+    const column = at.table.columns[columnAt(at.table, middle(box).x)]!;
+    // 이름 없이 첫 열에 있는 체크박스는 그 행을 고르는 것이다. 나머지는 행마다 따로 적거나 고르는 칸이다.
+    const picks = check && !names.length && !label && middle(box).x < at.table.columns[0]!.right;
+    if (field || (check && !picks)) {
+      const lone = (row: number, value: string) =>
+        inRows.push({
+          item: {
+            ...item,
+            text: item.text || column.label.trim() || reading(column.names, ' '),
+            value,
+            box: [relative[0], at.table.rows[row]!.top + relative[1], relative[2], relative[3]],
+            ...(row !== at.row && { valueBox: undefined }),
+          },
+          boxes: at.table.rows.map((_, i) => (i === row ? relative : null)),
+          on: [],
+          picks: false,
+        });
+      lone(at.row, item.value);
+      // 모든 행에 되풀이되는 칸의 값은 그 행의 같은 자리에 적힌 글자다.
+      if (c.every)
+        at.table.rows.forEach((r, row) => {
+          if (row === at.row) return;
+          const place: Box = [relative[0], r.top + relative[1], relative[2], relative[3]];
+          const own = texts.flatMap((t, i) => {
+            if (used.has(i) || !inside(middle(t.box), place, 2)) return [];
+            used.add(i);
+            return [t];
+          });
+          lone(row, check ? item.value : reading(own, '\n'));
+        });
+      continue;
+    }
     const same = inRows.find(
       (r) =>
         !r.boxes[at.row] &&
         r.item.kind === item.kind &&
+        r.picks === picks &&
         (check || r.item.text === item.text) &&
         Math.abs(r.item.box[0] - box[0]) < 14
     );
-    if (same) same.boxes[at.row] = relative;
-    else {
+    if (same) {
+      same.boxes[at.row] = relative;
+      same.on[at.row] = c.on;
+    } else {
       const boxes = at.table.rows.map((): Box | null => (c.every ? relative : null));
       boxes[at.row] = relative;
-      inRows.push({ item, boxes });
+      inRows.push({ item, boxes, on: boxes.map((_, i) => i === at.row && c.on), picks });
       // 다른 행에 같은 자리로 적힌 글자는 이 항목의 이름이지 칸의 값이 아니다.
       if (c.every)
         texts.forEach((t, i) => {
@@ -457,7 +496,7 @@ export function placeMarks(
         const controls = own.map((r) => {
           const cell = add(r.item);
           row.push(cell);
-          return { item: cell.item, boxes: r.boxes };
+          return { item: cell.item, boxes: r.boxes, ...(r.picks && { on: r.on }) };
         });
         const columns = table.columns.map((c, i): Column => {
           const rows = cells[t]!.map((r) => reading(r[i]!, '\n'));
