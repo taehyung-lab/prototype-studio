@@ -84,7 +84,7 @@ const read = (...cells: Cell[]) => ({
 const save = { kind: '버튼', text: '저장' };
 const act = (item: string, over: object = {}) => ({
   items: [item],
-  do: '저장',
+  do: '복사',
   to: '',
   sets: [],
   basis: '이름',
@@ -931,7 +931,7 @@ describe('회차가 바꾸지 못하는 합의', () => {
     const view = await next(id, 1, '저장 대신 지운다');
     expect(count('edit')).toBe(1);
     expect(view.unsure.join()).toContain('합의한 동작을 바꾸는 새 자료');
-    expect((await version(id, 2)).specs!.a1!.actions).toMatchObject([{ do: '저장' }]);
+    expect((await version(id, 2)).specs!.a1!.actions).toMatchObject([{ do: '복사' }]);
   });
 });
 
@@ -1027,7 +1027,7 @@ describe('AI가 틀리게 답한 회차', () => {
     await demos.change(id, { text: '', base: 1, materials: [plan('환불')] });
     expect((await settled(id)).work?.state).toBe('done');
     const demo = await made(id);
-    expect(demo.specs!.b1!.actions).toMatchObject([{ items: ['b1i1.1'], do: '저장' }]);
+    expect(demo.specs!.b1!.actions).toMatchObject([{ items: ['b1i1.1'], do: '복사' }]);
     expect(demo.scripts.b1).toContain('Demo.paint');
   });
 });

@@ -9,6 +9,7 @@ import {
   placeItems,
   pressable,
   readView,
+  soundHolds,
   soundSpec,
   specEdits,
   type Holds,
@@ -302,13 +303,19 @@ export async function design(
     return answer;
   };
   const mine = demo.screens.filter((s) => units.some((u) => u.id === s.unit));
-  const [holds, ...answers] = await Promise.all([
+  const [decided, ...answers] = await Promise.all([
     decideHolds(tools, demo, mine).then(step),
     ...units.map((u) => askSpec(tools, demo, u).then(step)),
   ]);
   const specs = { ...demo.specs };
   const reports: Record<string, Report[]> = {};
   const views = viewIds(demo);
+  const everything = Object.fromEntries([...views].map((v) => [v, viewItems(demo, v)]));
+  const holds = soundHolds(
+    decided,
+    everything,
+    answers.flatMap((a) => a.actions)
+  );
   units.forEach((u, i) => {
     const { itemsOf, agreed, actions, conditions } = answers[i]!;
     specs[u.id] = soundSpec({ actions, conditions, ...agreed }, itemsOf, holds, views, source);

@@ -124,7 +124,11 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
     /** 목록에서 고른 대상. 바로 연 시안이면 없고, 시안에 그려진 값을 그대로 보인다. */
     const chosen =
       ctx.row && of && !adding ? Demo.db[of]?.find((r) => r.id === ctx.row) : undefined;
-    const drawnHere = of ? Demo.db[of]?.find((r) => r.at === view + ' 상세') : undefined;
+    const drawnHere = of
+      ? Demo.db[of]?.find((r) => (r.drawn ?? '').split(' ').includes(view))
+      : undefined;
+    /** 다음 화면에 들고 갈 행. 바로 연 시안이면 목록에서 같은 것으로 확인된 행이다. */
+    const carried = ctx.row ?? (drawnHere?.at!.endsWith('상세') ? undefined : drawnHere?.id);
     const typed = (x: Item, hint: boolean) =>
       String(kept.typed[x.id] ?? (chosen ? (chosen[nameOf(x.text)] ?? '') : hint ? '' : x.value));
 
@@ -156,6 +160,7 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
     };
     const cell = (r: Row, x: Item) => {
       const name = nameOf(x.text);
+      if (x.id in r && r[x.id]) return r[x.id];
       if (!name) return '';
       if (r[name]) return r[name];
       // 새로 저장한 행은 시안의 칸과 같은 모양으로 적는다.
@@ -193,7 +198,7 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       const x = all.get(item)!;
       const cls = looks[look] ?? '';
       if (x.kind === '버튼')
-        return `<button type="button" class="${cls || 'text'}" ${mark(x)}${kept.chip === x.id ? ' aria-pressed="true"' : ''}>${face(x.text)}</button>`;
+        return `<button type="button" class="${cls || 'text'}" ${mark(x)}${kept.chip === x.id ? ' aria-pressed="true"' : ''}>${face(x.text)}</button>${x.value ? `<small>${esc(x.value)}</small>` : ''}`;
       if (x.kind === '탭')
         return `<button type="button" class="tab ${cls}" ${mark(x)}>${face(x.text)}</button>`;
       if (x.kind === '제목') return `<h3 class="${cls}">${face(x.text)}</h3>`;
@@ -224,23 +229,42 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
         : `<p class="${cls}">${esc(x.text)}</p>`;
     };
     const table = (line: ViewLayout['lines'][number]) => {
-      const inside = line.cells.map((c) => all.get(c.item)!);
-      const columns = inside.filter((x) => x.kind === '표의 열');
-      const [head, body = head] = inside.filter((x) => x.kind === '체크박스');
-      const rest = line.cells.filter(
-        (c) => !['표의 열', '체크박스'].includes(all.get(c.item)!.kind)
+      const columns = line.cells.map((c) => all.get(c.item)!).filter((x) => x.kind === '표의 열');
+      const listOf = (x: Item) => lists.find((l) => l.items.includes(x.id));
+      // 나란히 그려진 표는 행이 서로 다르므로 목록마다 나눈다. 목록이 정해지지 않은 열은 앞 열의 표에 둔다.
+      const parts: Item[][] = [];
+      for (const x of columns) {
+        const before = parts.at(-1)?.map(listOf).find(Boolean);
+        if (!parts.length || (before && listOf(x) && listOf(x) !== before)) parts.push([x]);
+        else parts.at(-1)!.push(x);
+      }
+      // 첫 열보다 왼쪽에 있는 체크박스만 행을 고르는 칸이다. 나머지는 표 안에 적힌 항목이므로 버리지 않는다.
+      const edge = line.cells.find((c) => {
+        const x = all.get(c.item)!;
+        return x.kind === '표의 열' && nameOf(x.text);
+      })?.x;
+      const picks = line.cells.filter(
+        (c) => all.get(c.item)!.kind === '체크박스' && c.x < (edge ?? 0)
       );
+      const first = parts[0]?.map(listOf).find(Boolean);
+      const drawn = picks.slice(0, 1 + (first ? Math.max(1, rowsIn(first).length) : 0));
+      const boxes = drawn.map((c) => all.get(c.item)!);
+      const rest = line.cells.filter(
+        (c) => all.get(c.item)!.kind !== '표의 열' && !drawn.includes(c)
+      );
+      return `<div class="tables">${parts.map((part, i) => grid(part, i ? [] : boxes)).join('')}</div>${rest.length ? `<div class="loose">${rest.map(one).join('')}</div>` : ''}`;
+    };
+    const grid = (columns: Item[], [head, ...bodies]: Item[]) => {
       const list = lists.find((l) => columns.some((x) => l.items.includes(x.id)));
       const rows = list ? visible(list) : [];
+      const bodyOf = (i: number) => bodies[i] ?? bodies.at(-1) ?? head;
       const pick = (x: Item, more: string) => `<td><input type="checkbox" ${mark(x)} ${more}></td>`;
       return `<div class="table"><table><thead><tr>${head ? pick(head, 'data-all') : ''}${columns.map((x) => `<th data-from="${esc(x.id)}">${esc(x.text)}</th>`).join('')}</tr></thead><tbody>${rows
         .map(
-          (r) =>
-            `<tr data-row="${esc(r.id)}">${body ? pick(body, `data-pick="${esc(r.id)}"${kept.picked[r.id!] ? ' checked' : ''}`) : ''}${columns.map((x) => `<td data-column="${esc(x.id)}"${does.has(x.id) ? ' class="go"' : ''}>${esc(cell(r, x))}</td>`).join('')}</tr>`
+          (r, i) =>
+            `<tr data-row="${esc(r.id)}">${head ? pick(bodyOf(i)!, `data-pick="${esc(r.id)}"${kept.picked[r.id!] ? ' checked' : ''}`) : ''}${columns.map((x) => `<td data-column="${esc(x.id)}"${does.has(x.id) ? ' class="go"' : ''}>${esc(cell(r, x))}</td>`).join('')}</tr>`
         )
-        .join(
-          ''
-        )}</tbody></table></div>${rest.length ? `<div class="loose">${rest.map(one).join('')}</div>` : ''}`;
+        .join('')}</tbody></table></div>`;
     };
 
     let fold = '';
@@ -310,8 +334,29 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
     };
     const words = () =>
       conditions.filter((c) => c.kind === '검색어').flatMap((c) => termOf(c) ?? []);
+    /** 목록이 없는 화면에서는 적은 말에 맞는 한 건을 찾아 이 화면에 보인다. */
+    const lookup = () => {
+      const terms = words();
+      if (!of) return Demo.toast('이 화면에는 찾은 것을 보일 자리가 없습니다');
+      if (!terms.length) return Demo.toast('찾을 말이 비어 있습니다');
+      const found = Demo.db[of]!.filter((r) =>
+        terms.every((t) => t.field in r && r[t.field] === t.text)
+      );
+      // 같은 것이 여러 목록에 그려졌으면 이 화면에 보일 값이 같은지로 하나인지 본다.
+      const shown = items.filter((x) => x.kind === '글' && x.value).map((x) => nameOf(x.text));
+      const kinds = new Set(found.map((r) => shown.map((name) => r[name] ?? '').join('|')));
+      if (kinds.size !== 1)
+        return Demo.toast(
+          kinds.size
+            ? `${kinds.size}건이 맞아 하나로 정하지 못했습니다`
+            : '찾은 것이 없습니다: ' + terms.map((t) => t.text).join(', ')
+        );
+      ctx.row = found[0]!.id!;
+      again();
+    };
     const search = () => {
       keep();
+      if (!main) return lookup();
       const days = conditions.find((c) => c.kind === '기간');
       const by = days?.items.find((id) => all.get(id)!.kind === '선택상자');
       // 적은 날짜가 있으면 그날부터, 둘이면 그 사이다. 없으면 고른 기간 버튼을 쓴다.
@@ -366,7 +411,10 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
       });
     const save = (a: Doing) => {
       if (!of) return Demo.unknown(all.get(a.items[0]!)!.text);
-      const fields = fieldsHere();
+      // 목록과 함께 있는 화면에서는 찾는 칸을 저장할 값으로 보지 않는다.
+      const fields = fieldsHere().filter(
+        (x) => !main || !conditions.some((c) => c.items.includes(x.id))
+      );
       if (!fields.length) return Demo.toast('이 화면에는 저장할 값을 적는 칸이 없습니다');
       const empty = fields.filter((x) => x.text.includes('*') && !written(x));
       if (empty.length) return Demo.missing(empty.map((x) => x.text));
@@ -421,7 +469,7 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
         case '정해야 함':
           return Demo.unknown(x.text);
         case '화면 열기':
-          return go(a.to, ctx.row);
+          return go(a.to, carried);
         case '닫기':
           kept.typed = {};
           close?.();
@@ -559,7 +607,7 @@ function painter(Demo: Runtime, text: ReturnType<typeof itemText>, P: Painted) {
 
 /** 시연 문서에 한 번 넣는 그리기 코드. */
 export const paintRuntime = `Demo.paint=(()=>{const painter=${painter},text=(${itemText})();return P=>painter(Demo,text,P)})();`;
-export const paintCss = `.painted{background:#fff;font-size:12px;color:#222;min-height:60px;padding-bottom:12px}.painted .row{display:grid;grid-template-columns:repeat(100,minmax(0,1fr));align-items:end;padding:5px 14px;gap:0;margin:0}.painted .row>div{min-width:0}.painted .top,.painted .foot{background:#909094;color:#fff;align-items:center}.painted .top *,.painted .foot *{color:#fff}.painted .foot{font-size:11px;margin-top:24px}.painted .bar{background:#f4f4f5;border:1px solid #ddd;border-radius:6px;margin:8px 14px;padding:4px 0;align-items:center}.painted h3{font-size:14px;margin:4px 0;white-space:nowrap}.painted .bar h3{font-size:12.5px;margin-left:8px}.painted p{margin:4px 0;white-space:pre-line}.painted .field b,.painted .pair b{display:block;font-weight:600;margin-bottom:3px}.painted .pair span{display:block;padding:4px 8px;color:#444;white-space:pre-line;min-height:24px}.painted .top .pair{display:flex;gap:8px;align-items:center;justify-content:flex-end;white-space:nowrap}.painted .top .pair b{margin:0}.painted .top .pair span{padding:0;min-height:0}.painted input:not([type=checkbox],[type=radio]),.painted select,.painted textarea{width:100%;height:34px;border:1px solid #ccc;border-radius:6px;padding:0 10px;background:#fff;color:#222;font:inherit}.painted textarea{height:72px;padding:8px}.painted .check{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.painted button{height:30px;border-radius:6px;padding:0 4px;font:inherit;border:0;background:none;color:inherit;cursor:pointer;white-space:nowrap;max-width:100%}.painted .dark,.painted .line{padding:0 10px;min-width:min(80px,100%)}.painted .dark{background:#2b2b2b;color:#fff;font-weight:600}.painted .line{border:1px solid #999;background:#e9e9e9}.painted .off{opacity:.45}.painted .dim{color:#888}.painted button[aria-pressed=true]{font-weight:700;text-decoration:underline}.painted .tab{border-bottom:1px solid #ccc;border-radius:0;padding:0 8px}.painted .tab.on{border-bottom:2px solid #222;font-weight:700}.painted .table{padding:4px 14px;overflow:auto}.painted table{width:100%;border-collapse:collapse;font-size:11px}.painted thead{background:#e4e4e6}.painted th,.painted td{padding:7px 6px;border-bottom:1px solid #ddd;text-align:center;white-space:pre-line}.painted td.go{cursor:pointer}.painted tr:has(td.go):hover{background:#f3f6fb}.painted .loose{padding:0 14px}.painted .floating{position:fixed;right:10px;bottom:12px;display:grid;gap:4px;z-index:3}.painted .floating button{background:#fff}.mbox{width:min(1100px,94vw)}.mbox .painted .floating{position:static;display:flex;padding:8px 14px}`;
+export const paintCss = `.painted{background:#fff;font-size:12px;color:#222;min-height:60px;padding-bottom:12px}.painted .row{display:grid;grid-template-columns:repeat(100,minmax(0,1fr));align-items:end;padding:5px 14px;gap:0;margin:0}.painted .row>div{min-width:0}.painted .top,.painted .foot{background:#909094;color:#fff;align-items:center}.painted .top *,.painted .foot *{color:#fff}.painted .foot{font-size:11px;margin-top:24px}.painted .bar{background:#f4f4f5;border:1px solid #ddd;border-radius:6px;margin:8px 14px;padding:4px 0;align-items:center}.painted h3{font-size:14px;margin:4px 0;white-space:nowrap}.painted .bar h3{font-size:12.5px;margin-left:8px}.painted p{margin:4px 0;white-space:pre-line}.painted .field b,.painted .pair b{display:block;font-weight:600;margin-bottom:3px}.painted .pair span{display:block;padding:4px 8px;color:#444;white-space:pre-line;min-height:24px}.painted .top .pair{display:flex;gap:8px;align-items:center;justify-content:flex-end;white-space:nowrap}.painted .top .pair b{margin:0}.painted .top .pair span{padding:0;min-height:0}.painted input:not([type=checkbox],[type=radio]),.painted select,.painted textarea{width:100%;height:34px;border:1px solid #ccc;border-radius:6px;padding:0 10px;background:#fff;color:#222;font:inherit}.painted textarea{height:72px;padding:8px}.painted .check{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.painted button{height:30px;border-radius:6px;padding:0 4px;font:inherit;border:0;background:none;color:inherit;cursor:pointer;white-space:nowrap;max-width:100%}.painted .dark,.painted .line{padding:0 10px;min-width:min(80px,100%)}.painted .dark{background:#2b2b2b;color:#fff;font-weight:600}.painted .line{border:1px solid #999;background:#e9e9e9}.painted .off{opacity:.45}.painted .dim{color:#888}.painted button[aria-pressed=true]{font-weight:700;text-decoration:underline}.painted .tab{border-bottom:1px solid #ccc;border-radius:0;padding:0 8px}.painted .tab.on{border-bottom:2px solid #222;font-weight:700}.painted .table{padding:4px 14px;overflow:auto}.painted table{width:100%;border-collapse:collapse;font-size:11px}.painted thead{background:#e4e4e6}.painted th,.painted td{padding:7px 6px;border-bottom:1px solid #ddd;text-align:center;white-space:pre-line}.painted td.go{cursor:pointer}.painted tr:has(td.go):hover{background:#f3f6fb}.painted .tables{display:flex;gap:8px}.painted .tables>*{flex:1;min-width:0}.painted small{display:block;color:#666;padding:0 4px}.painted .loose{padding:0 14px}.painted .floating{position:fixed;right:10px;bottom:12px;display:grid;gap:4px;z-index:3}.painted .floating button{background:#fff}.mbox{width:min(1100px,94vw)}.mbox .painted .floating{position:static;display:flex;padding:8px 14px}`;
 
 const cellOf = (item: string, x: number, w: number) =>
   ({ item, x, w, look: '보통', hint: false, tall: false }) as const;

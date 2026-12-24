@@ -203,6 +203,36 @@ export function placeItems(view: string, read: z.infer<typeof readView>) {
 
 /** 눌러서 무슨 일이 생기는지 정해야 하는 항목. */
 export const pressable = (x: Item) => x.kind === '버튼' || x.kind === '탭';
+/** 항목 번호의 앞부분을 화면 번호로 적은 답은 그 항목이 있는 화면으로 바로잡는다. 하나로 정해지지 않으면 빈 글자다. */
+function viewNamed(items: Record<string, Item[]>, name: string): string {
+  if (items[name]) return name;
+  const near = Object.keys(items).filter((v) => items[v]!.some((x) => x.id.startsWith(name + '.')));
+  return near.length === 1 ? near[0]! : '';
+}
+/** 표와 칸이 다루는 대상을 실제 화면과 맞춘다. 목록과 빈 칸이 함께 있는 화면에서 저장하면 그 목록에 새로 적는 것이다. */
+export function soundHolds(holds: Holds, items: Record<string, Item[]>, actions: Action[]): Holds {
+  const placed = <T extends { view: string }>(list: T[]) =>
+    list.flatMap((x) => {
+      const view = viewNamed(items, x.view);
+      return view ? [{ ...x, view }] : [];
+    });
+  const lists = placed(holds.lists);
+  const forms = placed(holds.forms);
+  const saves = new Set(actions.flatMap((a) => (a.do === '저장' ? a.items : [])));
+  for (const [view, here] of Object.entries(items)) {
+    const list = lists.find((l) => l.view === view);
+    const inputs = here.filter((x) => x.kind === '입력칸');
+    if (
+      list &&
+      !forms.some((f) => f.view === view) &&
+      here.some((x) => saves.has(x.id)) &&
+      inputs.length &&
+      inputs.every((x) => !x.value)
+    )
+      forms.push({ view, of: list.of, mode: '등록' });
+  }
+  return { lists, forms };
+}
 type Answered = z.infer<typeof actionsAnswer> &
   Pick<z.infer<typeof agreedAnswer>, 'unique' | 'waiting' | 'choices' | 'enter'>;
 /**
@@ -259,6 +289,14 @@ export function soundSpec(
         ),
       ];
     const to = views.has(a.to) ? a.to : '';
+    // 무엇을 저장하는지 모르면 눌러도 바뀌는 것이 없다. 움직이는 것처럼 두지 않고 묻는다.
+    if (a.do === '저장' && !holds.forms.some((f) => items[f.view]?.some((x) => of.includes(x.id))))
+      return [
+        undecided(
+          of,
+          a.question || `'${nameList(of)}'을(를) 누르면 어느 목록의 무엇이 저장되나요?`
+        ),
+      ];
     if (a.do === '화면 열기' && !to)
       return [undecided(of, a.question || `'${nameList(of)}'을(를) 누르면 어느 화면이 열리나요?`)];
     // 정해 둔 값은 그 값이 원문에 있을 때만 쓴다.
@@ -290,7 +328,8 @@ export function soundSpec(
         `'${text}'을(를) 누르면 무엇을 하나요?`
       )
     );
-  const unique = answer.unique.filter((u) => {
+  const placed = answer.unique.map((u) => ({ ...u, view: viewNamed(items, u.view) || u.view }));
+  const unique = placed.filter((u) => {
     const of = holds.forms.find((f) => f.view === u.view)?.of;
     if (!proven(u)) {
       ask([], `'${u.fields.join(', ')}'이(가) 겹치면 막나요? 원문에서 근거를 찾지 못했습니다.`);
@@ -318,13 +357,12 @@ export function soundSpec(
   const conditions: Condition[] = [];
   for (const c of answer.conditions) {
     const mine = c.items.filter((id) => known.has(id));
-    if (!mine.length || !items[c.view]) continue;
+    const view = viewNamed(items, c.view);
+    if (!mine.length || !view) continue;
     // 날짜 기준과 기간 버튼을 따로 적어도 한 시안의 기간은 하나다.
-    const same = conditions.find(
-      (x) => c.kind === '기간' && x.kind === c.kind && x.view === c.view
-    );
+    const same = conditions.find((x) => c.kind === '기간' && x.kind === c.kind && x.view === view);
     if (same) same.items = [...new Set([...same.items, ...mine])];
-    else conditions.push({ ...c, items: mine });
+    else conditions.push({ ...c, view, items: mine });
   }
   return {
     actions,
@@ -479,13 +517,16 @@ export function drawnRows(
       const row: Row = {};
       for (const x of mine) {
         const text = x.rows?.[i] ?? '';
-        if (nameOf(x.text)) Object.assign(row, { [nameOf(x.text)]: text }, split(x.text, text));
+        const name = nameOf(x.text);
+        // 이름이 없거나 앞 열과 겹치면 열의 번호로 둔다. 버리면 시안에 있던 값이 사라진다.
+        if (!name || name in row) row[x.id] = text;
+        else Object.assign(row, { [name]: text }, split(x.text, text));
       }
       if (Object.values(row).some(Boolean))
         list.push({ ...row, id: `${view}-${list.length + 1}`, at: view });
     }
   }
-  for (const { view, of } of holds.forms) {
+  for (const { view, of, mode } of holds.forms) {
     const list = (rows[of] ??= []);
     const row: Row = {};
     for (const x of items[view] ?? [])
@@ -497,7 +538,18 @@ export function drawnRows(
         !listed.has(x.id)
       )
         row[nameOf(x.text)] ??= x.value;
-    if (Object.keys(row).length) list.push({ ...row, id: view + '-0', at: view + ' 상세' });
+    if (!Object.keys(row).length) continue;
+    // 조회·수정 시안의 값이 목록의 한 행과 모두 같으면 같은 것이다. 겹치는 이름이 하나뿐이면 정하지 않는다.
+    const same = list.filter((r) => {
+      const both = Object.keys(row).filter((name) => name in r);
+      return (
+        both.length > 1 && !r.at!.endsWith('상세') && both.every((name) => r[name] === row[name])
+      );
+    });
+    const twin = same.filter((r) => r.at === same[0]!.at).length === 1 ? same[0] : undefined;
+    if (mode !== '등록' && twin)
+      Object.assign(twin, { ...row, ...twin, drawn: `${twin.drawn ?? ''} ${view}`.trim() });
+    else list.push({ ...row, id: view + '-0', at: view + ' 상세', drawn: view });
   }
   return rows;
 }

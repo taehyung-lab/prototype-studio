@@ -401,6 +401,121 @@ test('기간 버튼과 적은 날짜로 찾고, 접은 자리는 화면을 다�
   const { problems } = await pressEverything(made, new AbortController().signal);
   expect(problems).toEqual({});
 });
+test('표 안의 체크박스, 나란한 두 표, 이름 없는 열, 버튼에 딸린 글을 모두 보인다', async ({
+  page,
+}) => {
+  const odd = view('a1i1', false, [
+    [['제목', '대출 목록']],
+    [['버튼', '1회차 반납', '2026-03-20 20:00']],
+    [
+      ['체크박스', ''],
+      ['체크박스', ''],
+      ['표의 열', '회원', '', { rows: ['한서점', '윤책방'] }],
+      ['표의 열', '', '', { rows: ['추가됨', '고쳐짐'] }],
+      ['체크박스', '문자 받기', '체크됨'],
+      ['체크박스', '우편 받기'],
+      ['표의 열', '가입 신청', '', { rows: ['정새봄'] }],
+    ],
+  ]);
+  const id = (n: number) => 'a1i1.' + n;
+  const demo = {
+    ...make(),
+    screens: [{ id: 'loans', unit: 'a1', menu: '대출', title: '대출', from: ['a1i1'] }],
+    items: { a1i1: odd.items },
+    layout: { a1i1: odd.layout },
+    holds: {
+      lists: [
+        { view: 'a1i1', of: '대출', items: [id(5), id(6)] },
+        { view: 'a1i1', of: '신청', items: [id(9)] },
+      ],
+      forms: [],
+    },
+  };
+  const spec = soundSpec(
+    { actions: [], conditions: [], unique: [], waiting: [], choices: [], enter: false },
+    demo.items,
+    demo.holds,
+    new Set(['a1i1']),
+    {}
+  );
+  const { tables, scripts } = paintDemo({ ...demo, specs: { a1: spec } });
+  const made = { ...demo, specs: { a1: spec }, base: { ...demo.base, tables }, scripts };
+  const { stage } = await open(page, made);
+  await expect(stage.getByRole('table')).toHaveCount(2);
+  await expect(stage.getByRole('table').nth(1).locator('tbody tr')).toHaveCount(1);
+  await expect(stage.getByRole('checkbox', { name: '문자 받기' })).toBeChecked();
+  await expect(stage.getByText('2026-03-20 20:00')).toBeVisible();
+  const { problems } = await pressEverything(made, new AbortController().signal);
+  expect(problems).toEqual({});
+});
+test('목록 없이 번호로 한 건을 찾아 보이고, 바로 연 조회 시안은 목록의 같은 행과 이어진다', async ({
+  page,
+}) => {
+  const lookup = view('b1i1', false, [
+    [['제목', '내 대출 확인']],
+    [
+      ['입력칸', '회원', '이름', { hint: true }],
+      ['버튼', '확인하기'],
+    ],
+    [
+      ['글', '회원', '한서점'],
+      ['글', '상태', '연체'],
+    ],
+  ]);
+  const button = lookup.items.find((x) => x.text === '확인하기')!.id;
+  const base = { to: '', sets: [], basis: '이름' as const, ref: '', quote: '', question: '' };
+  const spec = soundSpec(
+    {
+      actions: [{ ...base, items: [button], do: '검색' }],
+      conditions: [{ view: 'b1i1', kind: '검색어', items: ['b1i1.2'], field: '회원' }],
+      unique: [],
+      waiting: [],
+      choices: [],
+      enter: true,
+    },
+    { b1i1: lookup.items },
+    holds,
+    new Set(['b1i1']),
+    {}
+  );
+  const loans = make();
+  const demo = {
+    ...loans,
+    screens: [
+      ...loans.screens,
+      { id: 'mine', unit: 'b1', menu: '회원', title: '내 대출', from: ['b1i1'] },
+    ],
+    items: { ...loans.items, b1i1: lookup.items },
+    layout: { ...loans.layout, b1i1: lookup.layout },
+    holds: {
+      ...holds,
+      forms: [...holds.forms, { view: 'b1i1', of: '대출', mode: '조회' as const }],
+    },
+    specs: { ...loans.specs, b1: spec },
+  };
+  const { tables, scripts } = paintDemo(demo);
+  const { box, see, press, fill, said, rows } = await open(page, {
+    ...demo,
+    base: { ...demo.base, tables },
+    scripts,
+  });
+  // 목록의 첫 행과 회원·상태가 같은 조회 시안에서 고치면 그 행이 바뀐다.
+  await see('a1i3');
+  await press('수정');
+  await fill('회원', '바뀐서점');
+  await press('저장하기');
+  await see('a1i1');
+  await expect(rows.nth(0)).toContainText('바뀐서점');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('button', { name: '내 대출' }).click();
+  await fill('회원', '윤책방');
+  await press('확인하기');
+  await expect(box.getByText('윤책방')).toBeVisible();
+  await expect(box.getByText('대출중')).toBeVisible();
+  await fill('회원', '없는 사람');
+  await box.getByRole('textbox', { name: '회원' }).press('Enter');
+  await expect(said).toContainText('찾은 것이 없습니다');
+});
 test('취소하면 적던 값을 버리고 온 화면으로 돌아간다', async ({ page }) => {
   const { stage, press, fill, box, rows } = await open(page);
   await press('등록');

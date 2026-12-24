@@ -6,6 +6,7 @@ import {
   editsInRound,
   itemText,
   placeItems,
+  soundHolds,
   soundSpec,
   type Action,
   type SpecEdits,
@@ -241,7 +242,74 @@ describe('설계서 고치기', () => {
     expect(spec.conditions.map((c) => c.items)).toEqual([['a1i1.1', 'a1i1.3']]);
   });
 });
+describe('표와 칸이 다루는 대상', () => {
+  /** 글만 있는 자료: 화면은 lend이고 항목 번호는 정리글 n2에서 온다. */
+  const written = {
+    lend: [
+      item('n2.1', '입력칸', '물품 이름'),
+      item('n2.2', '버튼', '빌리기'),
+      item('n2.3', '표의 열', '물품 이름'),
+      item('n2.4', '표의 열', '상태'),
+    ],
+  };
+  const lists = [{ view: 'n2', of: '대여', items: ['n2.3', 'n2.4'] }];
+  const lend = act({ items: ['n2.2'] });
+  it('항목 번호를 화면 번호로 잘못 적으면 그 항목이 있는 화면으로 바로잡는다', () => {
+    const found = soundHolds({ lists, forms: [] }, written, [lend]);
+    expect(found.lists).toEqual([{ ...lists[0], view: 'lend' }]);
+    // 목록과 빈 칸이 함께 있는 화면의 저장은 그 목록에 새로 적는 것이다.
+    expect(found.forms).toEqual([{ view: 'lend', of: '대여', mode: '등록' }]);
+    const wrong = { view: '없는화면', of: '대여', mode: '조회' as const };
+    expect(soundHolds({ lists, forms: [wrong] }, written, []).forms).toEqual([]);
+  });
+  it('이미 값이 적힌 칸의 저장은 어느 행의 것인지 짐작하지 않고 묻는다', () => {
+    const edited = { lend: written.lend.map((x) => (x.id === 'n2.1' ? { ...x, value: '삽' } : x)) };
+    const found = soundHolds({ lists, forms: [] }, edited, [lend]);
+    expect(found.forms).toEqual([]);
+    const spec = soundSpec(
+      { ...answer, actions: [lend] },
+      edited,
+      found,
+      new Set(['lend']),
+      source
+    );
+    expect(doing(spec, 'n2.2').do).toBe('정해야 함');
+    expect(spec.questions.some((q) => q.items.includes('n2.2'))).toBe(true);
+  });
+  it('겹침과 검색 조건의 화면 번호도 바로잡는다', () => {
+    const spec = soundSpec(
+      {
+        ...answer,
+        actions: [lend],
+        conditions: [{ view: 'n2', kind: '검색어', items: ['n2.1'], field: '물품 이름' }],
+        unique: [{ view: 'n2', fields: ['물품 이름'], ref: 'q1', quote: '다시 등록하지 못한다' }],
+      },
+      written,
+      soundHolds({ lists, forms: [] }, written, [lend]),
+      new Set(['lend']),
+      source
+    );
+    expect(spec.conditions.map((c) => c.view)).toEqual(['lend']);
+    expect(spec.unique.map((u) => u.view)).toEqual(['lend']);
+  });
+});
 describe('시안에서 읽은 값', () => {
+  it('이름이 없거나 겹치는 열의 값도 남긴다', () => {
+    const odd = {
+      a1i1: [
+        item('a1i1.1', '표의 열', '회원', '', ['한서점']),
+        item('a1i1.2', '표의 열', '', '', ['새로 옴']),
+        item('a1i1.3', '표의 열', '회원', '', ['둘째 칸']),
+      ],
+    };
+    const lists = [{ view: 'a1i1', of: '대출', items: odd.a1i1.map((x) => x.id) }];
+    expect(drawnRows(odd, {}, { lists, forms: [] })['대출']![0]).toMatchObject({
+      회원: '한서점',
+      'a1i1.2': '새로 옴',
+      'a1i1.3': '둘째 칸',
+    });
+  });
+
   it('글자를 그대로 옮기고, 줄마다 이름이 있는 칸은 이름으로도 찾을 수 있다', () => {
     const rows = drawnRows(items, layout, holds)['대출']!;
     expect(rows.map((r) => [r['회원'], r['번호'], r['상태'], r.at])).toEqual([
